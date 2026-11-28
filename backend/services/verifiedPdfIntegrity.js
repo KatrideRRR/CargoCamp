@@ -11,6 +11,7 @@ const ALLOWED_TYPES = new Set([
     "verified_assignment",
     "verified_completion_act",
     "verified_addendum",
+    "pep_activation",
 ]);
 
 function integrityError(message) {
@@ -29,12 +30,28 @@ async function assertVerifiedPdfIntegrity(contract) {
         );
     }
 
+    const isPepActivation = type === "pep_activation";
+
+    const ownerId = String(contract.ownerUserId);
     const orderId = String(contract.orderId);
     const version = String(contract.version);
 
-    if (
-        !/^[1-9]\d*$/.test(orderId) ||
-        !/^[1-9]\d*$/.test(version)
+    const validId = value =>
+        /^[1-9][0-9]*$/.test(value);
+
+    if (isPepActivation) {
+        if (
+            contract.orderId != null ||
+            !validId(ownerId) ||
+            !validId(version)
+        ) {
+            throw integrityError(
+                "Некорректные реквизиты заявления ПЭП"
+            );
+        }
+    } else if (
+        !validId(orderId) ||
+        !validId(version)
     ) {
         throw integrityError(
             "Некорректные реквизиты документа"
@@ -45,8 +62,9 @@ async function assertVerifiedPdfIntegrity(contract) {
         contract.storageKey || ""
     );
 
-    const prefix =
-        `verified/${type}_${orderId}_v${version}_`;
+    const prefix = isPepActivation
+        ? `verified/pep_activation_${ownerId}_`
+        : `verified/${type}_${orderId}_v${version}_`;
 
     const uuidPattern =
         /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/i;

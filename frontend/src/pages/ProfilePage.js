@@ -214,6 +214,8 @@ const ProfilePage = () => {
     const [activeProfileSheet, setActiveProfileSheet] =
         useState(null);
 
+    const [pepAgreementRevision, setPepAgreementRevision] = useState(0);
+
     const [cardScreen, setCardScreen] =
         useState("main");
 
@@ -2698,9 +2700,17 @@ const ProfilePage = () => {
 
                     {activeProfileSheet === "signatureInfo" && (
                         <>
-                            <PepStatusPanel />
+                            <PepStatusPanel
+                                agreementRevision={pepAgreementRevision}
+                            />
 
-                            <SignatureAgreementPanel />
+                            <SignatureAgreementPanel
+                                onAccepted={() =>
+                                    setPepAgreementRevision(
+                                        value => value + 1
+                                    )
+                                }
+                            />
 
                             <p className="cc-profile-note">
                                 Электронная подпись используется

@@ -2,10 +2,13 @@ import React, { useEffect, useState } from "react";
 import { ShieldCheck, ShieldAlert } from "lucide-react";
 import axiosInstance from "../utils/axiosInstance";
 import { Button } from "./ui";
+import PepActivationPanel from "./PepActivationPanel";
 
 import "../styles/PepStatusPanel.css";
 
-export default function PepStatusPanel() {
+export default function PepStatusPanel({
+    agreementRevision = 0,
+}) {
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -52,7 +55,7 @@ export default function PepStatusPanel() {
         return () => {
             cancelled = true;
         };
-    }, [reload]);
+    }, [reload, agreementRevision]);
 
     if (loading) {
         return (
@@ -160,9 +163,22 @@ export default function PepStatusPanel() {
                                 ? "Необходимо привязать номер телефона."
                                 : !data.accepted
                                     ? "Ознакомьтесь и примите правила ПЭП."
-                                    : "Для активации подпишите первый документ с подтверждением по SMS."}
+                                    : "Подключите ПЭП сейчас, чтобы затем подписывать договоры и акты."}
                 </p>
             )}
+
+            {!data.active &&
+                data.enabled &&
+                data.accepted &&
+                data.identityVerified &&
+                data.phoneAvailable && (
+                    <PepActivationPanel
+                        maskedPhone={data.maskedPhone}
+                        onActivated={() =>
+                            setReload(value => value + 1)
+                        }
+                    />
+                )}
 
             <button
                 type="button"

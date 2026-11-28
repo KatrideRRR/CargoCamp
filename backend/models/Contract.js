@@ -62,8 +62,14 @@ module.exports = (sequelize) => {
 
             orderId: {
                 type: DataTypes.INTEGER,
-                allowNull: false,
+                allowNull: true,
                 field: "order_id",
+            },
+
+            ownerUserId: {
+                type: DataTypes.INTEGER,
+                allowNull: true,
+                field: "owner_user_id",
             },
 
             parentContractId: {
