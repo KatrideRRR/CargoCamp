@@ -708,6 +708,97 @@ function requireUnsigned(contract) {
 /*
  * GET /api/contracts/signing/:contractId/status
  */
+
+/*
+ * GET /api/contracts/signing/pep-status
+ *
+ * Статус ПЭП авторизованного пользователя.
+ */
+
+router.get("/pep-status", async (req, res) => {
+    try {
+        const userId = Number(req.user.id);
+        const policy = getSignaturePolicy();
+
+        await requireArchivedSignaturePolicy(policy);
+
+        const [user, verification, agreement] =
+            await Promise.all([
+                User.findByPk(userId, {
+                    attributes: ["phone"],
+                }),
+
+                activeIdentity(userId),
+
+                ElectronicSignatureAgreement.findOne({
+                    where: {
+                        userId,
+                        jurisdiction: policy.jurisdiction,
+                        policyCode: policy.code,
+                        policyVersion: policy.version,
+                    },
+                }),
+            ]);
+
+        const accepted = Boolean(agreement) &&
+            safeHashEqual(
+                agreement.policySha256,
+                policy.sha256
+            );
+
+        let phone = null;
+
+        try {
+            phone = normalizePhone(user?.phone);
+        } catch {
+            // Отсутствие действующего номера.
+        }
+
+        const enrollment =
+            accepted && verification && phone
+                ? await getActivePepEnrollment({
+                    userId,
+                    policy,
+                    phone,
+                    verification,
+                })
+                : null;
+
+        const enabled =
+            signingEnabled() &&
+            Boolean(process.env.SMS_RU_API_ID) &&
+            /^[a-f0-9]{64}$/i.test(
+                process.env.SIGNATURE_OTP_SECRET_HEX || ""
+            );
+
+        return res.json({
+            success: true,
+
+            enabled,
+            accepted,
+
+            identityVerified: Boolean(verification),
+            phoneAvailable: Boolean(phone),
+
+            maskedPhone:
+                phone ? maskPhone(phone) : null,
+
+            active: Boolean(enrollment),
+
+            activatedAt:
+                enrollment?.activatedAt || null,
+
+            expiresAt:
+                enrollment?.expiresAt || null,
+
+            policyVersion: policy.version,
+        });
+
+    } catch (error) {
+        return respondError(res, error);
+    }
+});
+
 router.get("/:contractId/status", async (req, res) => {
     try {
         const userId = Number(req.user.id);

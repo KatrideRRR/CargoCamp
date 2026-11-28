@@ -45,6 +45,8 @@ import {
 } from "lucide-react";
 import AccountDeletionSection from "../components/AccountDeletionSection";
 import PublicOffer from "../components/PublicOffer";
+import SignatureAgreementPanel from "../components/SignatureAgreementPanel";
+import PepStatusPanel from "../components/PepStatusPanel";
 import SupportChatPage from "./SupportChatPage";
 import InfoPage from "./InfoPage";
 import "../styles/ProfileUtilitySheets.css";
@@ -2758,11 +2760,19 @@ const ProfilePage = () => {
 
                     </div>
 
+                    {activeProfileSheet === "signatureInfo" && (
+                        <>
+                            <PepStatusPanel />
+                            <SignatureAgreementPanel />
+                        </>
+                    )}
+
                     <Button
                         fullWidth
+                        variant="secondary"
                         onClick={closeProfileSheet}
                     >
-                        Понятно
+                        Закрыть
                     </Button>
 
                 </div>
