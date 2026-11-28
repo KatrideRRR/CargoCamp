@@ -32,7 +32,6 @@ import SignatureAgreementPanel
 import {
     FileText,
     X,
-    Timer,
     ChevronLeft,
     ChevronRight,
 } from "lucide-react";
