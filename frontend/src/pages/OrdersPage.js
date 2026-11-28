@@ -55,7 +55,6 @@ const publicApi = axios.create({
 });
 
 const RADIUS_KM = 50;
-const HIDE_FROM_DRAWER = new Set(["Такси", "Курьер"]);
 
 function normalizeBoolean(value) {
     if (
@@ -1194,34 +1193,61 @@ const OrdersPage = () => {
                     ? base.filter((o) => !!o.taxi_courier)
                     : base;
 
+        const normalizeName = value =>
+            String(value || "").trim().toLowerCase();
+
+        const findCategory = id =>
+            categories.find(
+                category => String(category.id) === String(id)
+            );
+
+        const matchesCategory = (order, categoryId) => {
+            if (!categoryId) return true;
+
+            if (!order.express) {
+                return String(
+                    order.categoryId ?? order.category?.id
+                ) === String(categoryId);
+            }
+
+            const category = findCategory(categoryId);
+
+            return Boolean(category) &&
+                normalizeName(order.category?.name) ===
+                normalizeName(category.name);
+        };
+
         const professionFiltered =
             useProfileProfessions && preferredCategoryIds.length > 0
-                ? tabFiltered.filter((o) => {
-                    if (o.taxi_courier) return true;
-                    const catId = Number(o.categoryId ?? o.category?.id);
-                    if (!catId) return false;
-                    return preferredCategoryIds.includes(catId);
-                })
+                ? tabFiltered.filter(order =>
+                    preferredCategoryIds.some(
+                        id => matchesCategory(order, id)
+                    )
+                )
                 : tabFiltered;
 
-        const hasDrawerFilters = !!(selectedCategory || selectedSubcategory);
-        const hideTaxiCourierInAllWhenFiltered = activeTab === "all" && hasDrawerFilters;
-
-        const baseForDrawer = hideTaxiCourierInAllWhenFiltered
-            ? professionFiltered.filter((o) => !o.taxi_courier)
+        const byCategory = selectedCategory
+            ? professionFiltered.filter(order =>
+                matchesCategory(order, selectedCategory)
+            )
             : professionFiltered;
 
-        const byCategory = selectedCategory
-            ? baseForDrawer.filter((o) => {
-                if (o.express) return true;
-                return Number(o.categoryId ?? o.category?.id) === Number(selectedCategory);
-            })
-            : baseForDrawer;
-
         const bySubcategory = selectedSubcategory
-            ? byCategory.filter((o) => {
-                if (o.express) return true;
-                return Number(o.subcategoryId ?? o.subcategory?.id) === Number(selectedSubcategory);
+            ? byCategory.filter(order => {
+                if (!order.express) {
+                    return String(
+                        order.subcategoryId ?? order.subcategory?.id
+                    ) === String(selectedSubcategory);
+                }
+
+                const subcategory = subcategories.find(
+                    item => String(item.id) ===
+                        String(selectedSubcategory)
+                );
+
+                return Boolean(subcategory) &&
+                    normalizeName(order.subcategory?.name) ===
+                    normalizeName(subcategory.name);
             })
             : byCategory;
 
@@ -1270,6 +1296,8 @@ const OrdersPage = () => {
     }, [
         allRaw,
         activeTab,
+        categories,
+        subcategories,
         preferredCategoryIds,
         selectedCategory,
         selectedSubcategory,
@@ -2029,13 +2057,6 @@ const OrdersPage = () => {
                     </button>
 
                     {categories
-                        .filter(category =>
-                            !HIDE_FROM_DRAWER.has(
-                                String(
-                                    category.name || ""
-                                ).trim()
-                            )
-                        )
                         .map(category => {
                             const id =
                                 String(category.id);
@@ -2285,7 +2306,6 @@ const OrdersPage = () => {
                                     >
                                         <option value="">Все</option>
                                         {categories
-                                            .filter((c) => !HIDE_FROM_DRAWER.has(String(c.name || "").trim()))
                                             .map((c) => (
                                                 <option key={c.id} value={c.id}>
                                                     {c.name}
@@ -2363,7 +2383,15 @@ const OrdersPage = () => {
                     onClose={() => setShowOrdersMap(false)}
                     initialLat={userLocation?.latitude ?? profile?.locationLat}
                     initialLng={userLocation?.longitude ?? profile?.locationLng}
-                    orders={visibleOrders}
+                    orders={visibleOrders.map(order => ({
+                        ...order,
+                        mapSocialDiscount:
+                            getSocialCommissionPreview(order) !== null &&
+                            orderHasSocialDiscount(
+                                order,
+                                creatorsInfo[order.creatorId] || {}
+                            ),
+                    }))}
                     showOrders={true}
                     onOrderSelect={setMapSelectedOrder}
                     currentUserId={userId}
@@ -2384,7 +2412,7 @@ const OrdersPage = () => {
                     : `Заказ №${mapSelectedOrder?.id || ""}`
             }
             className="cc-map-order-sheet"
-            closeOnBackdrop={false}
+            closeOnBackdrop={true}
             footer={
                 <button
                     type="button"
@@ -2437,6 +2465,12 @@ const OrdersPage = () => {
                         <small className="cc-map-order-distance">
                             {mapSelectedOrder._distance.toFixed(1)} км
                         </small>
+                    )}
+
+                    {mapSelectedOrder.mapSocialDiscount && (
+                        <span className="cc-map-order-social">
+                            Льготный заказ · −50% комиссии
+                        </span>
                     )}
 
                     {mapSelectedOrder.is_recommended && (

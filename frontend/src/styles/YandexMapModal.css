@@ -573,3 +573,177 @@ html .cc-marketplace-map-sheet .cc-embedded-map__address {
     font-weight: 650;
     cursor: pointer;
 }
+
+/* CargoCamp — marketplace price markers */
+
+.cc-map-price-pin {
+    position: absolute;
+
+    left: 0;
+    top: 0;
+
+    transform: translate(-50%, -100%);
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    min-width: 64px;
+    min-height: 31px;
+
+    padding: 5px 10px;
+
+    border: 1px solid rgba(0, 0, 0, .13);
+    border-radius: 11px;
+
+    font-family: var(--cc-font-family);
+    font-size: 13px;
+    font-weight: 750;
+
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    white-space: nowrap;
+
+    box-sizing: border-box;
+    cursor: pointer;
+    user-select: none;
+
+    box-shadow: 0 3px 8px rgba(0, 0, 0, .22);
+}
+
+.cc-map-price-pin--normal {
+    background: #e2e4e8;
+    color: #24262b;
+    --pin-background: #e2e4e8;
+}
+
+.cc-map-price-pin--priority {
+    background: #eacb86;
+    color: #382908;
+    --pin-background: #eacb86;
+}
+
+.cc-map-price-pin--social {
+    background: #86d9a8;
+    color: #173629;
+    --pin-background: #86d9a8;
+}
+
+.cc-map-price-pin--own {
+    border: 1px dashed #737983;
+}
+
+.cc-map-price-pin::after {
+    content: "";
+
+    position: absolute;
+
+    top: calc(100% - 1px);
+    left: calc(50% - 4px);
+
+    width: 8px;
+    height: 5px;
+
+    background: var(--pin-background);
+
+    clip-path: polygon(
+        0 0,
+        100% 0,
+        50% 100%
+    );
+}
+
+.cc-map-price-pin--combined::before {
+    content: "";
+
+    width: 7px;
+    height: 7px;
+    flex-shrink: 0;
+
+    margin-right: 5px;
+
+    background: #27854e;
+    border-radius: 50%;
+}
+
+.cc-map-order-social {
+    align-self: flex-start;
+
+    padding: 7px 10px;
+
+    color: var(--cc-success);
+    background: var(--cc-success-soft);
+
+    border: 1px solid var(--cc-success);
+    border-radius: 9px;
+
+    font-size: 12px;
+    font-weight: 650;
+}
+
+/* Приглушаем только растровую подложку.
+   Маркеры заказов сохраняют свои цвета. */
+
+.cc-marketplace-map-sheet
+.cc-embedded-map__canvas
+[class*="ground-pane"] {
+    filter: grayscale(.85) saturate(.35);
+}
+
+@media (prefers-color-scheme: dark) {
+
+    .cc-marketplace-map-sheet
+    .cc-embedded-map__canvas
+    [class*="ground-pane"] {
+        filter:
+            grayscale(.9)
+            invert(.87)
+            brightness(.78)
+            contrast(.9);
+    }
+}
+
+html .cc-marketplace-map-sheet
+.cc-embedded-map__container {
+    background: var(--cc-surface-soft);
+    border-color: var(--cc-border);
+    border-radius: 17px;
+}
+
+.cc-map-legend {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+
+    gap: 12px;
+
+    padding: 8px 0;
+
+    color: var(--cc-muted);
+    font-size: 11px;
+}
+
+.cc-map-legend > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.cc-map-legend i {
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+}
+
+.cc-map-legend__normal {
+    background: #e2e4e8;
+}
+
+.cc-map-legend__priority {
+    background: #eacb86;
+}
+
+.cc-map-legend__social {
+    background: #86d9a8;
+}

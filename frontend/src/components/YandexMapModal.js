@@ -353,6 +353,14 @@ export default function YandexMapModal({
 
         if (!showOrders || safeOrders.length === 0) return;
 
+        const PriceLayout =
+            ymaps.templateLayoutFactory.createClass(
+                '<div class="cc-map-price-pin ' +
+                '$[properties.priceClass]">' +
+                '$[properties.priceLabel]' +
+                '</div>'
+            );
+
         safeOrders.forEach((order) => {
             const coords =
                 getOrderCoordinatesForMap(order);
@@ -376,6 +384,82 @@ export default function YandexMapModal({
             const isOwnOrder =
                 currentUserId &&
                 Number(order.creatorId) === Number(currentUserId);
+
+            if (onOrderSelect) {
+                const amount = Number(order.proposedSum);
+
+                const priceLabel =
+                    Number.isFinite(amount) && amount >= 0
+                        ? amount.toLocaleString("ru-RU", {
+                            maximumFractionDigits: 2,
+                        }) + " ₽"
+                        : "Цена не указана";
+
+                const promoted = Boolean(
+                    order.is_recommended ||
+                    order.is_highlighted
+                );
+
+                const social = order.mapSocialDiscount === true;
+
+                const priceClass = [
+                    promoted
+                        ? "cc-map-price-pin--priority"
+                        : social
+                            ? "cc-map-price-pin--social"
+                            : "cc-map-price-pin--normal",
+
+                    promoted && social
+                        ? "cc-map-price-pin--combined"
+                        : "",
+
+                    isOwnOrder
+                        ? "cc-map-price-pin--own"
+                        : "",
+                ].filter(Boolean).join(" ");
+
+                const width = Math.max(
+                    64,
+                    Math.min(150, priceLabel.length * 8 + 22)
+                );
+
+                const pricePlacemark = new ymaps.Placemark(
+                    coords,
+                    {
+                        hintContent: title,
+                        priceLabel,
+                        priceClass,
+                    },
+                    {
+                        iconLayout: PriceLayout,
+
+                        iconShape: {
+                            type: "Rectangle",
+                            coordinates: [
+                                [-width / 2, -36],
+                                [width / 2, 0],
+                            ],
+                        },
+
+                        openBalloonOnClick: false,
+                        openHintOnHover: false,
+
+                        zIndex: promoted
+                            ? 300
+                            : social
+                                ? 200
+                                : 100,
+                    }
+                );
+
+                pricePlacemark.events.add("click", event => {
+                    event.stopPropagation();
+                    onOrderSelect(order);
+                });
+
+                collection.add(pricePlacemark);
+                return;
+            }
 
             const orderUrl = order.express
                 ? `/express-order/${order.expressId}`
@@ -705,8 +789,9 @@ export default function YandexMapModal({
             <div className="cc-embedded-map">
 
                 <p className="cc-embedded-map__hint">
-                    Нажмите на карту или переместите
-                    метку, чтобы указать местоположение.
+                    {showOrders
+                        ? "Нажмите на ценник, чтобы посмотреть заказ."
+                        : "Нажмите на карту или переместите метку, чтобы указать местоположение."}
                 </p>
 
                 <div className="cc-embedded-map__container">
@@ -737,7 +822,27 @@ export default function YandexMapModal({
                     </div>
                 )}
 
-                <div className="cc-embedded-map__address">
+
+                {showOrders ? (
+                    <div className="cc-map-legend">
+                        <span>
+                            <i className="cc-map-legend__normal" />
+                            Обычные
+                        </span>
+
+                        <span>
+                            <i className="cc-map-legend__priority" />
+                            Приоритетные
+                        </span>
+
+                        <span>
+                            <i className="cc-map-legend__social" />
+                            Льготные
+                        </span>
+                    </div>
+                ) : (
+                    <>
+                        <div className="cc-embedded-map__address">
 
                 <span>
                     Выбранное местоположение
@@ -765,6 +870,9 @@ export default function YandexMapModal({
                 >
                     Подтвердить местоположение
                 </Button>
+                    </>
+                )}
+
 
             </div>
         );
