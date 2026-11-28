@@ -467,17 +467,37 @@ export default function OrderWizard({
                         />
 
                         <h3>
-                            Несохранённые данные
+                            {onSaveDraft
+                                ? "Продолжите в любое время"
+                                : "Несохранённые данные"}
                         </h3>
 
                         <p>
-                            Если закрыть создание заказа,
-                            введённые данные будут потеряны.
+                            {onSaveDraft
+                                ? "Сохраните черновик, чтобы продолжить создание заказа позже."
+                                : "Если закрыть создание заказа, введённые данные будут потеряны."}
                         </p>
 
                     </div>
                 ) : auxiliary ? (
-                    auxiliary.content
+                    <div
+                        className={
+                            `cc-order-composer-content cc-order-composer-auxiliary ${contentClassName}`
+                        }
+                    >
+                        {error && (
+                            <div
+                                role="alert"
+                                className="cc-ui-error cc-order-wizard__error"
+                            >
+                                <span className={errorClassName}>
+                                    {error}
+                                </span>
+                            </div>
+                        )}
+
+                        {auxiliary.content}
+                    </div>
                 ) : (
                     <>
 

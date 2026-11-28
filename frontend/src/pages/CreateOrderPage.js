@@ -237,8 +237,11 @@ function CreateOrderForm({ draftUserId }) {
     const [error, setError] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [images, setImages] = useState([]);
-    const [wizardStep, setWizardStep] =
-        useState(1);
+    const [wizardStep, setWizardStep] = useState(Number.isInteger(initialDraft?.wizardStep) &&
+        initialDraft.wizardStep >= 1 &&
+        initialDraft.wizardStep <= 4
+            ? initialDraft.wizardStep
+            : 1);
 
     const [imagesLoading, setImagesLoading] =
         useState(false);
@@ -252,32 +255,33 @@ function CreateOrderForm({ draftUserId }) {
         "Публикация",
         "Проверка",
     ];
-    const [markerPosition, setMarkerPosition] = useState(null); // [lat, lng]
+    const [markerPosition, setMarkerPosition] = useState(isValidOrderCoords(initialDraft?.markerPosition)
+            ? initialDraft.markerPosition
+            : null); // [lat, lng]
     const [addressSuggestions, setAddressSuggestions] = useState([]); // [{label,address,lat,lon}]    const [images, setImages] = useState([]);
 
-    const [serviceQuery, setServiceQuery] = useState("");
+    const [serviceQuery, setServiceQuery] = useState(initialDraft?.serviceQuery || initialDraft?.formData?.description || "");
     const [serviceSuggestions, setServiceSuggestions] = useState([]);
     const [serviceSearchOpen, setServiceSearchOpen] = useState(false);
     const [serviceSearching, setServiceSearching] = useState(false);
 
-    const [selectedCategory, setSelectedCategory] = useState("");
-    const [selectedSubcategory, setSelectedSubcategory] = useState("");
-    const [selectedService, setSelectedService] = useState(null);
+    const [selectedCategory, setSelectedCategory] = useState(initialDraft?.selectedCategory || "");
+    const [selectedSubcategory, setSelectedSubcategory] = useState(initialDraft?.selectedSubcategory || "");
+    const [selectedService, setSelectedService] = useState(initialDraft?.selectedService || null);
 
     const serviceSearchTimerRef = useRef(null);
     const serviceSearchAbortRef = useRef(null);
     const serviceSearchBoxRef = useRef(null);
 
-    const [materialsRequired, setMaterialsRequired] =
-        useState(false);
+    const [materialsRequired, setMaterialsRequired] = useState(Boolean(initialDraft?.materialsRequired));
 
     const [extraScreen, setExtraScreen] =
         useState(null);
 
-    const [serviceDetails, setServiceDetails] = useState({});
+    const [serviceDetails, setServiceDetails] = useState(initialDraft?.serviceDetails || {});
 
     const [addressOpen, setAddressOpen] = useState(false);
-    const [timeOpen, setTimeOpen] = useState(false);
+    const [timeOpen, setTimeOpen] = useState(initialDraft?.isAsap === false);
 
     const [promotion, setPromotion] = useState({highlight: false, recommended: false, push: false});
     const [selectedProvider, setSelectedProvider] = useState("yookassa");
@@ -336,7 +340,7 @@ function CreateOrderForm({ draftUserId }) {
 
     // address
     const [profile, setProfile] = useState(null);
-    const [addressMode, setAddressMode] = useState("profile"); // profile | custom
+    const [addressMode, setAddressMode] = useState(initialDraft?.formData?.address ? "custom" : "profile"); // profile | custom
     const [showMapModal, setShowMapModal] = useState(false);
     const [addrResolving, setAddrResolving] = useState(false);
     const [addrResolveError, setAddrResolveError] = useState(null);
@@ -344,7 +348,7 @@ function CreateOrderForm({ draftUserId }) {
     const suggestAbortRef = React.useRef(null);
 
     // ✅ тумблер: ON = срочно
-    const [isAsap, setIsAsap] = useState(true);
+    const [isAsap, setIsAsap] = useState(initialDraft?.isAsap !== false);
 
 
     const recommendedPrice = useMemo(() => {
@@ -959,6 +963,8 @@ function CreateOrderForm({ draftUserId }) {
                         apiKey: YM_KEY,
                     });
 
+                    if (draftAddressRef.current) return;
+
                     if (resolved) {
                         setFormData((p) => ({...p, address: resolved.address}));
                         setMarkerPosition([resolved.lat, resolved.lng]);
@@ -977,6 +983,7 @@ function CreateOrderForm({ draftUserId }) {
                     setAddrResolveError(null);
 
                     const addr = await reverseGeocodeYandex({lat, lng, apiKey: YM_KEY});
+                    if (draftAddressRef.current) return;
                     if (addr) setFormData((p) => ({...p, address: addr}));
                     else setAddrResolveError("Не удалось распознать адрес. Введите вручную или выберите на карте.");
 
@@ -1362,6 +1369,7 @@ function CreateOrderForm({ draftUserId }) {
     };
 
     const detectGps = async () => {
+        draftAddressRef.current = true;
         setAddrResolving(true);
         setAddrResolveError(null);
 
@@ -2070,6 +2078,7 @@ function CreateOrderForm({ draftUserId }) {
                                                 initialLat={markerPosition?.[0]}
                                                 initialLng={markerPosition?.[1]}
                                                 onPick={(picked) => {
+        draftAddressRef.current = true;
                                                     setFormData((p) => ({...p, address: picked.address}));
                                                     setMarkerPosition([picked.lat, picked.lng]);
                                                     setAddressMode("custom");

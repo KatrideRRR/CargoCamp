@@ -2367,3 +2367,115 @@ test.describe(
         );
     }
 );
+
+test.describe("Черновики обычных заказов", () => {
+
+    test.beforeEach(async ({ page }) => {
+        await openCreateOrderPage(page);
+    });
+
+    test(
+        "восстанавливает задачу, категорию, материалы и бюджет",
+        async ({ page }) => {
+
+            const draftKey =
+                "cargocamp:regular-order-draft:v1:1";
+
+            const task =
+                "мебель";
+
+            await selectTestService(page);
+
+            const search = page.locator(
+                "#order-service-search"
+            );
+
+            await expect(search)
+                .toHaveValue(task);
+
+            await page.getByRole("switch", {
+                name: "Нужно купить материалы",
+                exact: true,
+            }).check();
+
+            await goToOrderStep(page, 2);
+
+            await page.locator(
+                "#order-proposed-sum"
+            ).fill("1750");
+
+            // Проверяем фактическую запись.
+
+            await expect.poll(async () => {
+                return page.evaluate((key) => {
+                    const raw =
+                        localStorage.getItem(key);
+
+                    if (!raw) return null;
+
+                    const draft =
+                        JSON.parse(raw);
+
+                    return {
+                        description:
+                        draft.data.formData.description,
+
+                        materialsRequired:
+                        draft.data.materialsRequired,
+
+                        proposedSum:
+                        draft.data.formData.proposedSum,
+
+                        wizardStep:
+                        draft.data.wizardStep,
+                    };
+
+                }, draftKey);
+            }).toEqual({
+                description: task,
+                materialsRequired: true,
+                proposedSum: "1750",
+                wizardStep: 2,
+            });
+
+            // Имитируем повторный запуск формы.
+
+            await page.reload({
+                waitUntil: "domcontentloaded",
+            });
+
+            const dialog = page.getByRole("dialog", {
+                name: "Создать заказ",
+                exact: true,
+            });
+
+            await expect(dialog)
+                .toBeVisible();
+
+            await expect(dialog)
+                .toContainText("Шаг 2 из 4");
+
+            await expect(
+                page.locator("#order-proposed-sum")
+            ).toHaveValue("1750");
+
+            await goToOrderStep(page, 1);
+
+            await expect(
+                page.locator("#order-service-search")
+            ).toHaveValue(task);
+
+            await expect(
+                page.locator(".selectedServiceCard")
+            ).toContainText("Перевозка мебели");
+
+            await expect(
+                page.getByRole("switch", {
+                    name: "Нужно купить материалы",
+                    exact: true,
+                })
+            ).toBeChecked();
+        }
+    );
+
+});

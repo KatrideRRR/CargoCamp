@@ -470,3 +470,298 @@ button.cc-task-review__row {
         transition: none;
     }
 }
+
+/* ============================================
+   Дополнительные параметры обычного заказа
+   ============================================ */
+
+html .cc-order-composer-auxiliary.cc-regular-composer {
+    width: 100%;
+
+    min-width: 0;
+    min-height: 0;
+
+    padding: 0;
+    margin: 0;
+
+    color: var(--cc-text);
+    background: transparent;
+
+    box-sizing: border-box;
+}
+
+html .cc-order-composer-auxiliary
+.cc-task-extra {
+    display: flex;
+    flex-direction: column;
+
+    gap: 12px;
+
+    width: 100%;
+    min-width: 0;
+}
+
+/* Динамические поля */
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicServiceFields {
+    display: flex;
+    flex-direction: column;
+
+    gap: 10px;
+
+    width: 100%;
+    min-width: 0;
+
+    margin: 0;
+    padding: 0;
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicServiceFields .glass.field {
+    display: flex;
+    flex-direction: column;
+
+    gap: 6px;
+
+    min-width: 0;
+
+    padding: 0;
+    margin: 0;
+
+    background: transparent;
+
+    border: 0;
+    box-shadow: none;
+
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+/* Текстовые поля и выпадающие списки */
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicServiceFields .control {
+    display: block;
+
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+
+    padding: 12px 14px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 13px;
+
+    font-family: var(--cc-font-family);
+    font-size: 16px;
+    font-weight: 400;
+
+    line-height: 1.4;
+
+    box-sizing: border-box;
+    box-shadow: none;
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicServiceFields .control::placeholder {
+    color: var(--cc-placeholder);
+
+    opacity: 1;
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicServiceFields .control:focus {
+    border-color: var(--cc-info);
+
+    outline: none;
+
+    box-shadow:
+            0 0 0 2px var(--cc-info-soft);
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicServiceFields select.control {
+    appearance: auto;
+    -webkit-appearance: menulist;
+
+    padding-right: 12px;
+
+    cursor: pointer;
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicServiceFields select option {
+    color: var(--cc-text);
+    background: var(--cc-surface-raised);
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicServiceFields textarea.control {
+    min-height: 80px;
+
+    resize: vertical;
+}
+
+/* Логические переключатели */
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicBooleanField {
+    position: relative;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 12px;
+
+    width: 100%;
+    min-width: 0;
+    min-height: 50px;
+
+    padding: 12px 14px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 13px;
+
+    box-sizing: border-box;
+
+    cursor: pointer;
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicBooleanText {
+    flex: 1;
+    min-width: 0;
+
+    color: var(--cc-text);
+
+    font-size: 14px;
+    font-weight: 500;
+
+    line-height: 1.4;
+
+    overflow-wrap: anywhere;
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicBooleanField input[type="checkbox"] {
+    position: relative;
+
+    appearance: none;
+    -webkit-appearance: none;
+
+    width: 44px;
+    height: 26px;
+
+    flex-shrink: 0;
+
+    padding: 0;
+    margin: 0;
+
+    background: var(--cc-border-strong);
+
+    border: 0;
+    border-radius: 20px;
+
+    cursor: pointer;
+
+    transition: background 160ms ease;
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicBooleanField input[type="checkbox"]::after {
+    content: "";
+
+    position: absolute;
+
+    top: 3px;
+    left: 3px;
+
+    width: 20px;
+    height: 20px;
+
+    background: #ffffff;
+
+    border-radius: 50%;
+
+    box-shadow:
+            0 1px 4px rgba(0, 0, 0, 0.18);
+
+    transition: transform 160ms ease;
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicBooleanField input[type="checkbox"]:checked {
+    background: var(--cc-info);
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicBooleanField input[type="checkbox"]:checked::after {
+    transform: translateX(18px);
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicBooleanField input[type="checkbox"]:focus-visible {
+    outline: 2px solid var(--cc-info);
+
+    outline-offset: 3px;
+}
+
+/* Подсказки адресов */
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.suggestions {
+    background: var(--cc-surface-raised);
+
+    color: var(--cc-text);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+
+    box-shadow: var(--cc-shadow-card);
+
+    max-width: 100%;
+
+    overflow-wrap: anywhere;
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.suggestions li {
+    padding: 10px 12px;
+
+    color: var(--cc-text);
+
+    font-size: 13px;
+}
+
+/* Вспомогательный текст */
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.cc-task-note {
+    padding: 10px 12px;
+
+    color: var(--cc-muted);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+
+    font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cc-order-composer-auxiliary
+    .dynamicBooleanField input,
+
+    .cc-order-composer-auxiliary
+    .dynamicBooleanField input::after {
+        transition: none;
+    }
+}

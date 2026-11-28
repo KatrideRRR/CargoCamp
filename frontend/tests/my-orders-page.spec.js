@@ -923,7 +923,9 @@ test.describe("MyOrdersPage", () => {
             })
             .toBe(true);
 
-        await expect(page.getByText("Заказ №101")).not.toBeVisible();
+        await expect(confirmation).toBeHidden();
+
+        await expect(orderCard(page, "Заказ №101")).toHaveCount(0);
     });
 
     test("не удаляет обычный заказ при отмене confirm", async ({ page }) => {
@@ -1003,7 +1005,9 @@ test.describe("MyOrdersPage", () => {
             })
             .toBe(true);
 
-        await expect(page.getByText("Экспресс №201")).not.toBeVisible();
+        await expect(confirmation).toBeHidden();
+
+        await expect(orderCard(page, "Экспресс №201")).toHaveCount(0);
     });
 
     test("открывает модалку изображения и переключает фото", async ({ page }) => {
