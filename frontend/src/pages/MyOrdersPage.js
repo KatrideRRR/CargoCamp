@@ -5,6 +5,8 @@ import { socket } from "../socketClient";
 import OrderServiceDetails from "../components/OrderServiceDetails";
 import styles from "../styles/MyOrdersPage.module.css";
 import "../styles/MyOrdersPageDark.css";
+import "../styles/MyOrdersModern.css";
+import { BottomSheet, Button } from "../components/ui";
 import { AuthContext } from "../utils/authContext";
 import Modal from "react-modal";
 import { FaCreditCard, FaMoneyBillWave, FaQuestionCircle, FaUniversity } from "react-icons/fa";
@@ -24,6 +26,10 @@ import {
     X,
     ChevronLeft,
     ChevronRight,
+    Plus,
+    MapPin,
+    UsersRound,
+    Trash2,
 } from "lucide-react";
 
 const apiUrl = process.env.REACT_APP_API_URL;
@@ -226,6 +232,7 @@ const MyOrdersPage = () => {
 
     const [deletingOrderId, setDeletingOrderId] = useState(null);
     const [approving, setApproving] = useState(false);
+    const [pendingAction, setPendingAction] = useState(null);
 
     // UI состояния
     const [expandedDesc, setExpandedDesc] = useState(() => ({})); // orderId -> bool
@@ -496,21 +503,6 @@ const MyOrdersPage = () => {
             return;
         }
 
-        const timeText = availableAt.toLocaleString("ru-RU", {
-            day: "2-digit",
-            month: "2-digit",
-            year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-        });
-
-        const confirmed = window.confirm(
-            `Исполнитель заканчивает предыдущий заказ ` +
-            `и планирует приступить ${timeText}.\n\n` +
-            `Вы согласны подождать и закрепить заказ за ним?`
-        );
-
-        if (!confirmed) return;
 
         setApproving(true);
 
@@ -544,11 +536,6 @@ const MyOrdersPage = () => {
                 return;
             }
 
-            const ok = window.confirm(
-                "Удалить экспресс-заказ из списка? Он больше не будет отображаться в ваших заказах и в доступных заказах."
-            );
-
-            if (!ok) return;
 
             try {
                 setDeletingOrderId(order.id);
@@ -575,11 +562,6 @@ const MyOrdersPage = () => {
             return;
         }
 
-        const ok = window.confirm(
-            "Удалить заказ из списка? Он больше не будет отображаться в ваших заказах."
-        );
-
-        if (!ok) return;
 
         try {
             setDeletingOrderId(order.id);
@@ -731,7 +713,7 @@ const MyOrdersPage = () => {
     };
 
     return (
-        <div className={`cc-my-orders ${styles.container} ${platform === "ios" ? styles.iosContainer : ""}`}>
+        <div className={`cc-my-orders cc-my-orders-modern ${styles.container} ${platform === "ios" ? styles.iosContainer : ""}`}>
             <div className={styles.ordersWrapper}>
                 {promotionNotice && (
                     <div role="status" className={styles.noOrders}>
@@ -741,7 +723,7 @@ const MyOrdersPage = () => {
                 {/* Top bar */}
                 <div className={styles.topBar}>
                     <div className={styles.topLeft}>
-                        <div className={styles.pageTitle}>Мои заказы</div>
+                        <h1 className={styles.pageTitle}>Мои заказы</h1>
                         <div className={styles.pageSub}>
                             Всего: <b>{orders.length}</b>
                         </div>
@@ -766,6 +748,7 @@ const MyOrdersPage = () => {
                                 `${hasNewRequests ? styles.newRequest : ""}`
                             }
                         >
+                            <Plus size={19} aria-hidden="true" />
                             Обычный заказ
                         </button>
 
@@ -784,6 +767,7 @@ const MyOrdersPage = () => {
                             }
                             className={styles.expressButton}
                         >
+                            <Zap size={19} aria-hidden="true" />
                             Экспресс-заказ
                         </button>
                     </div>
@@ -820,7 +804,11 @@ const MyOrdersPage = () => {
 
                             return (
                                 <li
-                                    className={`${styles.orderCard} ${isExpress ? styles.orderCardExpress : ""}`}
+                                    className={[
+    styles.orderCard,
+    "cc-my-order-card",
+    isExpress ? styles.orderCardExpress : "",
+].filter(Boolean).join(" ")}
                                     key={`${order.kind}-${order.id}`}
                                 >
                                     <div className={styles.orderContent}>
@@ -906,17 +894,24 @@ const MyOrdersPage = () => {
                                             )}
                                         </div>
 
-                                        <div className={styles.routeBox}>
-    <span className={styles.routeLabel}>
-        {isExpress ? "Маршрут" : "Адрес"}
-    </span>
 
-                                            <span className={`${styles.routeValue} ${isExpress ? styles.routeValueExpress : ""}`}>
-        {getRouteOrAddress(order)}
-    </span>
-                                        </div>
+    {!isExpress && (
+        <div className="cc-my-order-address">
 
-                                        {orderTiming && (
+            <MapPin
+                size={20}
+                strokeWidth={1.8}
+                aria-hidden="true"
+            />
+
+            <span>
+                {getRouteOrAddress(order)}
+            </span>
+
+        </div>
+    )}
+
+    {orderTiming && (
                                             <div
                                                 className={`${styles.orderTimeBox} ${
                                                     orderTiming.type === "asap"
@@ -952,10 +947,11 @@ const MyOrdersPage = () => {
                                                 <button
                                                     type="button"
                                                     className={styles.deleteOrderBtn}
-                                                    onClick={() => hideMyOrder(order)}
+                                                    onClick={() => setPendingAction({ type: "delete", order })}
                                                     disabled={deletingOrderId === order.id}
                                                 >
-                                                    {deletingOrderId === order.id ? "Удаляем..." : "Удалить заказ"}
+                                                    <Trash2 size={16} aria-hidden="true" />
+    {deletingOrderId === order.id ? "Удаляем..." : "Удалить заказ"}
                                                 </button>
                                             </div>
                                         )}
@@ -1038,9 +1034,26 @@ const MyOrdersPage = () => {
                                             ) : (
                                                 <div className={styles.section}>
                                                     <div className={styles.sectionHead}>
-                                                        <span className={styles.sectionTitle}>Запросы исполнителей</span>
+                                                        <span className="cc-my-order-requests-title">
 
-                                                        <span className={styles.countPill}>{hasExecutors ? order.requestedExecutors.length : 0}</span>
+        <UsersRound
+            size={20}
+            strokeWidth={1.8}
+            aria-hidden="true"
+        />
+
+        <span>
+            Запросы исполнителей
+        </span>
+
+    </span>
+
+                                                        <span className={[
+        styles.countPill,
+        hasExecutors ? "cc-my-order-request-count" : "",
+    ].filter(Boolean).join(" ")}>
+        {hasExecutors ? order.requestedExecutors.length : 0}
+    </span>
 
                                                         <button
                                                             type="button"
@@ -1191,7 +1204,7 @@ const MyOrdersPage = () => {
                                                                                             disabled={approving}
                                                                                             className={styles.ghostBtn}
                                                                                             onClick={() =>
-                                                                                                reserveExecutor(order, executor)
+                                                                                                setPendingAction({ type: "reserve", order, executor })
                                                                                             }
                                                                                         >
                                                                                             {approving
@@ -1229,8 +1242,17 @@ const MyOrdersPage = () => {
                                             </div>
                                         )}
 
-                                        {/* Images modal */}
-                                        <Modal
+
+                                    </div>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                ) : (
+                    <p className={styles.noOrders}>Пока нет заказов.</p>
+                )}
+            </div>
+            <Modal
                                             appElement={document.getElementById("root")}
                                             isOpen={isImageModalOpen}
                                             onRequestClose={closeModal}
@@ -1280,15 +1302,171 @@ const MyOrdersPage = () => {
                                                 </div>
                                             </div>
                                         </Modal>
-                                    </div>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                ) : (
-                    <p className={styles.noOrders}>Пока нет заказов.</p>
+
+<BottomSheet
+                open={Boolean(pendingAction)}
+
+                onClose={() => {
+                    if (!approving && deletingOrderId === null) {
+                        setPendingAction(null);
+                    }
+                }}
+
+                title={
+                    pendingAction?.type === "delete"
+                        ? "Удалить заказ?"
+                        : "Подождать исполнителя?"
+                }
+
+                busy={
+                    approving ||
+                    deletingOrderId !== null
+                }
+
+                className="cc-my-order-action-sheet"
+
+                footer={
+                    <div className="cc-my-order-sheet-actions">
+
+                        <Button
+                            fullWidth
+
+                            variant={
+                                pendingAction?.type === "delete"
+                                    ? "danger"
+                                    : "primary"
+                            }
+
+                            loading={
+                                approving ||
+                                deletingOrderId !== null
+                            }
+
+                            disabled={!pendingAction}
+
+                            onClick={async () => {
+                                if (
+                                    !pendingAction ||
+                                    approving ||
+                                    deletingOrderId !== null
+                                ) {
+                                    return;
+                                }
+
+                                const action = pendingAction;
+
+                                if (action.type === "delete") {
+                                    await hideMyOrder(action.order);
+                                }
+
+                                if (action.type === "reserve") {
+                                    await reserveExecutor(
+                                        action.order,
+                                        action.executor
+                                    );
+                                }
+
+                                setPendingAction(null);
+                            }}
+                        >
+                            {pendingAction?.type === "delete"
+                                ? "Удалить заказ"
+                                : "Подтвердить ожидание"}
+                        </Button>
+
+                        <Button
+                            fullWidth
+
+                            variant="secondary"
+
+                            disabled={
+                                approving ||
+                                deletingOrderId !== null
+                            }
+
+                            onClick={() =>
+                                setPendingAction(null)
+                            }
+                        >
+                            Отмена
+                        </Button>
+
+                    </div>
+                }
+            >
+                {pendingAction?.type === "delete" && (
+                    <div className="cc-my-order-sheet-content">
+
+                        <div className="cc-my-order-sheet-icon cc-my-order-sheet-icon--danger">
+
+                            <Trash2
+                                size={34}
+                                strokeWidth={1.7}
+                                aria-hidden="true"
+                            />
+
+                        </div>
+
+                        <strong>
+                            {pendingAction.order.kind === "express"
+                                ? "Экспресс-заказ"
+                                : "Заказ"} №{pendingAction.order.id}
+                        </strong>
+
+                        <p>
+                            Заказ будет удалён из списка ваших
+                            заказов и больше не будет доступен
+                            для новых откликов.
+                        </p>
+
+                    </div>
                 )}
-            </div>
+
+                {pendingAction?.type === "reserve" && (
+                    <div className="cc-my-order-sheet-content">
+
+                        <div className="cc-my-order-sheet-icon">
+
+                            <Clock3
+                                size={34}
+                                strokeWidth={1.7}
+                                aria-hidden="true"
+                            />
+
+                        </div>
+
+                        <strong>
+                            {pendingAction.executor.username ||
+                                "Исполнитель"}
+                        </strong>
+
+                        <p>
+                            Исполнитель завершает предыдущий
+                            заказ и планирует приступить:
+                        </p>
+
+                        <div className="cc-my-order-sheet-time">
+
+                            {new Date(
+                                pendingAction.executor.availableAt
+                            ).toLocaleString("ru-RU", {
+                                day: "numeric",
+                                month: "long",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                            })}
+
+                        </div>
+
+                        <p>
+                            Заказ будет закреплён за исполнителем
+                            после вашего подтверждения.
+                        </p>
+
+                    </div>
+                )}
+
+            </BottomSheet>
         </div>
     );
 };

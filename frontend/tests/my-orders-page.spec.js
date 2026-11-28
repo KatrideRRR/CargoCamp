@@ -905,6 +905,19 @@ test.describe("MyOrdersPage", () => {
             await dialog.accept();
         });
 
+        const confirmation = page.getByRole("dialog", {
+            name: "Удалить заказ?",
+            exact: true,
+        });
+
+        await expect(confirmation).toBeVisible();
+
+        await confirmation.getByRole("button", {
+            name: "Удалить заказ",
+            exact: true,
+        }).click();
+
+
         await clickDeleteInCard(page, "Заказ №101");
 
         await expect
@@ -935,6 +948,20 @@ test.describe("MyOrdersPage", () => {
             await dialog.dismiss();
         });
 
+        const confirmation = page.getByRole("dialog", {
+            name: "Удалить заказ?",
+            exact: true,
+        });
+
+        await expect(confirmation).toBeVisible();
+
+        await confirmation.getByRole("button", {
+            name: "Отмена",
+            exact: true,
+        }).click();
+
+        await expect(confirmation).toBeHidden();
+
         await clickDeleteInCard(page, "Заказ №101");
 
         expect(hideCalled).toBe(false);
@@ -961,6 +988,19 @@ test.describe("MyOrdersPage", () => {
             expect(dialog.message()).toContain("Удалить экспресс-заказ");
             await dialog.accept();
         });
+
+        const confirmation = page.getByRole("dialog", {
+            name: "Удалить заказ?",
+            exact: true,
+        });
+
+        await expect(confirmation)
+            .toContainText("Экспресс-заказ");
+
+        await confirmation.getByRole("button", {
+            name: "Удалить заказ",
+            exact: true,
+        }).click();
 
         await clickDeleteInCard(page, "Экспресс №201");
 
@@ -1171,6 +1211,18 @@ test.describe("MyOrdersPage — дополнительные сценарии", 
                 executorId: 2,
             });
 
+            const confirmation = page.getByRole("dialog", {
+                name: "Подождать исполнителя?",
+                exact: true,
+            });
+
+            await expect(confirmation).toBeVisible();
+
+            await confirmation.getByRole("button", {
+                name: "Подтвердить ожидание",
+                exact: true,
+            }).click();
+
             await expect(page).toHaveURL(
                 /\/active-orders\?view=created&orderId=101&orderType=regular&reason=reserved/
             );
@@ -1210,6 +1262,19 @@ test.describe("MyOrdersPage — дополнительные сценарии", 
                 name: "Одобрить с ожиданием",
             }).click();
 
+            const confirmation = page.getByRole("dialog", {
+                name: "Подождать исполнителя?",
+                exact: true,
+            });
+
+            await expect(confirmation).toBeVisible();
+
+            await confirmation.getByRole("button", {
+                name: "Отмена",
+                exact: true,
+            }).click();
+
+            await expect(confirmation).toBeHidden();
             expect(reserveRequests).toBe(0);
 
             await expect(page).toHaveURL(

@@ -1131,3 +1131,339 @@
     background: rgba(241, 245, 249, 0.86);
     border-color: rgba(148, 163, 184, 0.26);
 }
+
+/* Modern layout overrides */
+
+:global(.cc-my-orders-modern) .ordersWrapper {
+    width: 100%;
+
+    max-width: 760px;
+
+    min-width: 0;
+
+    margin: 0 auto;
+}
+
+:global(.cc-my-orders-modern) .topBar {
+    display: flex;
+    flex-direction: column;
+
+    align-items: stretch;
+
+    gap: 13px;
+
+    padding: 0 0 14px;
+
+    background: transparent;
+
+    border: 0;
+    box-shadow: none;
+}
+
+:global(.cc-my-orders-modern) .topLeft {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 8px;
+}
+
+:global(.cc-my-orders-modern) .pageSub {
+    color: var(--cc-muted);
+
+    font-size: 12px;
+}
+
+:global(.cc-my-orders-modern) .topActions {
+    display: grid;
+
+    grid-template-columns:
+        minmax(0, 1fr)
+        minmax(0, 1fr);
+
+    gap: 8px;
+}
+
+:global(.cc-my-orders-modern) .createButton,
+:global(.cc-my-orders-modern) .expressButton {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    gap: 5px;
+
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+
+    padding: 10px 7px;
+
+    border-radius: 13px;
+
+    font-size: 12px;
+    font-weight: 650;
+
+    box-sizing: border-box;
+
+    box-shadow: none;
+}
+
+:global(.cc-my-orders-modern) .createButton {
+    color: var(--cc-on-primary);
+    background: var(--cc-primary);
+
+    border: 1px solid var(--cc-primary);
+}
+
+:global(.cc-my-orders-modern) .expressButton {
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+}
+
+:global(.cc-my-orders-modern) .ordersList {
+    display: flex;
+    flex-direction: column;
+
+    gap: 12px;
+
+    padding: 0;
+}
+
+:global(.cc-my-orders-modern) .orderContent {
+    display: flex;
+    flex-direction: column;
+
+    gap: 11px;
+
+    min-width: 0;
+}
+
+:global(.cc-my-orders-modern) .cardTop {
+    display: flex;
+
+    align-items: flex-start;
+    justify-content: space-between;
+
+    gap: 8px;
+
+    min-width: 0;
+}
+
+:global(.cc-my-orders-modern) .cardTopLeft {
+    flex: 1;
+
+    min-width: 0;
+}
+
+:global(.cc-my-orders-modern) .orderIdLine {
+    display: flex;
+    flex-wrap: wrap;
+
+    gap: 5px;
+}
+
+:global(.cc-my-orders-modern) .orderId,
+:global(.cc-my-orders-modern) .orderDate {
+    color: var(--cc-muted);
+
+    font-size: 11px;
+}
+
+:global(.cc-my-orders-modern) .orderType {
+    color: var(--cc-text);
+
+    font-size: 17px;
+    font-weight: 650;
+
+    overflow-wrap: anywhere;
+}
+
+:global(.cc-my-orders-modern) .financeBadge {
+    display: flex;
+    flex-direction: column;
+
+    align-items: flex-end;
+
+    gap: 4px;
+
+    flex-shrink: 0;
+
+    padding: 0;
+
+    background: transparent;
+
+    border: 0;
+    box-shadow: none;
+}
+
+:global(.cc-my-orders-modern) .financePrice {
+    color: var(--cc-text);
+
+    font-size: 20px;
+    font-weight: 700;
+
+    white-space: nowrap;
+}
+
+:global(.cc-my-orders-modern) .financeType {
+    color: var(--cc-muted);
+
+    font-size: 10px;
+}
+
+:global(.cc-my-orders-modern) .financeIcon,
+:global(.cc-my-orders-modern) .financeDot {
+    display: none;
+}
+
+:global(.cc-my-orders-modern) .metaGrid {
+    display: flex;
+    flex-direction: column;
+
+    gap: 6px;
+
+    min-width: 0;
+}
+
+:global(.cc-my-orders-modern) .metaItem {
+    display: flex;
+
+    gap: 10px;
+
+    min-width: 0;
+
+    padding: 7px 0;
+
+    background: transparent;
+
+    border: 0;
+}
+
+:global(.cc-my-orders-modern) .metaLabel {
+    flex-shrink: 0;
+
+    color: var(--cc-muted);
+
+    font-size: 11px;
+}
+
+:global(.cc-my-orders-modern) .metaValue {
+    min-width: 0;
+
+    color: var(--cc-text);
+
+    font-size: 13px;
+
+    overflow-wrap: anywhere;
+}
+
+:global(.cc-my-orders-modern) .section {
+    padding: 11px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 13px;
+
+    box-shadow: none;
+}
+
+:global(.cc-my-orders-modern) .sectionHead {
+    display: flex;
+
+    align-items: center;
+
+    flex-wrap: wrap;
+
+    gap: 7px;
+}
+
+:global(.cc-my-orders-modern) .sectionTitle {
+    color: var(--cc-text);
+
+    font-size: 13px;
+}
+
+:global(.cc-my-orders-modern) .descText {
+    color: var(--cc-text);
+
+    font-size: 14px;
+    line-height: 1.5;
+
+    overflow-wrap: anywhere;
+}
+
+:global(.cc-my-orders-modern) .linkButton {
+    color: var(--cc-primary);
+
+    font-size: 12px;
+    font-weight: 600;
+}
+
+:global(.cc-my-orders-modern) .execCard {
+    padding: 11px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 13px;
+
+    box-shadow: none;
+}
+
+:global(.cc-my-orders-modern) .execActions {
+    display: flex;
+    flex-wrap: wrap;
+
+    gap: 7px;
+}
+
+:global(.cc-my-orders-modern) .ghostBtn {
+    color: var(--cc-on-primary);
+    background: var(--cc-primary);
+
+    border: 1px solid var(--cc-primary);
+    border-radius: 10px;
+
+    padding: 9px 13px;
+
+    font-weight: 600;
+}
+
+:global(.cc-my-orders-modern) .ghostBtnDanger {
+    color: var(--cc-muted);
+    background: transparent;
+
+    border: 1px solid var(--cc-border);
+    border-radius: 10px;
+
+    padding: 9px 13px;
+}
+
+:global(.cc-my-orders-modern) .deleteOrderBtn {
+    display: inline-flex;
+
+    align-items: center;
+    justify-content: center;
+
+    gap: 4px;
+
+    color: #ef4444;
+    background: transparent;
+
+    border: 0;
+
+    font-size: 12px;
+
+    box-shadow: none;
+}
+
+:global(.cc-my-orders-modern) .thumb {
+    border-radius: 11px;
+
+    object-fit: cover;
+}
