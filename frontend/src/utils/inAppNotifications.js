@@ -7,6 +7,7 @@ const MAX_FUTURE_OFFSET =
 export const BANNER_NOTIFICATION_TYPES =
     new Set([
         "new_message",
+        "order_request",
         "order_push",
         "express_available_nearby",
         "review_received",
@@ -14,6 +15,57 @@ export const BANNER_NOTIFICATION_TYPES =
         "debt_order_request_sent",
         "debt_order_request_failed",
     ]);
+
+export function getNotificationSessionUserId() {
+    try {
+        const token =
+            localStorage.getItem(
+                "authToken"
+            );
+
+        if (!token) {
+            return null;
+        }
+
+        const payload =
+            token.split(".")[1];
+
+        if (!payload) {
+            return null;
+        }
+
+        const normalized =
+            payload
+                .replace(/-/g, "+")
+                .replace(/_/g, "/");
+
+        const padded =
+            normalized.padEnd(
+                Math.ceil(
+                    normalized.length / 4
+                ) * 4,
+                "="
+            );
+
+        const parsed =
+            JSON.parse(
+                atob(padded)
+            );
+
+        const id =
+            validId(
+                parsed.id ||
+                parsed.userId
+            );
+
+        return id
+            ? String(id)
+            : null;
+
+    } catch {
+        return null;
+    }
+}
 
 export function normalizeInAppNotification(
     raw,
@@ -123,6 +175,25 @@ export function normalizeInAppNotification(
         ) === "express"
             ? "express"
             : "regular";
+
+    if (type === "order_request") {
+        const creatorId =
+            raw.creatorId ||
+            data.creatorId ||
+            recipientId;
+
+        if (
+            orderType !== "regular" ||
+            !validId(orderId) ||
+            (
+                creatorId &&
+                String(creatorId) !==
+                String(currentUserId)
+            )
+        ) {
+            return null;
+        }
+    }
 
     const messageId =
         raw.messageId ||

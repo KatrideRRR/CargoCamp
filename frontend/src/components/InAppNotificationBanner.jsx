@@ -14,7 +14,12 @@ import {
     motion,
     useReducedMotion,
 } from "framer-motion";
-
+import {
+    normalizeInAppNotification,
+    getInAppNotificationTarget,
+    shouldSuppressInAppNotification,
+    getNotificationSessionUserId,
+} from "../utils/inAppNotifications";
 import {
     Bell,
     MessageCircle,
@@ -35,12 +40,6 @@ import {
 import {
     socket,
 } from "../socketClient";
-
-import {
-    normalizeInAppNotification,
-    getInAppNotificationTarget,
-    shouldSuppressInAppNotification,
-} from "../utils/inAppNotifications";
 
 import "../styles/inAppNotificationBanner.css";
 
@@ -179,9 +178,8 @@ const InAppNotificationBanner = ({
                 }
 
                 if (
-                    !localStorage.getItem(
-                        "authToken"
-                    )
+                    getNotificationSessionUserId() !==
+                    owner
                 ) {
                     return;
                 }
@@ -268,15 +266,33 @@ const InAppNotificationBanner = ({
                 );
             };
 
+        const handleForegroundNotification = (
+            event
+        ) => {
+            handleNotification(
+                event.detail
+            );
+        };
+
         socket.on(
             "new_notification",
             handleNotification
+        );
+
+        window.addEventListener(
+            "cargocamp:foreground-notification",
+            handleForegroundNotification
         );
 
         return () => {
             socket.off(
                 "new_notification",
                 handleNotification
+            );
+
+            window.removeEventListener(
+                "cargocamp:foreground-notification",
+                handleForegroundNotification
             );
         };
 
@@ -287,18 +303,32 @@ const InAppNotificationBanner = ({
 
     useEffect(() => {
         const handleAuthChanged = () => {
+            const sessionUserId =
+                getNotificationSessionUserId();
+
             if (
-                !localStorage.getItem(
-                    "authToken"
-                )
+                sessionUserId !==
+                ownerRef.current
             ) {
-                ownerRef.current = null;
+                ownerRef.current =
+                    null;
 
                 seenRef.current.clear();
 
                 setQueue([]);
-
                 setPaused(false);
+
+                suppressClickRef.current =
+                    false;
+            }
+
+            if (
+                sessionUserId &&
+                sessionUserId ===
+                String(userId)
+            ) {
+                ownerRef.current =
+                    sessionUserId;
             }
         };
 
@@ -307,14 +337,24 @@ const InAppNotificationBanner = ({
             handleAuthChanged
         );
 
+        window.addEventListener(
+            "storage",
+            handleAuthChanged
+        );
+
         return () => {
             window.removeEventListener(
                 "cargocamp:auth-changed",
                 handleAuthChanged
             );
+
+            window.removeEventListener(
+                "storage",
+                handleAuthChanged
+            );
         };
 
-    }, []);
+    }, [userId]);
 
     useEffect(() => {
         if (
@@ -371,9 +411,8 @@ const InAppNotificationBanner = ({
             suppressClickRef.current ||
             current.userId !==
             String(userId) ||
-            !localStorage.getItem(
-                "authToken"
-            )
+            getNotificationSessionUserId() !==
+            String(userId)
         ) {
             return;
         }

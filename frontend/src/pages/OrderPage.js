@@ -159,7 +159,7 @@ const OrderPage = () => {
     const [requestSubmitting, setRequestSubmitting] = useState(false);
     const userId = profile?.id || null;
 
-    const normalizeExpressOrder = (e) => {
+    const normalizeExpressOrder = useCallback((e) => {
         if (!e) return null;
 
         return {
@@ -203,19 +203,22 @@ const OrderPage = () => {
             is_highlighted: false,
             is_recommended: false,
         };
-    };
+    }, []);
 
-    const fetchProfile = async () => {
+    const fetchProfile = useCallback(async () => {
         try {
             const response = await axiosInstance.get("/auth/profile");
+
             setProfile(response.data);
+
         } catch (err) {
             console.error("Ошибка получения профиля:", err);
+
             setProfile(null);
         }
-    };
+    }, []);
 
-    const fetchOrderData = async () => {
+    const fetchOrderData = useCallback(async () => {
         try {
             setError(null);
             setOrder(null);
@@ -284,17 +287,20 @@ const OrderPage = () => {
             console.error("Ошибка загрузки заказа:", err);
             setError(err.response?.data?.message || "Ошибка загрузки заказа");
         }
-    };
-
-    useEffect(() => {
-        fetchOrderData();
-        fetchProfile();
-
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
         id,
         isExpressPage,
         isAdminPreview,
+        normalizeExpressOrder,
+    ]);
+
+    useEffect(() => {
+        void fetchOrderData();
+        void fetchProfile();
+
+    }, [
+        fetchOrderData,
+        fetchProfile,
     ]);
 
     useEffect(() => {
@@ -309,17 +315,21 @@ const OrderPage = () => {
             }
         };
 
-        window.addEventListener("appPullToRefresh", onPullToRefresh);
+        window.addEventListener(
+            "appPullToRefresh",
+            onPullToRefresh
+        );
 
         return () => {
-            window.removeEventListener("appPullToRefresh", onPullToRefresh);
+            window.removeEventListener(
+                "appPullToRefresh",
+                onPullToRefresh
+            );
         };
 
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
-        id,
-        isExpressPage,
-        isAdminPreview,
+        fetchOrderData,
+        fetchProfile,
     ]);
 
     const openModal = (images) => {
@@ -428,8 +438,7 @@ const OrderPage = () => {
 
             return true;
         },
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [navigate, id, isExpressPage]
+        [navigate, fetchOrderData]
     );
 
     useEffect(() => {

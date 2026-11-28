@@ -149,9 +149,18 @@ async function notifyUser({
         body: body || "Новое уведомление",
 
         data: stringifyPushData({
-            notificationId: notification.id,
-            createdAt: notification.createdAt,
             ...payloadData,
+
+            notificationId:
+            notification.id,
+
+            createdAt:
+                notification.createdAt instanceof Date
+                    ? notification.createdAt.toISOString()
+                    : notification.createdAt,
+
+            targetUserId:
+            notification.userId,
         }),
 
     }).catch((error) => {

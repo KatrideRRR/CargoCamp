@@ -24,7 +24,6 @@ import {
 import DebtPaymentSheet from "./DebtPaymentSheet";
 import {
     Rocket,
-    HardHat,
     Ban,
     Star,
     Hourglass,
@@ -76,97 +75,6 @@ const canReviewOrder = ({ orderType, userId, creatorId, executorId }) => {
     );
 };
 
-const ORDER_REQUEST_SHOWN_STORAGE_KEY =
-    "shown_order_request_notifications";
-
-const getShownOrderRequestKeys = () => {
-    try {
-        const raw = localStorage.getItem(
-            ORDER_REQUEST_SHOWN_STORAGE_KEY
-        );
-
-        const parsed = raw ? JSON.parse(raw) : [];
-
-        return Array.isArray(parsed)
-            ? parsed.map(String)
-            : [];
-    } catch (error) {
-        console.warn(
-            "Ошибка чтения показанных уведомлений order_request:",
-            error
-        );
-
-        return [];
-    }
-};
-
-const getOrderRequestNotificationKey = (notification) => {
-    if (!notification) return null;
-
-    const notificationId =
-        notification.id ||
-        notification.notificationId ||
-        notification?.data?.notificationId ||
-        notification?.data?.id;
-
-    if (notificationId) {
-        return `notification_${notificationId}`;
-    }
-
-    const orderId =
-        notification.orderId ||
-        notification?.data?.orderId;
-
-    const executorId =
-        notification.executorId ||
-        notification.requesterId ||
-        notification?.data?.executorId ||
-        notification?.data?.requesterId ||
-        "unknown";
-
-    const createdAt =
-        notification.createdAt ||
-        notification.created_at ||
-        notification?.data?.createdAt ||
-        notification?.data?.created_at ||
-        "unknown";
-
-    if (!orderId) return null;
-
-    return `order_${orderId}_executor_${executorId}_created_${createdAt}`;
-};
-
-const wasOrderRequestNotificationShown = (notification) => {
-    const key = getOrderRequestNotificationKey(notification);
-
-    if (!key) return false;
-
-    return getShownOrderRequestKeys().includes(key);
-};
-
-const markOrderRequestNotificationShown = (notification) => {
-    const key = getOrderRequestNotificationKey(notification);
-
-    if (!key) return;
-
-    const shownKeys = getShownOrderRequestKeys();
-
-    if (!shownKeys.includes(key)) {
-        shownKeys.push(key);
-    }
-
-    try {
-        localStorage.setItem(
-            ORDER_REQUEST_SHOWN_STORAGE_KEY,
-            JSON.stringify(shownKeys.slice(-100))
-        );
-    } catch (error) {
-        console.warn(
-            "Ошибка сохранения показанного order_request:",
-            error
-        );
-    }
-};
 
 const isNotificationFresh = (
     notification,
@@ -233,7 +141,6 @@ export const ModalProvider = ({ children }) => {
 
     const [selectedNotificationDebtProvider, setSelectedNotificationDebtProvider] = useState("yookassa");
 
-    const [orderRequestData, setOrderRequestData] = useState(null);
 
     useEffect(() => {
         if (!userId) {
@@ -725,27 +632,6 @@ export const ModalProvider = ({ children }) => {
         setNotificationData(null);
     };
 
-    const handleOrderRequestClose = () => {
-        setOrderRequestData(null);
-    };
-
-    const openOrderRequestPage = () => {
-        if (!orderRequestData?.creatorId || !orderRequestData?.orderId) {
-            setOrderRequestData(null);
-            return;
-        }
-
-        const params = new URLSearchParams();
-
-        params.set("orderId", String(orderRequestData.orderId));
-        params.set("reason", "order_request");
-        params.set("expand", "1");
-
-        setOrderRequestData(null);
-
-        window.location.href = `/my-orders/${orderRequestData.creatorId}?${params.toString()}`;
-    };
-
     const handleCompletionNotificationClose = () => {
         setCompletionNotificationData(null);
     };
@@ -858,86 +744,6 @@ export const ModalProvider = ({ children }) => {
             });
 
             if (list.length === 0) {
-                return;
-            }
-
-            /*
-             * Новый отклик на обычный заказ.
-             *
-             * Защита:
-             * 1. уведомление должно быть свежим;
-             * 2. оно не должно быть показано ранее;
-             * 3. должен присутствовать orderId.
-             */
-            const orderRequestNotification = list.find((notification) => {
-                const type =
-                    notification?.type ||
-                    notification?.data?.type;
-
-                const orderType =
-                    notification?.orderType ||
-                    notification?.data?.orderType ||
-                    "regular";
-
-                const orderId =
-                    notification?.orderId ||
-                    notification?.data?.orderId;
-
-                return (
-                    type === "order_request" &&
-                    orderType !== "express" &&
-                    Boolean(orderId) &&
-                    isNotificationFresh(notification) &&
-                    !wasOrderRequestNotificationShown(notification)
-                );
-            });
-
-            if (orderRequestNotification) {
-                const orderId =
-                    orderRequestNotification?.orderId ||
-                    orderRequestNotification?.data?.orderId;
-
-                const creatorId =
-                    orderRequestNotification?.creatorId ||
-                    orderRequestNotification?.data?.creatorId ||
-                    userId;
-
-                const executorId =
-                    orderRequestNotification?.executorId ||
-                    orderRequestNotification?.requesterId ||
-                    orderRequestNotification?.data?.executorId ||
-                    orderRequestNotification?.data?.requesterId ||
-                    "";
-
-                /*
-                 * Помечаем уведомление показанным до открытия модалки.
-                 * Поэтому повторное socket-событие не откроет её снова.
-                 */
-                markOrderRequestNotificationShown(
-                    orderRequestNotification
-                );
-
-                setOrderRequestData({
-                    title:
-                        orderRequestNotification?.title ||
-                        "Новый отклик на заказ",
-
-                    description:
-                        orderRequestNotification?.body ||
-                        orderRequestNotification?.message ||
-                        `По заказу №${orderId} появился новый исполнитель`,
-
-                    orderId,
-                    creatorId,
-                    executorId,
-
-                    notificationId:
-                        orderRequestNotification?.id ||
-                        orderRequestNotification?.notificationId ||
-                        orderRequestNotification?.data?.notificationId ||
-                        null,
-                });
-
                 return;
             }
 
@@ -1483,54 +1289,6 @@ export const ModalProvider = ({ children }) => {
                                 onClick={handleExpressAcceptedClose}
                             >
                                 Понятно
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {orderRequestData && (
-                <div className="modal-overlay">
-                    <div className="modal modal-compact">
-                        <button
-                            className="modal-close"
-                            onClick={handleOrderRequestClose}
-                            aria-label="Закрыть"
-                            type="button"
-                        >
-                            <X size={18} aria-hidden="true" />
-                        </button>
-
-                        <div className="modal-icon">
-                            <HardHat size={26} aria-hidden="true" />
-                        </div>
-
-                        <h2 className="modal-title">
-                            {orderRequestData.title || "Новый отклик"}
-                        </h2>
-
-                        <p className="modal-text">
-                            {orderRequestData.description ||
-                                `По заказу №${orderRequestData.orderId} появился новый исполнитель`}
-                        </p>
-
-                        <div className="modal-note modal-note-success">
-                            Откройте заказ, чтобы посмотреть исполнителя и одобрить его.
-                        </div>
-
-                        <div className="modal-actions">
-                            <button
-                                className="modal-btn modal-btn-primary"
-                                onClick={openOrderRequestPage}
-                            >
-                                Открыть заказ
-                            </button>
-
-                            <button
-                                className="modal-btn modal-btn-ghost"
-                                onClick={handleOrderRequestClose}
-                            >
-                                Позже
                             </button>
                         </div>
                     </div>
