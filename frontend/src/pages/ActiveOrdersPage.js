@@ -2534,12 +2534,29 @@ const ActiveOrdersPage = () => {
 
                             setCompletionModalOrder(null);
                         }}
-                        title={"Завершение заказа"}
+                        title={
+                            Number(completionModalOrder?.creatorId) === Number(user?.id)
+                                ? "Приёмка работы"
+                                : "Завершение работы"
+                        }
                         className="cc-active-completion-sheet"
 
                     >
 
                         {completionModalOrder && (() => {
+                            const isCreator =
+                                Number(completionModalOrder.creatorId) ===
+                                Number(user?.id);
+
+                            const savedPriceKopecks =
+                                Number(completionModalOrder.finalPriceKopecks);
+
+                            const agreedPrice =
+                                Number.isFinite(savedPriceKopecks) &&
+                                savedPriceKopecks > 0
+                                    ? savedPriceKopecks / 100
+                                    : Number(completionModalOrder.proposedSum || 0);
+
                             const hourly =
                                 isHourlyOrder(
                                     completionModalOrder
@@ -2603,21 +2620,34 @@ const ActiveOrdersPage = () => {
                                 <div className="completion-work-modal__content">
 
 
-                                    <div className="completion-work-modal__icon" aria-hidden="true">
-                                        <Timer size={25} strokeWidth={1.8} />
+                                    <div className="cc-completion-overview">
+
+                                        <div className="cc-completion-order-number">
+                                            Заказ №{completionModalOrder.id}
+                                        </div>
+
+                                        <div className="cc-completion-total">
+
+                                            <span>
+                                                Согласованная стоимость
+                                            </span>
+
+                                            <strong>
+                                                {Number.isFinite(agreedPrice) &&
+                                                agreedPrice > 0
+                                                    ? agreedPrice.toLocaleString("ru-RU") + " ₽"
+                                                    : "Не определена"}
+                                            </strong>
+
+                                        </div>
+
+                                        <p>
+                                            {isCreator
+                                                ? "Проверьте результат работы и укажите состояние оплаты."
+                                                : "Подтвердите выполнение работы и получение оплаты."}
+                                        </p>
+
                                     </div>
-
-                                    <h2 className="completion-work-modal__title">
-                                        Завершить заказ?
-                                    </h2>
-
-                                    <p className="completion-work-modal__order">
-                                        Заказ №
-                                        {
-                                            completionModalOrder.id
-                                        }
-                                    </p>
-
 
                                     <div className="completion-confirmation-fields">
                                         {Number(completionModalOrder.creatorId) === Number(user?.id) && (
@@ -2633,7 +2663,7 @@ const ActiveOrdersPage = () => {
                                                             setCompletionQuality("accepted");
                                                         }}
                                                     />
-                                                    Работа выполнена, претензий на момент приёмки нет
+                                                    Принимаю работу без замечаний
                                                 </label>
 
                                                 <label>
@@ -2645,7 +2675,7 @@ const ActiveOrdersPage = () => {
                                                             setCompletionQuality("remarks");
                                                         }}
                                                     />
-                                                    Работа завершена, но есть замечания
+                                                    Есть замечания к выполненной работе
                                                 </label>
 
                                                 {completionQuality === "remarks" && (
@@ -2690,7 +2720,11 @@ const ActiveOrdersPage = () => {
                                                     <input
                                                         type="text"
                                                         inputMode="decimal"
-                                                        placeholder="Полученная или оплаченная сумма, ₽"
+                                                        placeholder={
+                                                            isCreator
+                                                                ? "Оплаченная сумма, ₽"
+                                                                : "Полученная сумма, ₽"
+                                                        }
                                                         value={completionCashAmount}
                                                         onChange={(e) =>
                                                             setCompletionCashAmount(e.target.value)
@@ -2873,7 +2907,7 @@ const ActiveOrdersPage = () => {
 
                                                     <div className="completion-work-summary__row completion-work-summary__row--price-total">
             <span>
-                Общая сумма
+                Расчётная стоимость по времени
             </span>
 
                                                         <strong>
@@ -2904,36 +2938,43 @@ const ActiveOrdersPage = () => {
                                         </p>
                                     )}
 
-                                    <div className="completion-work-modal__actions">
-                                        <button
-                                            type="button"
-                                            className="completion-work-modal__cancel"
+                                    <div className="cc-completion-actions">
+
+                                        <Button
+                                            fullWidth
+                                            loading={completionSubmitting}
                                             disabled={
-                                                completionSubmitting
+                                                completionSubmitting ||
+                                                (isCreator &&
+                                                    !completionQuality) ||
+                                                (isCreator &&
+                                                    completionQuality === "remarks" &&
+                                                    completionRemarks.trim().length < 10) ||
+                                                (completionModalOrder.paymentType === "cash" &&
+                                                    !completionCashStatus) ||
+                                                (completionCashStatus === "partial" &&
+                                                    !completionCashAmount.trim())
                                             }
+                                            onClick={completeOrderRequest}
+                                        >
+                                            {isCreator
+                                                ? completionQuality === "remarks"
+                                                    ? "Отправить замечания"
+                                                    : "Подтвердить приёмку"
+                                                : "Работа выполнена"}
+                                        </Button>
+
+                                        <Button
+                                            fullWidth
+                                            variant="secondary"
+                                            disabled={completionSubmitting}
                                             onClick={() =>
-                                                setCompletionModalOrder(
-                                                    null
-                                                )
+                                                setCompletionModalOrder(null)
                                             }
                                         >
                                             Отмена
-                                        </button>
+                                        </Button>
 
-                                        <button
-                                            type="button"
-                                            className="completion-work-modal__submit"
-                                            disabled={
-                                                completionSubmitting
-                                            }
-                                            onClick={
-                                                completeOrderRequest
-                                            }
-                                        >
-                                            {completionSubmitting
-                                                ? "Завершаем..."
-                                                : "Подтвердить завершение"}
-                                        </button>
                                     </div>
                                 </div>
                             );

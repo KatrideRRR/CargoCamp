@@ -1,0 +1,193 @@
+/* CargoCamp — order completion and acceptance */
+
+html .cc-active-completion-sheet
+.completion-work-modal__content {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+
+    color: var(--cc-text);
+    background: transparent;
+}
+
+.cc-completion-overview {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.cc-completion-order-number {
+    color: var(--cc-muted);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.cc-completion-total {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    padding: 18px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 16px;
+}
+
+.cc-completion-total > span {
+    color: var(--cc-muted);
+    font-size: 13px;
+}
+
+.cc-completion-total > strong {
+    color: var(--cc-text);
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    font-variant-numeric: tabular-nums;
+}
+
+.cc-completion-overview > p {
+    margin: 0;
+    color: var(--cc-muted);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+html .cc-active-completion-sheet
+.completion-confirmation-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+html .cc-active-completion-sheet
+.completion-confirmation-fields fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+
+    border: 0;
+    background: transparent;
+}
+
+html .cc-active-completion-sheet
+.completion-confirmation-fields legend {
+    margin-bottom: 12px;
+    padding: 0;
+
+    color: var(--cc-text);
+    font-size: 15px;
+    font-weight: 650;
+}
+
+html .cc-active-completion-sheet
+.completion-confirmation-fields label {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    min-height: 48px;
+    padding: 12px 14px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 13px;
+
+    font-size: 14px;
+    line-height: 1.5;
+
+    cursor: pointer;
+}
+
+html .cc-active-completion-sheet
+.completion-confirmation-fields label:has(input:checked) {
+    border-color: var(--cc-border-strong);
+    background: var(--cc-surface-raised);
+}
+
+html .cc-active-completion-sheet
+.completion-confirmation-fields input[type="radio"] {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+
+    accent-color: var(--cc-success);
+}
+
+html .cc-active-completion-sheet
+.completion-confirmation-fields textarea,
+
+html .cc-active-completion-sheet
+.completion-confirmation-fields input[type="text"] {
+    width: 100%;
+    min-width: 0;
+
+    box-sizing: border-box;
+
+    padding: 13px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+
+    font: inherit;
+    font-size: 15px;
+}
+
+html .cc-active-completion-sheet
+.completion-confirmation-fields textarea::placeholder,
+
+html .cc-active-completion-sheet
+.completion-confirmation-fields input::placeholder {
+    color: var(--cc-muted);
+}
+
+html .cc-active-completion-sheet
+.completion-work-summary {
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+    border: 1px solid var(--cc-border);
+    border-radius: 14px;
+}
+
+html .cc-active-completion-sheet
+.completion-work-summary__row {
+    color: var(--cc-text-secondary);
+    border-color: var(--cc-border);
+}
+
+html .cc-active-completion-sheet
+.completion-work-summary__row strong {
+    color: var(--cc-text);
+}
+
+html .cc-active-completion-sheet
+.completion-work-summary__notice {
+    color: var(--cc-muted);
+    background: transparent;
+}
+
+html .cc-active-completion-sheet
+.completion-work-modal__text {
+    color: var(--cc-muted);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.cc-completion-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
