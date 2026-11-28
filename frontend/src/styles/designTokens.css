@@ -123,40 +123,40 @@
     html:root {
         color-scheme: dark;
 
-        --cc-bg: #101824;
-        --cc-surface: #1b2636;
-        --cc-surface-soft: #243247;
-        --cc-surface-raised: #202d40;
+        --cc-bg: #202228;
+        --cc-surface: #202228;
+        --cc-surface-soft: #2b2e35;
+        --cc-surface-raised: #292c33;
 
-        --cc-text: #f1f5f9;
-        --cc-muted: #94a3b8;
-        --cc-text-secondary: #cbd5e1;
-        --cc-placeholder: #94a3b8;
+        --cc-text: #f1f2f4;
+        --cc-muted: #a3aab5;
+        --cc-text-secondary: #c5cad3;
+        --cc-placeholder: #a3aab5;
 
-        --cc-border: #334155;
-        --cc-border-strong: #64748b;
+        --cc-border: #414650;
+        --cc-border-strong: #69717e;
 
-        --cc-primary: #60a5fa;
-        --cc-primary-hover: #93c5fd;
-        --cc-primary-soft: #1e3a5f;
-        --cc-on-primary: #0b172a;
+        --cc-primary: #e5e7eb;
+        --cc-primary-hover: #f3f4f6;
+        --cc-primary-soft: #364456;
+        --cc-on-primary: #17191d;
 
-        --cc-success: #86efac;
-        --cc-success-soft: #153c2b;
+        --cc-success: #86d9a8;
+        --cc-success-soft: #293c33;
 
-        --cc-warning: #fcd34d;
-        --cc-warning-soft: #42351d;
+        --cc-warning: #eacb86;
+        --cc-warning-soft: #42392b;
 
-        --cc-danger: #fca5a5;
+        --cc-danger: #f3a3a3;
         --cc-danger-hover: #fecaca;
-        --cc-danger-soft: #48262e;
+        --cc-danger-soft: #452e33;
         --cc-on-danger: #451a1a;
 
-        --cc-info: #93c5fd;
-        --cc-info-soft: #203a5d;
+        --cc-info: #a9c3e8;
+        --cc-info-soft: #364456;
 
         --cc-overlay: rgba(0, 0, 0, 0.65);
-        --cc-sheet-handle: #64748b;
+        --cc-sheet-handle: #626873;
 
         --cc-shadow-card:
                 0 2px 12px rgba(0, 0, 0, 0.16);

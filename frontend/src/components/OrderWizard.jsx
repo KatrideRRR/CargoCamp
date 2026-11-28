@@ -60,8 +60,6 @@ export function getOrderComposerBackground(location) {
 export function OrderWizardStep({
                                     number,
                                     children,
-                                    onSaveDraft = null,
-                                    onDiscardDraft = null,
                                 }) {
     const context =
         useContext(WizardContext);
@@ -224,6 +222,8 @@ export function OrderPhotoPreview({
 
 
 export default function OrderWizard({
+    onSaveDraft = null,
+    onDiscardDraft = null,
                                         title,
                                         steps,
                                         step,

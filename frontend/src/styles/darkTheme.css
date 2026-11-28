@@ -9,13 +9,13 @@
     html:root {
         /* Стартовая страница */
 
-        --start-bg-1: #101824;
-        --start-bg-2: #172338;
+        --start-bg-1: #202228;
+        --start-bg-2: #202228;
 
-        --start-text: #f1f5f9;
-        --start-muted: #94a3b8;
+        --start-text: #f1f2f4;
+        --start-muted: #a3aab5;
 
-        --start-card: rgba(30, 41, 59, 0.94);
+        --start-card: #2b2e35;
         --start-card-border: rgba(148, 163, 184, 0.16);
 
         --start-shadow-soft:
@@ -31,7 +31,7 @@
 
     html.start-page-open,
     html body.start-page-open {
-        background: #101824;
+        background: #202228;
     }
 
     html .app-loading {
@@ -52,12 +52,12 @@
     }
 
     html .start-page-role-button-soft {
-        background: #202d40;
+        background: #2b2e35;
     }
 
     html .start-page-icon {
-        background: #2b3b51;
-        color: #bfdbfe;
+        background: #303640;
+        color: #c5d6ef;
     }
 
     html .start-page-download-section {
@@ -65,7 +65,7 @@
     }
 
     html .start-page-download-note {
-        color: #94a3b8;
+        color: #a3aab5;
     }
 
     /* ========================================
@@ -78,62 +78,62 @@
         background:
                 linear-gradient(
                         180deg,
-                        #25354a,
-                        #172338
+                        #292c33,
+                        #202228
                 );
 
         border-color: rgba(148, 163, 184, 0.2);
 
-        color: #f1f5f9;
+        color: #f1f2f4;
     }
 
     html .start-page-ios-modal-title,
     html .start-page-ios-step-title {
-        color: #f1f5f9;
+        color: #f1f2f4;
     }
 
     html .start-page-ios-modal-description,
     html .start-page-ios-step-text {
-        color: #a8b7ca;
+        color: #a3aab5;
     }
 
     html .start-page-ios-modal-close {
-        background: #304157;
-        color: #f1f5f9;
+        background: #303640;
+        color: #f1f2f4;
 
-        border-color: #475569;
+        border-color: #414650;
     }
 
     html .start-page-ios-modal-icon {
-        background: #304157;
-        color: #f1f5f9;
+        background: #303640;
+        color: #f1f2f4;
 
-        border-color: #475569;
+        border-color: #414650;
     }
 
     html .start-page-ios-step {
-        background: #202f44;
-        border-color: #374860;
+        background: #2b2e35;
+        border-color: #414650;
 
         box-shadow: none;
     }
 
     html .start-page-ios-step-number {
-        background: rgba(96, 165, 250, 0.15);
-        color: #93c5fd;
+        background: #364456;
+        color: #a9c3e8;
     }
 
     html .start-page-ios-modal-button-secondary {
-        background: #304157;
-        color: #f1f5f9;
+        background: #303640;
+        color: #f1f2f4;
 
-        border-color: #475569;
+        border-color: #414650;
     }
 
     html .start-page-ios-modal-note {
-        background: #202f44;
-        color: #a8b7ca;
+        background: #2b2e35;
+        color: #a3aab5;
 
-        border-color: #374860;
+        border-color: #414650;
     }
 }
