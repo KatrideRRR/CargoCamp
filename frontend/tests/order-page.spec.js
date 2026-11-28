@@ -459,7 +459,10 @@ test.describe("OrderPage — обычный заказ", () => {
         await openRequestModal(page);
 
         await expect(
-            page.locator(".request-order-modal")
+            page.getByRole("dialog", {
+                name: "Запросить выполнение",
+                exact: true,
+            })
         ).toBeVisible();
 
         await expect(
