@@ -9,13 +9,14 @@ import axiosInstance from "../utils/axiosInstance";
 import "../styles/modalContext.css";
 import axios from "axios";
 import ReviewModal from "../components/ReviewModal";
-import PaymentProviderSelect from "../components/PaymentProviderSelect";
 import {
     shouldRemindReview,
     markReminded,
     hasSubmittedReview,
     markReviewSubmitted,
 } from "../utils/reviewReminder";
+import ActionSheet from "./ui/ActionSheet";
+import Button from "./ui/Button";
 import InAppNotificationBanner
     from "./InAppNotificationBanner";
 import {
@@ -29,7 +30,6 @@ import {
     Hourglass,
     PartyPopper,
     Check,
-    X,
 } from "lucide-react";
 
 export const ModalContext = createContext(null);
@@ -134,12 +134,7 @@ export const ModalProvider = ({ children }) => {
     const [reviewLoading, setReviewLoading] = useState(false);
 
     const [debtModalData, setDebtModalData] = useState(null);
-    const [debtPayLoading, setDebtPayLoading] = useState(false);
-    const debtPaymentRequestRef =
-        useRef(false);
     const [completionSuccessData, setCompletionSuccessData] = useState(null);
-
-    const [selectedNotificationDebtProvider, setSelectedNotificationDebtProvider] = useState("yookassa");
 
 
     useEffect(() => {
@@ -986,185 +981,7 @@ export const ModalProvider = ({ children }) => {
     };
 
     const closeDebtModal = () => {
-        if (debtPayLoading) return;
         setDebtModalData(null);
-    };
-
-    const payDebt = async ({
-                               returnPath,
-                               provider,
-                           }) => {
-        if (debtPaymentRequestRef.current) {
-            return;
-        }
-
-        debtPaymentRequestRef.current = true;
-        setDebtPayLoading(true);
-
-        try {
-            const endpoint =
-                provider === "tbank"
-                    ? "/tbank-payments/debt/create"
-                    : "/payments/debt/create";
-
-            const res =
-                await axiosInstance.post(
-                    endpoint,
-                    {
-                        returnPath:
-                            returnPath ||
-                            "/profile?debtReturn=1",
-                    }
-                );
-
-            if (!res.data?.success) {
-                toast.error(
-                    res.data?.error ||
-                    "Ошибка оплаты"
-                );
-
-                return;
-            }
-
-            const refreshDebt = async () => {
-                const refreshed =
-                    await axiosInstance.get(
-                        "/auth/profile"
-                    );
-
-                const rawDebt =
-                    refreshed.data?.debt;
-
-                const freshDebt =
-                    Number(rawDebt);
-
-                if (
-                    rawDebt == null ||
-                    rawDebt === "" ||
-                    !Number.isSafeInteger(
-                        freshDebt
-                    ) ||
-                    freshDebt < 0
-                ) {
-                    throw new Error(
-                        "Некорректная задолженность"
-                    );
-                }
-
-                setCurrUser(
-                    refreshed.data
-                );
-
-                window.dispatchEvent(
-                    new Event(
-                        "cargocamp:debt-updated"
-                    )
-                );
-
-                setDebtModalData((prev) =>
-                    prev
-                        ? {
-                            ...prev,
-                            amount: freshDebt,
-                        }
-                        : prev
-                );
-
-                setNotificationData((prev) =>
-                    prev
-                        ? {
-                            ...prev,
-                            debt: freshDebt,
-                            needPay: freshDebt > 0,
-                        }
-                        : prev
-                );
-
-                return freshDebt;
-            };
-
-            if (res.data.noDebt) {
-                const freshDebt =
-                    await refreshDebt();
-
-                if (freshDebt === 0) {
-                    setDebtModalData(null);
-                    setNotificationData(null);
-
-                    toast.info(
-                        "Задолженности нет"
-                    );
-                }
-
-                return;
-            }
-
-            if (res.data.paidBySavedCard) {
-                toast.info(
-                    "Проверяем подтверждение оплаты..."
-                );
-
-                for (
-                    let attempt = 0;
-                    attempt < 6;
-                    attempt++
-                ) {
-                    if (attempt > 0) {
-                        await new Promise(
-                            (resolve) =>
-                                setTimeout(
-                                    resolve,
-                                    2000
-                                )
-                        );
-                    }
-
-                    const freshDebt =
-                        await refreshDebt();
-
-                    if (freshDebt === 0) {
-                        setDebtModalData(null);
-                        setNotificationData(null);
-
-                        toast.success(
-                            "Комиссия оплачена"
-                        );
-
-                        return;
-                    }
-                }
-
-                toast.info(
-                    "Подтверждение платежа ещё не получено. Проверьте его состояние перед повторной оплатой."
-                );
-
-                return;
-            }
-
-            if (!res.data.confirmationUrl) {
-                toast.error(
-                    "Ссылка на оплату не получена"
-                );
-
-                return;
-            }
-
-            window.location.href =
-                res.data.confirmationUrl;
-        } catch (error) {
-            console.error(
-                "Debt payment error:",
-                error.message
-            );
-
-            toast.error(
-                error.response?.data?.error ||
-                "Ошибка оплаты комиссии"
-            );
-        } finally {
-            debtPaymentRequestRef.current = false;
-            setDebtPayLoading(false);
-        }
     };
 
     const handleCompleteOrder = async (orderId, creatorId, executorId, orderType = "regular") => {
@@ -1252,357 +1069,400 @@ export const ModalProvider = ({ children }) => {
             />
 
             {expressAcceptedData && (
-                <div className="modal-overlay">
-                    <div className="modal modal-compact">
-                        <button
-                            className="modal-close"
-                            onClick={handleExpressAcceptedClose}
-                            aria-label="Закрыть"
-                            type="button"
-                        >
-                            <X size={18} aria-hidden="true" />
-                        </button>
+                <ActionSheet
+                    open={true}
+                    onClose={handleExpressAcceptedClose}
+                    title={expressAcceptedData.title}
+                    description={expressAcceptedData.description}
+                    icon={<Rocket size={28} />}
+                    tone="success"
+                    actions={[
+                        {
+                            key: "open",
 
-                        <div className="modal-icon">
-                            <Rocket size={26} aria-hidden="true" />
-                        </div>
-                        <h2 className="modal-title">{expressAcceptedData.title}</h2>
-                        <p className="modal-text">{expressAcceptedData.description}</p>
+                            label:
+                                "Открыть активный заказ",
 
-                        <div className="modal-note modal-note-success">
-                            Исполнитель уже видит заказ в активных и может менять статус выполнения.
-                        </div>
+                            onClick: () => {
+                                setExpressAcceptedData(null);
 
-                        <div className="modal-actions">
-                            <button
-                                className="modal-btn modal-btn-primary"
-                                onClick={() => {
-                                    setExpressAcceptedData(null);
-                                    window.location.href = "/active-orders?view=created";
-                                }}
-                            >
-                                Открыть активный заказ
-                            </button>
-
-                            <button
-                                className="modal-btn modal-btn-ghost"
-                                onClick={handleExpressAcceptedClose}
-                            >
-                                Понятно
-                            </button>
-                        </div>
+                                navigate(
+                                    "/active-orders?view=created"
+                                );
+                            },
+                        },
+                        {
+                            key: "close",
+                            label: "Понятно",
+                            variant: "ghost",
+                            onClick: handleExpressAcceptedClose,
+                        },
+                    ]}
+                >
+                    <div className="cc-action-sheet__note cc-action-sheet__note--success">
+                        Исполнитель уже видит заказ в активных
+                        и может менять статус выполнения.
                     </div>
-                </div>
+                </ActionSheet>
             )}
 
             {notificationData && (
-                <div className="modal-overlay">
-                    <div className="modal modal-compact">
-                        <button
-                            className="modal-close"
-                            onClick={handleNotificationClose}
-                            aria-label="Закрыть"
-                            type="button"
-                        >
-                            <X size={18} aria-hidden="true" />
-                        </button>
+                <ActionSheet
+                    open={true}
+                    onClose={handleNotificationClose}
+                    title={notificationData.title}
+                    description={notificationData.description}
+                    icon={<Check size={28} />}
+                    tone="success"
+                                actions={
+                        !notificationData.isPremium &&
+                        !notificationData.autoPaymentPaid &&
+                        !notificationData.autoPaymentProcessing &&
+                        Number(notificationData.debt) > 0
+                            ? [
+                                {
+                                    key: "pay",
 
-                        <div className="modal-icon">
-                            <Check size={26} aria-hidden="true" />
+                                    label: "Оплатить сейчас",
+
+                                    onClick: () => {
+                                        const amount =
+                                            Number(
+                                                notificationData.debt
+                                            );
+
+                                        setNotificationData(null);
+
+                                        openDebtModal({
+                                            title:
+                                                "Задолженность по комиссии",
+
+                                            description:
+                                                "Оплатите задолженность, чтобы продолжить работу с заказами.",
+
+                                            amount,
+
+                                            returnPath:
+                                                "/profile",
+
+                                            request: null,
+                                        });
+                                    },
+                                },
+
+                                {
+                                    key: "later",
+
+                                    label: "Позже",
+
+                                    variant: "ghost",
+
+                                    onClick:
+                                    handleNotificationClose,
+                                },
+                            ]
+                            : [
+                                {
+                                    key: "close",
+
+                                    label: "Понятно",
+
+                                    onClick:
+                                    handleNotificationClose,
+                                },
+                            ]
+                    }
+                >
+                    {notificationData.isPremium ? (
+                        <div className="cc-action-sheet__note cc-action-sheet__note--success">
+                            У вас активен Premium —
+                            комиссия не требуется.
                         </div>
-                        <h2 className="modal-title">{notificationData.title}</h2>
-                        <p className="modal-text">{notificationData.description}</p>
 
-                        {notificationData.isPremium ? (
-                            <>
-                                <div className="modal-note modal-note-success">
-                                    У вас активен Premium — комиссия не требуется.
-                                </div>
+                    ) : notificationData.autoPaymentPaid ? (
+                        <div className="cc-action-sheet__note cc-action-sheet__note--success">
+                            Комиссия списана
+                            с привязанной карты.
+                        </div>
 
-                                <div className="modal-actions">
-                                    <button className="modal-btn modal-btn-primary" onClick={handleNotificationClose}>
-                                        Понятно
-                                    </button>
-                                </div>
-                            </>
-                        ) : notificationData.autoPaymentPaid ? (
-                            <>
-                                <div className="modal-note modal-note-success">
-                                    Комиссия списана с привязанной карты
-                                </div>
+                    ) : notificationData.autoPaymentProcessing ? (
+                        <div className="cc-action-sheet__note">
+                            Комиссия списывается
+                            с привязанной карты.
+                            Если платёж не пройдёт,
+                            задолженность останется
+                            в профиле.
+                        </div>
 
-                                <div className="modal-actions">
-                                    <button className="modal-btn modal-btn-primary" onClick={handleNotificationClose}>
-                                        Понятно
-                                    </button>
-                                </div>
-                            </>
-                        ) : notificationData.autoPaymentProcessing ? (
-                            <>
-                                <div className="modal-note">
-                                    Комиссия списывается с привязанной карты. Если платёж не пройдёт, задолженность останется в профиле.
-                                </div>
-
-                                <div className="modal-actions">
-                                    <button className="modal-btn modal-btn-primary" onClick={handleNotificationClose}>
-                                        Понятно
-                                    </button>
-                                </div>
-                            </>
-                        ) : notificationData.debt > 0 ? (
-                            <>
-                                <PaymentProviderSelect
-                                    selectedProvider={selectedNotificationDebtProvider}
-                                    onSelect={setSelectedNotificationDebtProvider}
-                                    disabled={debtPayLoading}
-                                />
-
-                                <div className="modal-note">
-                                    Комиссия к оплате: <b>{Math.round(notificationData.debt / 100)} ₽</b>
-                                </div>
-
-                                <div className="modal-actions">
-                                    <button
-                                        className="modal-btn modal-btn-primary"
-                                        onClick={() =>
-                                            payDebt({
-                                                returnPath: "/profile?debtReturn=1",
-                                                provider: selectedNotificationDebtProvider,
-                                            })
-                                        }
-                                        disabled={debtPayLoading}
-                                    >
-                                        {debtPayLoading ? "Переходим к оплате..." : "Оплатить сейчас"}
-                                    </button>
-
-                                    <button
-                                        className="modal-btn modal-btn-ghost"
-                                        onClick={handleNotificationClose}
-                                        disabled={debtPayLoading}
-                                    >
-                                        Позже
-                                    </button>
-                                </div>
-                            </>
-                        ) : (
-                            <div className="modal-actions">
-                                <button className="modal-btn modal-btn-primary" onClick={handleNotificationClose}>
-                                    Понятно
-                                </button>
+                    ) : Number(notificationData.debt) > 0 ? (
+                        <>
+                            <div className="cc-action-sheet__amount">
+                                {(
+                                    Number(notificationData.debt) / 100
+                                ).toLocaleString("ru-RU", {
+                                    maximumFractionDigits: 2,
+                                })} ₽
                             </div>
-                        )}
-                    </div>
-                </div>
+
+                            <div className="cc-action-sheet__note">
+                                Комиссия за выполнение заказа.
+                                Вы можете оплатить её сейчас
+                                или позже через профиль.
+                            </div>
+                        </>
+                    ) : null}
+                </ActionSheet>
             )}
 
             {expressCancelledData && (
-                <div className="modal-overlay">
-                    <div className="modal modal-compact">
-                        <button
-                            className="modal-close"
-                            onClick={handleExpressCancelledClose}
-                            aria-label="Закрыть"
-                            type="button"
-                        >
-                            <X size={18} aria-hidden="true" />
-                        </button>
+                <ActionSheet
+                    open={true}
+                    onClose={handleExpressCancelledClose}
+                    title={
+                        expressCancelledData.title ||
+                        "Экспресс-заказ отменён"
+                    }
+                    description={
+                        expressCancelledData.description ||
+                        `Экспресс-заказ №${expressCancelledData.orderId} отменён.`
+                    }
+                    icon={<Ban size={28} />}
+                    tone="warning"
+                    actions={[
+                        ...(
+                            !expressCancelledData.cancelledByMe &&
+                            expressCancelledData.cancelledBy
+                                ? [
+                                    {
+                                        key: "review",
 
-                        <div className="modal-icon">
-                            <Ban size={26} aria-hidden="true" />
-                        </div>
+                                        label:
+                                            "Оценить участника",
 
-                        <h2 className="modal-title">
-                            {expressCancelledData.title || "Экспресс-заказ отменён"}
-                        </h2>
+                                        onClick:
+                                        openReviewFromCancellation,
+                                    },
+                                ]
+                                : []
+                        ),
 
-                        <p className="modal-text">
-                            {expressCancelledData.description ||
-                                `Экспресс-заказ №${expressCancelledData.orderId} отменён.`}
-                        </p>
+                        {
+                            key: "orders",
 
-                        <div className="modal-note">
-                            Заказ больше не активен. Вы можете перейти ко всем заказам и выбрать другой.
-                        </div>
+                            label: "Ко всем заказам",
 
-                        <div className="modal-actions">
-                            {!expressCancelledData.cancelledByMe && expressCancelledData.cancelledBy && (
-                                <button
-                                    className="modal-btn modal-btn-primary"
-                                    onClick={openReviewFromCancellation}
-                                >
-                                    Оценить участника
-                                </button>
-                            )}
+                            variant:
+                                !expressCancelledData.cancelledByMe &&
+                                expressCancelledData.cancelledBy
+                                    ? "secondary"
+                                    : "primary",
 
-                            <button
-                                className="modal-btn modal-btn-primary"
-                                onClick={() => {
-                                    setExpressCancelledData(null);
-                                    window.location.href = "/orders";
-                                }}
-                            >
-                                Ко всем заказам
-                            </button>
+                            onClick: () => {
+                                setExpressCancelledData(null);
 
-                            <button
-                                className="modal-btn modal-btn-ghost"
-                                onClick={handleExpressCancelledClose}
-                            >
-                                Понятно
-                            </button>
-                        </div>
+                                navigate("/orders");
+                            },
+                        },
+
+                        {
+                            key: "close",
+
+                            label: "Понятно",
+
+                            variant: "ghost",
+
+                            onClick:
+                            handleExpressCancelledClose,
+                        },
+                    ]}
+                >
+                    <div className="cc-action-sheet__note">
+                        Заказ больше не активен.
+                        Вы можете перейти ко всем
+                        заказам и выбрать другой.
                     </div>
-                </div>
+                </ActionSheet>
             )}
 
             {completionNotificationData && (
-                <div className="modal-overlay">
-                    <div className="modal modal-compact">
-                        <button
-                            className="modal-close"
-                            onClick={handleCompletionNotificationClose}
-                            aria-label="Закрыть"
-                            type="button"
-                        >
-                            <X size={18} aria-hidden="true" />
-                        </button>
+                <ActionSheet
+                    open={true}
+                    onClose={
+                        handleCompletionNotificationClose
+                    }
+                    title={
+                        completionNotificationData.orderType ===
+                        "express"
+                            ? "Экспресс-заказ завершён"
+                            : completionNotificationData.title
+                    }
+                    description={
+                        completionNotificationData.orderType ===
+                        "express"
+                            ? `Заказ №${completionNotificationData.orderId}: оцените исполнителя и оставьте отзыв.`
+                            : completionNotificationData.description
+                    }
+                    icon={
+                        completionNotificationData.orderType ===
+                        "express"
+                            ? <Star size={28} />
+                            : <Hourglass size={28} />
+                    }
+                    tone="info"
+                    actions={[
+                        ...(
+                            canReviewFromCompletionNotification
+                                ? [
+                                    {
+                                        key: "complete",
 
-                        <div className="modal-icon">
-                            {completionNotificationData.orderType === "express" ? (
-                                <Star size={26} aria-hidden="true" />
-                            ) : (
-                                <Hourglass size={26} aria-hidden="true" />
-                            )}
-                        </div>
+                                        label:
+                                            completionNotificationData.orderType ===
+                                            "express"
+                                                ? "Оставить отзыв"
+                                                : "Завершить",
 
-                        <h2 className="modal-title">
-                            {completionNotificationData.orderType === "express"
-                                ? "Экспресс-заказ завершён"
-                                : completionNotificationData.title}
-                        </h2>
+                                        onClick: () =>
+                                            handleCompleteOrder(
+                                                completionNotificationData.orderId,
 
-                        <p className="modal-text">
-                            {completionNotificationData.orderType === "express"
-                                ? `Заказ номер ${completionNotificationData.orderId}: оцените исполнителя и оставьте отзыв`
-                                : completionNotificationData.description}
-                        </p>
+                                                completionNotificationData.creatorId,
 
-                        <div className="modal-actions">
-                            {canReviewFromCompletionNotification && (
-                                <button
-                                    className="modal-btn modal-btn-primary"
-                                    onClick={() =>
-                                        handleCompleteOrder(
-                                            completionNotificationData.orderId,
-                                            completionNotificationData.creatorId,
-                                            completionNotificationData.executorId,
-                                            completionNotificationData.orderType
-                                        )
-                                    }
-                                >
-                                    {completionNotificationData.orderType === "express"
-                                        ? "Оставить отзыв"
-                                        : "Завершить"}
-                                </button>
-                            )}
+                                                completionNotificationData.executorId,
 
-                            <button
-                                className="modal-btn modal-btn-ghost"
-                                onClick={handleCompletionNotificationClose}
-                            >
-                                {canReviewFromCompletionNotification ? "Позже" : "Закрыть"}
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                                                completionNotificationData.orderType
+                                            ),
+                                    },
+                                ]
+                                : []
+                        ),
+
+                        {
+                            key: "close",
+
+                            label:
+                                canReviewFromCompletionNotification
+                                    ? "Позже"
+                                    : "Закрыть",
+
+                            variant:
+                                canReviewFromCompletionNotification
+                                    ? "ghost"
+                                    : "primary",
+
+                            onClick:
+                            handleCompletionNotificationClose,
+                        },
+                    ]}
+                />
             )}
 
             {completionSuccessData && (
-                <div className="modal-overlay">
-                    <div className="modal modal-compact modal-success">
-                        <button
-                            className="modal-close"
-                            onClick={closeCompletionSuccessModal}
-                            aria-label="Закрыть"
-                            type="button"
-                        >
-                            <X size={18} aria-hidden="true" />
-                        </button>
+                <ActionSheet
+                    open={true}
+                    onClose={
+                        closeCompletionSuccessModal
+                    }
+                    title="Заказ успешно завершён"
+                    description={
+                        completionSuccessData.title
+                    }
+                    icon={<PartyPopper size={28} />}
+                    tone="success"
+                    actions={[
+                        ...(
+                            canReviewFromSuccessModal
+                                ? [
+                                    {
+                                        key: "review",
 
-                        <div className="modal-icon modal-icon-party">
-                            <PartyPopper size={26} aria-hidden="true" />
+                                        label:
+                                            "Оставить отзыв",
+
+                                        onClick: () =>
+                                            openReviewFromCompletion(
+                                                completionSuccessData.orderId,
+
+                                                completionSuccessData.creatorId,
+
+                                                completionSuccessData.executorId,
+
+                                                completionSuccessData.orderType ||
+                                                "regular"
+                                            ),
+                                    },
+                                ]
+                                : []
+                        ),
+
+                        {
+                            key: "close",
+
+                            label: "Закрыть",
+
+                            variant:
+                                canReviewFromSuccessModal
+                                    ? "ghost"
+                                    : "primary",
+
+                            onClick:
+                            closeCompletionSuccessModal,
+                        },
+                    ]}
+                >
+                    <div className="cc-action-sheet__summary">
+
+                        <div className="cc-action-sheet__summary-row">
+                            <span>Сумма заказа</span>
+
+                            <strong>
+                                {formatRub(
+                                    completionSuccessData.amount
+                                )}
+                            </strong>
                         </div>
-                        <h2 className="modal-title">Заказ успешно завершён</h2>
-                        <p className="modal-text">{completionSuccessData.title}</p>
 
-                        <div className="modal-summary">
-                            <div className="modal-summary-row">
-                                <span>Сумма заказа</span>
+                        <div className="cc-action-sheet__summary-row">
+                            <span>Время выполнения</span>
 
-                                <b>
-                                    {formatRub(
-                                        completionSuccessData.amount
-                                    )}
-                                </b>
-                            </div>
+                            <strong>
+                                {formatDuration(
+                                    completionSuccessData.startedAt,
 
-                            <div className="modal-summary-row">
-                                <span>Время выполнения</span>
-                                <b>{formatDuration(completionSuccessData.startedAt, completionSuccessData.completedAt)}</b>
-                            </div>
+                                    completionSuccessData.completedAt
+                                )}
+                            </strong>
                         </div>
 
-
-                        {completionSuccessData.actId && (
-                            <button
-                                type="button"
-                                className="modal-btn modal-btn-primary"
-                                onClick={async () => {
-                                    try {
-                                        await downloadVerifiedContract(
-                                            completionSuccessData.actId,
-                                            completionSuccessData.actVersion,
-                                            "act"
-                                        );
-                                    } catch (error) {
-                                        alert(
-                                            error.message ||
-                                            "Не удалось скачать акт"
-                                        );
-                                    }
-                                }}
-                            >
-                                Скачать акт завершения PDF
-                            </button>
-                        )}
-
-
-                        <div className="modal-actions">
-                            {canReviewFromSuccessModal && (
-                                <button
-                                    className="modal-btn modal-btn-primary"
-                                    onClick={() =>
-                                        openReviewFromCompletion(
-                                            completionSuccessData.orderId,
-                                            completionSuccessData.creatorId,
-                                            completionSuccessData.executorId,
-                                            completionSuccessData.orderType || "regular"
-                                        )
-                                    }
-                                >
-                                    Оставить отзыв
-                                </button>
-                            )}
-
-                            <button
-                                className="modal-btn modal-btn-ghost"
-                                onClick={closeCompletionSuccessModal}
-                            >
-                                Закрыть
-                            </button>
-                        </div>
                     </div>
-                </div>
+
+                    {completionSuccessData.actId && (
+                        <Button
+                            fullWidth
+                            variant="secondary"
+                            onClick={async () => {
+                                try {
+                                    await downloadVerifiedContract(
+                                        completionSuccessData.actId,
+
+                                        completionSuccessData.actVersion,
+
+                                        "act"
+                                    );
+
+                                } catch (error) {
+                                    toast.error(
+                                        error.message ||
+                                        "Не удалось скачать акт"
+                                    );
+                                }
+                            }}
+                        >
+                            Скачать акт завершения PDF
+                        </Button>
+                    )}
+
+                </ActionSheet>
             )}
 
             {debtModalData && (
