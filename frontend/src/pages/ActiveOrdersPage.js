@@ -6,9 +6,10 @@ import OrderServiceDetails from "../components/OrderServiceDetails";
 import "../styles/ActiveOrdersPage.css";
 import { useAuth } from "../utils/authContext";
 import { socket, connectSocket } from "../socketClient";
-import { useMediaQuery } from "react-responsive";
 import { FaPhone, FaComments, FaRoute, FaCheck, FaExclamationTriangle, FaPlay } from "react-icons/fa";
 import Modal from "react-modal";
+import { BottomSheet, Button } from "../components/ui";
+import "../styles/ActiveOrdersModern.css";
 import axiosInstance from "../utils/axiosInstance";
 import { FaUniversity, FaMoneyBillWave, FaCreditCard, FaQuestionCircle } from "react-icons/fa";
 import ExpressOrderCard from "../components/ExpressOrderCard";
@@ -393,12 +394,14 @@ const ActiveOrdersPage = () => {
     const {
         openCompletionSuccessModal,
     } = useContext(ModalContext);
-    const isMobile = useMediaQuery({ maxWidth: 768 });
 
     const [orders, setOrders] = useState([]);
     const [expressOrders, setExpressOrders] = useState([]);
 
     const [collapsedRegular, setCollapsedRegular] = useState({});
+    const [activeConfirmation, setActiveConfirmation] = useState(null);
+    const [confirmationBusy, setConfirmationBusy] = useState(false);
+
 
     const [activeView, setActiveView] = useState(() => {
         const params = new URLSearchParams(window.location.search);
@@ -1781,7 +1784,7 @@ const ActiveOrdersPage = () => {
     }
 
     return (
-        <div className={`active-orders active-orders--${platform}`}>
+        <div className={`active-orders cc-active-modern active-orders--${platform}`}>
             <div className="pageContainer">
                 <div className="active-orders-page">
                     <div className="active-orders-container">
@@ -1865,7 +1868,7 @@ const ActiveOrdersPage = () => {
 
                             <div className="active-orders-topbar">
                                 <div className="active-orders-title-wrap">
-                                    <div className="active-orders-title">Активные заказы</div>
+                                    <h1 className="active-orders-title">Активные заказы</h1>
                                     <div className="active-orders-subtitle">
                                         {activeView === "performing"
                                             ? "Заказы, которые вы сейчас выполняете"
@@ -1876,6 +1879,7 @@ const ActiveOrdersPage = () => {
                                 <div className="active-orders-switch">
                                     <button
                                         className={`active-switch-btn ${activeView === "performing" ? "active" : ""}`}
+                                        aria-pressed={activeView === "performing"}
                                         onClick={() => setActiveView("performing")}
                                     >
                                         Я выполняю
@@ -1883,6 +1887,7 @@ const ActiveOrdersPage = () => {
 
                                     <button
                                         className={`active-switch-btn ${activeView === "created" ? "active" : ""}`}
+                                        aria-pressed={activeView === "created"}
                                         onClick={() => setActiveView("created")}
                                     >
                                         Мои заказы выполняют
@@ -1939,7 +1944,7 @@ const ActiveOrdersPage = () => {
                                                 ] || null;
 
                                             return (
-                                                <li key={order.id} className="order-card">
+                                                <li key={order.id} className="order-card cc-active-regular-card">
                                                     <button
                                                         type="button"
                                                         className="cc-collapse-toggle"
@@ -2067,7 +2072,8 @@ const ActiveOrdersPage = () => {
                                                                 callPhone(phone);
                                                             }}
                                                         >
-                                                            {isMobile ? <FaPhone /> : "Позвонить"}
+                                                            <FaPhone aria-hidden="true" />
+        <span>Позвонить</span>
                                                         </button>
 
                                                         <button
@@ -2077,7 +2083,8 @@ const ActiveOrdersPage = () => {
                                                                 handleOpenChat(order.id, "regular");
                                                             }}
                                                         >
-                                                            <span className="message-button-content">{isMobile ? <FaComments /> : "Сообщение"}</span>
+                                                            <span className="message-button-content"><FaComments aria-hidden="true" />
+        <span>Сообщение</span></span>
 
                                                             {typeof unreadOrders[order.id] === "number" && unreadOrders[order.id] > 0 && (
                                                                 <span className="notification-badge-ios">
@@ -2094,7 +2101,8 @@ const ActiveOrdersPage = () => {
                                                                     handleRouteClick(order);
                                                                 }}
                                                             >
-                                                                {isMobile ? <FaRoute /> : "Маршрут"}
+                                                                <FaRoute aria-hidden="true" />
+        <span>Маршрут</span>
                                                             </button>
                                                         )}
 
@@ -2124,7 +2132,8 @@ const ActiveOrdersPage = () => {
                                                                     );
                                                                 }}
                                                             >
-                                                                {isMobile ? <FaExclamationTriangle /> : "Спор открыт"}
+                                                                <FaExclamationTriangle aria-hidden="true" />
+        <span>Спор открыт</span>
                                                             </button>
                                                         ) : (
                                                             <button
@@ -2134,7 +2143,8 @@ const ActiveOrdersPage = () => {
                                                                     openDisputeModal(order, "regular");
                                                                 }}
                                                             >
-                                                                {isMobile ? <FaExclamationTriangle /> : "Открыть спор"}
+                                                                <FaExclamationTriangle aria-hidden="true" />
+        <span>Открыть спор</span>
                                                             </button>
                                                         )}
 
@@ -2145,7 +2155,8 @@ const ActiveOrdersPage = () => {
                                                                     disabled
                                                                     title="Ожидаем подтверждение второй стороны"
                                                                 >
-                                                                    {isMobile ? <FaCheck /> : "Ждём подтверждения"}
+                                                                    <FaCheck aria-hidden="true" />
+        <span>Ждём подтверждения</span>
                                                                 </button>
 
                                                                 <button
@@ -2206,23 +2217,23 @@ const ActiveOrdersPage = () => {
                                                                         ? "Начать отсчёт рабочего времени? Таймер запустится у обеих сторон."
                                                                         : "Отметить работу как начатую?";
 
-                                                                    if (!window.confirm(message)) {
-                                                                        return;
-                                                                    }
-
-                                                                    startWork(order.id);
+                                                                    setActiveConfirmation({
+        title: "Начать работу?",
+        message,
+        button: "Начать работу",
+        action: () => startWork(order.id),
+    });
                                                                 }}
                                                                 disabled={
                                                                     startingWork[order.id]
                                                                 }
                                                             >
-                                                                {startingWork[order.id]
-                                                                    ? isMobile
-                                                                        ? <FaPlay />
-                                                                        : "Запуск..."
-                                                                    : isMobile
-                                                                        ? <FaPlay />
-                                                                        : "Начать работу"}
+                                                                <FaPlay aria-hidden="true" />
+        <span>
+            {startingWork[order.id]
+                ? "Запуск..."
+                : "Начать работу"}
+        </span>
                                                             </button>
                                                         ) : (order.workStartedAt || !hourly) ? (
                                                             <button
@@ -2232,7 +2243,12 @@ const ActiveOrdersPage = () => {
                                                                     openCompletionModal(order);
                                                                 }}
                                                             >
-                                                                {isMobile ? <FaCheck /> : isWaitingForMe ? "Подтвердить завершение" : "Завершить"}
+                                                                <FaCheck aria-hidden="true" />
+        <span>
+            {isWaitingForMe
+                ? "Подтвердить завершение"
+                : "Завершить"}
+        </span>
                                                             </button>
                                                         ) : null}
                                                     </div>
@@ -2356,16 +2372,15 @@ const ActiveOrdersPage = () => {
                                                     handleOpenChat(orderId, "regular")
                                                 }
 
-                                                onActivate={async () => {
-                                                    const confirmed = window.confirm(
-                                                        `Активировать заказ №${order.id}?\n\n` +
+                                                onActivate={() => setActiveConfirmation({
+    title: "Активировать заказ?",
+    message: `Активировать заказ №${order.id}?\n\n` +
                                                         "После активации заказ станет выполняемым. " +
-                                                        "Будет применена обычная комиссия CargoCamp."
-                                                    );
-
-                                                    if (!confirmed) return;
-
-                                                    try {
+                                                        "Будет применена обычная комиссия CargoCamp.",
+    button: "Активировать заказ",
+    danger: false,
+    action: async () => {
+        try {
                                                         await axiosInstance.post(
                                                             `/orders/${order.id}/activate-reservation`,
                                                             {}
@@ -2380,16 +2395,16 @@ const ActiveOrdersPage = () => {
                                                             "Не удалось активировать заказ"
                                                         );
                                                     }
-                                                }}
+    },
+})}
 
-                                                onCancel={async () => {
-                                                    const confirmed = window.confirm(
-                                                        `Отменить бронирование заказа №${order.id}?`
-                                                    );
-
-                                                    if (!confirmed) return;
-
-                                                    try {
+                                                onCancel={() => setActiveConfirmation({
+    title: "Отменить бронирование?",
+    message: `Отменить бронирование заказа №${order.id}?`,
+    button: "Отменить бронь",
+    danger: true,
+    action: async () => {
+        try {
                                                         await axiosInstance.post(
                                                             `/orders/${order.id}/cancel-reservation`,
                                                             {}
@@ -2402,7 +2417,8 @@ const ActiveOrdersPage = () => {
                                                             "Не удалось отменить бронирование"
                                                         );
                                                     }
-                                                }}
+    },
+})}
                                             />
                                         ))}
 
@@ -2499,18 +2515,22 @@ const ActiveOrdersPage = () => {
                         </div>
                     </div>
 
-                    <Modal
-                        appElement={document.getElementById("root")}
-                        isOpen={isDisputeModalOpen}
-                        onRequestClose={closeDisputeModal}
-                        contentLabel="Открытие спора"
-                        className="custom-modal dispute-modal"
-                        overlayClassName="custom-modal-overlay"
+                    <BottomSheet
+                        open={isDisputeModalOpen}
+                        busy={disputeLoading}
+                        fullHeight
+                        closeOnBackdrop={false}
+                        onClose={closeDisputeModal}
+                        title={selectedDisputeOrderType === "express"
+            ? disputeIsCreator
+                ? "Проблема с экспресс-заказом"
+                : "Проблема при выполнении заказа"
+            : "Открыть спор"}
+                        className="cc-active-dispute-sheet"
+
                     >
                         <div className="custom-modal-content dispute-modal-content">
-                            <button onClick={closeDisputeModal} aria-label="Закрыть" className="custom-close-button">
-                                <X size={20} aria-hidden="true" />
-                            </button>
+
 
                             <h2 className="dispute-modal-title">
                                 {selectedDisputeOrderType === "express"
@@ -2601,21 +2621,23 @@ const ActiveOrdersPage = () => {
                                 </button>
                             </div>
                         </div>
-                    </Modal>
+                    </BottomSheet>
 
-                    <Modal
-                        appElement={document.getElementById("root")}
-                        isOpen={Boolean(completionModalOrder)}
-                        onRequestClose={() => {
+                    <BottomSheet
+                        open={Boolean(completionModalOrder)}
+                        busy={completionSubmitting}
+                        fullHeight
+                        closeOnBackdrop={false}
+                        onClose={() => {
                             if (completionSubmitting) {
                                 return;
                             }
 
                             setCompletionModalOrder(null);
                         }}
-                        contentLabel="Завершение заказа"
-                        className="completion-work-modal"
-                        overlayClassName="completion-work-modal-overlay"
+                        title={"Завершение заказа"}
+                        className="cc-active-completion-sheet"
+
                     >
 
                         {completionModalOrder && (() => {
@@ -2680,20 +2702,7 @@ const ActiveOrdersPage = () => {
 
                             return (
                                 <div className="completion-work-modal__content">
-                                    <button
-                                        type="button"
-                                        className="completion-work-modal__close"
-                                        disabled={
-                                            completionSubmitting
-                                        }
-                                        onClick={() =>
-                                            setCompletionModalOrder(
-                                                null
-                                            )
-                                        }
-                                    >
-                                        <X size={20} aria-hidden="true" />
-                                    </button>
+
 
                                     <div className="completion-work-modal__icon" aria-hidden="true">
                                         <Timer size={25} strokeWidth={1.8} />
@@ -3030,20 +3039,23 @@ const ActiveOrdersPage = () => {
                                 </div>
                             );
                         })()}
-                    </Modal>
+                    </BottomSheet>
 
 
-                    <Modal
-                        appElement={document.getElementById("root")}
-                        isOpen={Boolean(correctionOrder)}
-                        onRequestClose={() => {
+                    <BottomSheet
+                        open={Boolean(correctionOrder)}
+                        busy={correctionSubmitting}
+                        closeOnBackdrop={false}
+                        onClose={() => {
                             if (!correctionSubmitting) {
                                 setCorrectionOrder(null);
                             }
                         }}
-                        contentLabel="Исправление замечаний"
-                        className="completion-work-modal"
-                        overlayClassName="completion-work-modal-overlay"
+                        title={correctionOrder?.mode === "submit"
+            ? "Устранение замечаний"
+            : "Проверка исправлений"}
+                        className="cc-active-completion-sheet"
+
                     >
                         {correctionOrder && (
                             <div className="completion-work-modal__content">
@@ -3148,27 +3160,22 @@ const ActiveOrdersPage = () => {
                                 </div>
                             </div>
                         )}
-                    </Modal>
+                    </BottomSheet>
 
 
 
-                    <Modal
-                        appElement={document.getElementById("root")}
-                        isOpen={Boolean(signingAct)}
-                        onRequestClose={() => setSigningAct(null)}
-                        contentLabel="Подписание акта завершения"
-                        className="completion-work-modal"
-                        overlayClassName="completion-work-modal-overlay"
+                    <BottomSheet
+                        open={Boolean(signingAct)}
+                        fullHeight
+                        closeOnBackdrop={false}
+                        onClose={() => setSigningAct(null)}
+                        title={"Акт завершения заказа"}
+                        className="cc-active-completion-sheet"
+
                     >
                         {signingAct && (
                             <div className="completion-work-modal__content">
-                                <button
-                                    type="button"
-                                    className="completion-work-modal__close"
-                                    onClick={() => setSigningAct(null)}
-                                >
-                                    <X size={20} aria-hidden="true" />
-                                </button>
+
 
                                 <h2 className="completion-work-modal__title">
                                     Акт завершения заказа
@@ -3229,10 +3236,66 @@ const ActiveOrdersPage = () => {
                                 </button>
                             </div>
                         )}
-                    </Modal>
+                    </BottomSheet>
 
 
-                    {/* Images Modal */}
+
+                    <BottomSheet
+                        open={Boolean(activeConfirmation)}
+                        title={activeConfirmation?.title}
+                        busy={confirmationBusy}
+                        onClose={() => {
+                            if (!confirmationBusy) {
+                                setActiveConfirmation(null);
+                            }
+                        }}
+                        className="cc-active-confirmation-sheet"
+                        footer={
+                            <div className="cc-active-confirmation-actions">
+                                <Button
+                                    fullWidth
+                                    variant={
+                                        activeConfirmation?.danger
+                                            ? "danger"
+                                            : "primary"
+                                    }
+                                    loading={confirmationBusy}
+                                    disabled={!activeConfirmation || confirmationBusy}
+                                    onClick={async () => {
+                                        if (!activeConfirmation || confirmationBusy) {
+                                            return;
+                                        }
+
+                                        setConfirmationBusy(true);
+
+                                        try {
+                                            await activeConfirmation.action();
+                                        } finally {
+                                            setConfirmationBusy(false);
+                                            setActiveConfirmation(null);
+                                        }
+                                    }}
+                                >
+                                    {activeConfirmation?.button}
+                                </Button>
+
+                                <Button
+                                    fullWidth
+                                    variant="secondary"
+                                    disabled={confirmationBusy}
+                                    onClick={() => setActiveConfirmation(null)}
+                                >
+                                    Отмена
+                                </Button>
+                            </div>
+                        }
+                    >
+                        <p className="cc-active-confirmation-message">
+                            {activeConfirmation?.message}
+                        </p>
+                    </BottomSheet>
+
+{/* Images Modal */}
                     <Modal
                         appElement={document.getElementById("root")}
                         isOpen={isModalOpen}

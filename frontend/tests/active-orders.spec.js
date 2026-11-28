@@ -1983,6 +1983,21 @@ test.describe(
                     }
                 ).click();
 
+            const confirmation = page.getByRole("dialog", {
+                name: "Активировать заказ?",
+                exact: true,
+            });
+
+            await expect(confirmation).toBeVisible();
+
+            expect(state.activationCalls).toBe(0);
+
+            await confirmation.getByRole("button", {
+                name: "Активировать заказ",
+                exact: true,
+            }).click();
+
+
                 await expect.poll(
                     () => state.activationCalls
                 ).toBe(1);
@@ -2014,16 +2029,7 @@ test.describe(
                 const card =
                     await expandReservation(page);
 
-                page.once(
-                    "dialog",
-                    async (dialog) => {
-                        expect(dialog.type()).toBe(
-                            "confirm"
-                        );
 
-                        await dialog.dismiss();
-                    }
-                );
 
                 await card.getByRole(
                     "button",
@@ -2031,6 +2037,23 @@ test.describe(
                         name: "Активировать заказ",
                     }
                 ).click();
+
+            const confirmation = page.getByRole("dialog", {
+                name: "Активировать заказ?",
+                exact: true,
+            });
+
+            await expect(confirmation).toBeVisible();
+
+            expect(state.activationCalls).toBe(0);
+
+            await confirmation.getByRole("button", {
+                name: "Отмена",
+                exact: true,
+            }).click();
+
+            await expect(confirmation).toBeHidden();
+
 
                 expect(
                     state.activationCalls
@@ -2070,6 +2093,21 @@ test.describe(
                         name: "Отменить бронь",
                     }
                 ).click();
+
+            const confirmation = page.getByRole("dialog", {
+                name: "Отменить бронирование?",
+                exact: true,
+            });
+
+            await expect(confirmation).toBeVisible();
+
+            expect(state.cancellationCalls).toBe(0);
+
+            await confirmation.getByRole("button", {
+                name: "Отменить бронь",
+                exact: true,
+            }).click();
+
 
                 await expect.poll(
                     () => state.cancellationCalls
@@ -2122,6 +2160,21 @@ test.describe(
                         name: "Активировать заказ",
                     }
                 ).click();
+
+            const confirmation = page.getByRole("dialog", {
+                name: "Активировать заказ?",
+                exact: true,
+            });
+
+            await expect(confirmation).toBeVisible();
+
+            expect(state.activationCalls).toBe(0);
+
+            await confirmation.getByRole("button", {
+                name: "Активировать заказ",
+                exact: true,
+            }).click();
+
 
                 await expect.poll(
                     () => state.activationCalls
@@ -2947,16 +3000,26 @@ test.describe("ActiveOrdersPage — роли и начало работы", () =
 
             await expect(startButton).toBeVisible();
 
-            page.once("dialog", async (dialog) => {
-                expect(dialog.type()).toBe("confirm");
-                expect(dialog.message()).toContain(
-                    "Отметить работу как начатую?"
-                );
 
-                await dialog.dismiss();
-            });
 
             await startButton.click();
+
+            const confirmation = page.getByRole("dialog", {
+                name: "Начать работу?",
+                exact: true,
+            });
+
+            await expect(confirmation).toBeVisible();
+
+            expect(state.startCalls).toBe(0);
+
+            await confirmation.getByRole("button", {
+                name: "Отмена",
+                exact: true,
+            }).click();
+
+            await expect(confirmation).toBeHidden();
+
 
             expect(state.startCalls).toBe(0);
 
@@ -2977,6 +3040,21 @@ test.describe("ActiveOrdersPage — роли и начало работы", () =
             await card.locator(
                 ".start-main-button"
             ).click();
+
+            const confirmation = page.getByRole("dialog", {
+                name: "Начать работу?",
+                exact: true,
+            });
+
+            await expect(confirmation).toBeVisible();
+
+            expect(state.startCalls).toBe(0);
+
+            await confirmation.getByRole("button", {
+                name: "Начать работу",
+                exact: true,
+            }).click();
+
 
             await expect.poll(
                 () => state.startCalls
@@ -3012,6 +3090,21 @@ test.describe("ActiveOrdersPage — роли и начало работы", () =
             await card.locator(
                 ".start-main-button"
             ).click();
+
+            const confirmation = page.getByRole("dialog", {
+                name: "Начать работу?",
+                exact: true,
+            });
+
+            await expect(confirmation).toBeVisible();
+
+            expect(state.startCalls).toBe(0);
+
+            await confirmation.getByRole("button", {
+                name: "Начать работу",
+                exact: true,
+            }).click();
+
 
             await expect.poll(
                 () => state.startCalls
