@@ -5,6 +5,7 @@ import {
     getOrderCoordinatesForMap,
 } from "../utils/orderNavigation";
 import { Button } from "./ui";
+import { LocateFixed } from "lucide-react";
 
 const EMPTY_ORDERS = Object.freeze([]);
 
@@ -271,7 +272,7 @@ export default function YandexMapModal({
                         iconShape: {
                             type: "Circle",
                             coordinates: [0, 0],
-                            radius: 24,
+                            radius: 32,
                         },
 
                         openBalloonOnClick: false,
@@ -365,6 +366,35 @@ export default function YandexMapModal({
         },
         [reverseGeocode, showOrders]
     );
+
+    const recenterUserLocation = useCallback(() => {
+        const map = mapRef.current;
+
+        if (!map || !mapReady) return;
+
+        const coords =
+            userPlacemarkRef.current
+                ?.geometry
+                ?.getCoordinates() ||
+            validInitialCoords;
+
+        if (!coords) return;
+
+        const location = getValidCoordinates(
+            coords[0],
+            coords[1]
+        );
+
+        if (!location) return;
+
+        map.setCenter(
+            location,
+            Math.max(map.getZoom(), 14),
+            {
+                duration: 350,
+            }
+        );
+    }, [mapReady, validInitialCoords]);
 
     const renderOrders = useCallback(() => {
         const map = mapRef.current;
@@ -877,6 +907,26 @@ export default function YandexMapModal({
                         className="cc-embedded-map__canvas"
                         aria-label="Яндекс.Карта"
                     />
+
+                    {showOrders && (
+                        <button
+                            type="button"
+                            className="cc-map-recenter"
+                            aria-label="Моё местоположение"
+                            title="Моё местоположение"
+                            disabled={
+                                !mapReady ||
+                                !validInitialCoords
+                            }
+                            onClick={recenterUserLocation}
+                        >
+                            <LocateFixed
+                                size={23}
+                                strokeWidth={2}
+                                aria-hidden="true"
+                            />
+                        </button>
+                    )}
 
                     {loading && (
                         <div

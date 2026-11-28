@@ -918,3 +918,81 @@ html .cc-marketplace-map-sheet .cc-map-legend i {
         0 0 0 6px rgba(59, 130, 246, .12),
         0 2px 6px rgba(0, 0, 0, .28);
 }
+
+/* CargoCamp — recenter location control */
+
+.cc-map-user-location,
+.cc-map-user-location__halo {
+    width: 64px;
+    height: 64px;
+}
+
+.cc-map-user-location__halo {
+    background: rgba(59, 130, 246, .14);
+    border-color: rgba(59, 130, 246, .17);
+}
+
+.cc-map-user-location__dot {
+    width: 23px;
+    height: 23px;
+
+    border: 3px solid #fff;
+
+    box-shadow:
+        0 0 0 8px rgba(59, 130, 246, .16),
+        0 2px 6px rgba(0, 0, 0, .28);
+}
+
+.cc-map-recenter {
+    position: absolute;
+
+    right: 12px;
+    bottom: 34px;
+
+    z-index: 1000;
+
+    display: grid;
+    place-items: center;
+
+    width: 46px;
+    height: 46px;
+
+    padding: 0;
+
+    background: var(--cc-surface-raised);
+    color: var(--cc-info);
+
+    border: 1px solid var(--cc-border-strong);
+    border-radius: 15px;
+
+    box-shadow: 0 3px 12px rgba(0, 0, 0, .24);
+
+    cursor: pointer;
+
+    -webkit-tap-highlight-color: transparent;
+
+    transition:
+        transform 140ms ease,
+        background-color 140ms ease;
+}
+
+.cc-map-recenter:active {
+    transform: scale(.93);
+    background: var(--cc-info-soft);
+}
+
+.cc-map-recenter:focus-visible {
+    outline: 2px solid var(--cc-info);
+    outline-offset: 3px;
+}
+
+.cc-map-recenter:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cc-map-recenter {
+        transition: none;
+    }
+}
