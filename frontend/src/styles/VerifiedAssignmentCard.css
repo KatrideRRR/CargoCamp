@@ -286,3 +286,74 @@
         flex-wrap: wrap;
     }
 }
+
+/* CargoCamp — modern verified documents */
+
+html .cc-verified-assignment {
+    color: var(--cc-text);
+    background: var(--cc-surface);
+    border: 1px solid var(--cc-border);
+    border-radius: 15px;
+}
+
+html .cc-verified-assignment .cc-va-heading strong,
+html .cc-verified-assignment .cc-va-document strong,
+html .cc-verified-assignment .cc-va-details strong {
+    color: var(--cc-text);
+}
+
+html .cc-verified-assignment .cc-va-heading small,
+html .cc-verified-assignment .cc-va-details span,
+html .cc-verified-assignment .cc-va-footnote,
+html .cc-verified-assignment .cc-va-document p {
+    color: var(--cc-muted);
+}
+
+html .cc-verified-assignment .cc-va-document,
+html .cc-verified-assignment .cc-va-details {
+    background: var(--cc-surface-soft);
+    border-color: var(--cc-border);
+}
+
+html .cc-verified-assignment .cc-va-icon {
+    color: var(--cc-text-secondary);
+    background: var(--cc-surface-soft);
+    border-color: var(--cc-border);
+}
+
+html .cc-verified-assignment .cc-va-status.draft {
+    color: var(--cc-warning);
+    background: var(--cc-warning-soft);
+    border-color: var(--cc-border);
+}
+
+html .cc-verified-assignment .cc-va-status.signed {
+    color: var(--cc-success);
+    background: var(--cc-success-soft);
+    border-color: var(--cc-border);
+}
+
+html .cc-verified-assignment .cc-va-download {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+
+    width: 100%;
+    min-height: 46px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+
+    font-size: 13px;
+    font-weight: 600;
+}
+
+html .cc-verified-assignment .cc-va-error {
+    color: var(--cc-danger);
+    background: var(--cc-danger-soft);
+    border-color: var(--cc-danger);
+}

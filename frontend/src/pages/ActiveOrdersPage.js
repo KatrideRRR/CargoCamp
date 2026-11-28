@@ -1814,39 +1814,7 @@ const ActiveOrdersPage = () => {
 
 
 
-{(pendingSigningActs.length > 0 ||
-    missingCompletionActs.length > 0) && (
-
-    <button
-        type="button"
-        className="cc-active-documents-button"
-        onClick={() => setDocumentsSheetOpen(true)}
-    >
-        <span className="cc-active-documents-icon">
-            <FileText size={23} strokeWidth={1.8} />
-        </span>
-
-        <span className="cc-active-documents-text">
-            <strong>Документы требуют внимания</strong>
-
-            <small>
-                Ожидают оформления: {
-                    pendingSigningActs.length +
-                    missingCompletionActs.length
-                }
-            </small>
-        </span>
-
-        <ChevronRight
-            size={20}
-            aria-hidden="true"
-        />
-    </button>
-)}
-
-
-
-                            <div className="active-orders-topbar">
+<div className="active-orders-topbar">
                                 <div className="active-orders-title-wrap">
                                     <h1 className="active-orders-title">Активные заказы</h1>
                                     <div className="active-orders-subtitle">
