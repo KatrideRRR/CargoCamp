@@ -256,13 +256,38 @@ export default function YandexMapModal({
             const requestId = ++reverseRequestIdRef.current;
 
             if (!userPlacemarkRef.current) {
+                const locationOptions = showOrders
+                    ? {
+                        draggable: false,
+
+                        iconLayout:
+                            ymaps.templateLayoutFactory.createClass(
+                                '<div class="cc-map-user-location">' +
+                                '<div class="cc-map-user-location__halo"></div>' +
+                                '<div class="cc-map-user-location__dot"></div>' +
+                                '</div>'
+                            ),
+
+                        iconShape: {
+                            type: "Circle",
+                            coordinates: [0, 0],
+                            radius: 24,
+                        },
+
+                        openBalloonOnClick: false,
+                        openHintOnHover: false,
+
+                        zIndex: 50,
+                    }
+                    : {
+                        draggable: true,
+                        preset: "islands#redIcon",
+                    };
+
                 const placemark = new ymaps.Placemark(
                     [lat, lng],
                     {},
-                    {
-                        draggable: true,
-                        preset: "islands#redIcon",
-                    }
+                    locationOptions
                 );
 
                 userPlacemarkRef.current = placemark;
@@ -316,6 +341,10 @@ export default function YandexMapModal({
                 );
             }
 
+            if (showOrders) {
+                return;
+            }
+
             const address = await reverseGeocode(lat, lng);
 
             /*
@@ -334,7 +363,7 @@ export default function YandexMapModal({
                 address,
             });
         },
-        [reverseGeocode]
+        [reverseGeocode, showOrders]
     );
 
     const renderOrders = useCallback(() => {
@@ -357,6 +386,24 @@ export default function YandexMapModal({
             ymaps.templateLayoutFactory.createClass(
                 '<div class="cc-map-price-pin ' +
                 '$[properties.priceClass]">' +
+                '{% if properties.isTaxi %}' +
+                '<svg class="cc-map-pin-icon" viewBox="0 0 24 24" ' +
+                'fill="none" stroke="currentColor" stroke-width="1.8" ' +
+                'stroke-linecap="round" stroke-linejoin="round" ' +
+                'aria-hidden="true">' +
+                '<path d="M5 17h14v-7l-3-5H8l-3 5z"/>' +
+                '<path d="M5 10h14M5 17v3M19 17v3M8 14h1M15 14h1"/>' +
+                '</svg>' +
+                '{% endif %}' +
+                '{% if properties.isCourier %}' +
+                '<svg class="cc-map-pin-icon" viewBox="0 0 24 24" ' +
+                'fill="none" stroke="currentColor" stroke-width="1.8" ' +
+                'stroke-linecap="round" stroke-linejoin="round" ' +
+                'aria-hidden="true">' +
+                '<path d="M3 7l9-5 9 5v10l-9 5-9-5z"/>' +
+                '<path d="M3 7l9 5 9-5M12 12v10M7 4.8l9 5"/>' +
+                '</svg>' +
+                '{% endif %}' +
                 '$[properties.priceLabel]' +
                 '</div>'
             );
@@ -402,12 +449,28 @@ export default function YandexMapModal({
 
                 const social = order.mapSocialDiscount === true;
 
+                const expressType = String(
+                    order.expressType || ""
+                ).trim().toLowerCase();
+
+                const isTaxi =
+                    Boolean(order.express) &&
+                    expressType === "taxi";
+
+                const isCourier =
+                    Boolean(order.express) &&
+                    expressType === "courier";
+
                 const priceClass = [
                     promoted
                         ? "cc-map-price-pin--priority"
                         : social
                             ? "cc-map-price-pin--social"
-                            : "cc-map-price-pin--normal",
+                            : isTaxi
+                                ? "cc-map-price-pin--taxi"
+                                : isCourier
+                                    ? "cc-map-price-pin--courier"
+                                    : "cc-map-price-pin--normal",
 
                     promoted && social
                         ? "cc-map-price-pin--combined"
@@ -420,7 +483,13 @@ export default function YandexMapModal({
 
                 const width = Math.max(
                     64,
-                    Math.min(150, priceLabel.length * 8 + 22)
+                    Math.min(
+                        180,
+                        priceLabel.length * 8 +
+                            22 +
+                            (isTaxi || isCourier ? 22 : 0) +
+                            (promoted && social ? 12 : 0)
+                    )
                 );
 
                 const pricePlacemark = new ymaps.Placemark(
@@ -429,6 +498,8 @@ export default function YandexMapModal({
                         hintContent: title,
                         priceLabel,
                         priceClass,
+                        isTaxi,
+                        isCourier,
                     },
                     {
                         iconLayout: PriceLayout,
@@ -627,6 +698,10 @@ export default function YandexMapModal({
                 }
 
                 const clickHandler = async (event) => {
+                    if (showOrders) {
+                        return;
+                    }
+
                     const coords = event.get("coords");
 
                     if (!coords || coords.length < 2) {
@@ -762,6 +837,7 @@ export default function YandexMapModal({
         apiKey,
         initialCenter,
         hasInitialCoords,
+        showOrders,
         setPickedPoint,
         tryCenterByBrowserLocation,
     ]);
@@ -838,6 +914,16 @@ export default function YandexMapModal({
                         <span>
                             <i className="cc-map-legend__social" />
                             Льготные
+                        </span>
+
+                        <span>
+                            <i className="cc-map-legend__taxi" />
+                            Такси
+                        </span>
+
+                        <span>
+                            <i className="cc-map-legend__courier" />
+                            Курьеры
                         </span>
                     </div>
                 ) : (
