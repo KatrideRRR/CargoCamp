@@ -1852,6 +1852,39 @@ function CreateOrderForm({ draftUserId }) {
             onStepChange={goToWizardStep}
             onNext={nextWizardStep}
             onPublish={handleSubmit}
+            onSaveDraft={() => {
+                const saved = saveRegularOrderDraft(
+                    draftUserId,
+                    {
+                        formData,
+                        serviceQuery,
+                        selectedCategory,
+                        selectedSubcategory,
+                        selectedService,
+                        serviceDetails,
+                        markerPosition,
+                        materialsRequired,
+                        isAsap,
+                        wizardStep,
+                    }
+                );
+
+                if (!saved) {
+                    window.alert(
+                        "Не удалось сохранить черновик на устройстве"
+                    );
+                }
+
+                return saved;
+            }}
+
+            onDiscardDraft={() => {
+                draftPublishedRef.current = true;
+
+                clearRegularOrderDraft(
+                    draftUserId
+                );
+            }}
             busy={isSubmitting || imagesLoading || addrResolving}
             dirty={Boolean(
                 selectedService ||

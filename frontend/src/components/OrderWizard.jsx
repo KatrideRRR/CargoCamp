@@ -60,6 +60,8 @@ export function getOrderComposerBackground(location) {
 export function OrderWizardStep({
                                     number,
                                     children,
+                                    onSaveDraft = null,
+                                    onDiscardDraft = null,
                                 }) {
     const context =
         useContext(WizardContext);
@@ -346,12 +348,33 @@ export default function OrderWizard({
                 Продолжить редактирование
             </Button>
 
+            {onSaveDraft && (
+                <Button
+                    fullWidth
+                    onClick={() => {
+                        const saved = onSaveDraft();
+
+                        if (saved !== false) {
+                            closeComposer();
+                        }
+                    }}
+                >
+                    Сохранить и закрыть
+                </Button>
+            )}
+
             <Button
                 variant="danger"
                 fullWidth
-                onClick={closeComposer}
+                onClick={() => {
+                    onDiscardDraft?.();
+
+                    closeComposer();
+                }}
             >
-                Закрыть без сохранения
+                {onDiscardDraft
+                    ? "Удалить черновик"
+                    : "Закрыть без сохранения"}
             </Button>
 
         </div>
@@ -411,7 +434,11 @@ export default function OrderWizard({
             fullHeight
             title={
                 confirmClose
-                    ? "Закрыть заказ?"
+                    ? (
+                        onSaveDraft
+                            ? "Сохранить черновик?"
+                            : "Закрыть заказ?"
+                    )
                     : auxiliaryTitle || title
             }
             description={
