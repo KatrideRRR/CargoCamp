@@ -6,6 +6,13 @@ import "react-datepicker/dist/react-datepicker.css";
 import {useNavigate} from "react-router-dom";
 import "../styles/CreateOrderPage.css";
 import "../styles/CreateOrderPageDark.css";
+import { useAuth } from "../utils/authContext";
+
+import {
+    readRegularOrderDraft,
+    saveRegularOrderDraft,
+    clearRegularOrderDraft,
+} from "../utils/regularOrderDraft";
 import imageCompression from "browser-image-compression";
 import PromotionOptions, {PROMOTION_PRICES} from "../components/PromotionOptions";
 import YandexMapModal from "../components/YandexMapModal";
@@ -13,11 +20,16 @@ import PaymentProviderSelect from "../components/PaymentProviderSelect";
 import DynamicServiceFields, {isDynamicFieldVisible} from "../components/DynamicServiceFields";
 import OrderWizard, {
     OrderWizardStep,
-    OrderReview,
     OrderPhotoPreview,
 } from "../components/OrderWizard";
+import "../styles/RegularWizardCompact.css";
 import {calculateRecommendedPrice} from "../utils/calculateRecommendedPrice";
-import { Check, Paperclip, Timer, X, ChevronUp, ChevronDown } from "lucide-react";
+import { Check, Paperclip, Timer, X, ChevronUp,ShoppingBasket,
+    SlidersHorizontal,
+    ChevronRight,
+    MapPin,
+    Wallet,
+    Pencil, ChevronDown } from "lucide-react";
 
 const CASH_ONLY_RELEASE = true;
 const apiUrl = process.env.REACT_APP_API_URL;
@@ -189,17 +201,38 @@ function plusHour(d) {
     return x;
 }
 
-function CreateOrderPage() {
+function CreateOrderForm({ draftUserId }) {
     const navigate = useNavigate();
     const currentDate = useMemo(() => new Date(), []);
     const YM_KEY = process.env.REACT_APP_YANDEX_API_KEY;
+    const [initialDraft] = useState(
+        () => readRegularOrderDraft(draftUserId)
+    );
 
+    const draftPublishedRef =
+        useRef(false);
+
+    const draftAddressRef =
+        useRef(Boolean(initialDraft?.formData?.address));
     const [formData, setFormData] = useState({
-        description: "",
-        address: "",
-        workTime: null,
-        proposedSum: "",
+        description:
+            initialDraft?.formData?.description || "",
+
+        address:
+            initialDraft?.formData?.address || "",
+
+        workTime:
+            initialDraft?.formData?.workTime
+                ? new Date(
+                    initialDraft.formData.workTime
+                )
+                : null,
+
+        proposedSum:
+            initialDraft?.formData?.proposedSum || "",
     });
+
+
 
     const [error, setError] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -214,9 +247,9 @@ function CreateOrderPage() {
     const imageUploadRef = useRef(false);
 
     const wizardSteps = [
-        "Услуга",
+        "Задача",
         "Где и когда",
-        "Стоимость",
+        "Публикация",
         "Проверка",
     ];
     const [markerPosition, setMarkerPosition] = useState(null); // [lat, lng]
@@ -234,6 +267,12 @@ function CreateOrderPage() {
     const serviceSearchTimerRef = useRef(null);
     const serviceSearchAbortRef = useRef(null);
     const serviceSearchBoxRef = useRef(null);
+
+    const [materialsRequired, setMaterialsRequired] =
+        useState(false);
+
+    const [extraScreen, setExtraScreen] =
+        useState(null);
 
     const [serviceDetails, setServiceDetails] = useState({});
 
@@ -822,6 +861,66 @@ function CreateOrderPage() {
         };
     }, [guaranteePreviewKopecks, paymentType]);
 
+    useEffect(() => {
+        if (draftPublishedRef.current) {
+            return;
+        }
+
+        const hasContent = Boolean(
+            formData.description.trim() ||
+            serviceQuery.trim() ||
+            selectedService ||
+            formData.proposedSum ||
+            materialsRequired
+        );
+
+        if (!hasContent) {
+            clearRegularOrderDraft(
+                draftUserId
+            );
+
+            return;
+        }
+
+        saveRegularOrderDraft(
+            draftUserId,
+            {
+                formData,
+
+                serviceQuery,
+
+                selectedCategory,
+
+                selectedSubcategory,
+
+                selectedService,
+
+                serviceDetails,
+
+                markerPosition,
+
+                materialsRequired,
+
+                isAsap,
+
+                wizardStep,
+            }
+        );
+
+    }, [
+        draftUserId,
+        formData,
+        serviceQuery,
+        selectedCategory,
+        selectedSubcategory,
+        selectedService,
+        serviceDetails,
+        markerPosition,
+        materialsRequired,
+        isAsap,
+        wizardStep,
+    ]);
+
     // preload location
     useEffect(() => {
         const token = localStorage.getItem("authToken");
@@ -837,7 +936,9 @@ function CreateOrderPage() {
                 if (!loc) return;
 
                 setProfile(loc);
-
+                if (draftAddressRef.current) {
+                    return;
+                }
                 const lat = Number(loc.locationLat);
                 const lng = Number(loc.locationLng);
                 const hasCoords = Number.isFinite(lat) && Number.isFinite(lng);
@@ -989,6 +1090,10 @@ function CreateOrderPage() {
         const value = event.target.value;
 
         setServiceQuery(value);
+        setFormData((previous) => ({
+            ...previous,
+            description: value,
+        }));
         setError("");
 
         /*
@@ -1122,12 +1227,17 @@ function CreateOrderPage() {
             price: option.price ?? null,
         });
 
-        setServiceQuery(
-            option.subcategoryName ||
-            option.categoryName ||
-            option.label ||
-            ""
-        );
+        clearServiceSearchTimer();
+        abortServiceSearch();
+
+        setFormData((previous) => ({
+            ...previous,
+
+            description:
+                previous.description.trim()
+                    ? previous.description
+                    : serviceQuery.trim(),
+        }));
 
         setServiceSuggestions([]);
         setServiceSearchOpen(false);
@@ -1140,6 +1250,10 @@ function CreateOrderPage() {
         abortServiceSearch();
 
         setServiceQuery("");
+        setFormData((previous) => ({
+            ...previous,
+            description: "",
+        }));
         setServiceSuggestions([]);
         setServiceSearchOpen(false);
         setServiceSearching(false);
@@ -1191,7 +1305,7 @@ function CreateOrderPage() {
 
     const handleAddressChange = (e) => {
         const address = e.target.value;
-
+        draftAddressRef.current = true;
         setFormData((p) => ({...p, address}));
         setAddressMode("custom");
 
@@ -1239,6 +1353,7 @@ function CreateOrderPage() {
     };
 
     const handleAddressSelect = (s) => {
+        draftAddressRef.current = true;
         // s = {label,address,lat,lon}
         setFormData((p) => ({...p, address: s.address}));
         setAddressSuggestions([]);
@@ -1284,12 +1399,6 @@ function CreateOrderPage() {
         }
     };
 
-    const handleDescriptionChange = (e) => {
-        const textarea = e.target;
-        textarea.style.height = "auto";
-        textarea.style.height = `${textarea.scrollHeight}px`;
-        setFormData((p) => ({...p, description: textarea.value}));
-    };
 
     useEffect(() => {
         if (!addressOpen) setAddressSuggestions([]);
@@ -1363,15 +1472,6 @@ function CreateOrderPage() {
                     );
                 }
             }
-        }
-
-        if (step === 3) {
-            if (paymentType === "guarantee") {
-                return (
-                    "Гарантийная оплата пока не подключена. " +
-                    "Выберите обычную оплату."
-                );
-            }
 
             const amount =
                 Number(formData.proposedSum);
@@ -1391,6 +1491,17 @@ function CreateOrderPage() {
             }
         }
 
+        if (step === 3) {
+            if (paymentType === "guarantee") {
+                return (
+                    "Гарантийная оплата пока не подключена. " +
+                    "Выберите обычную оплату."
+                );
+            }
+
+
+        }
+
         return "";
     };
 
@@ -1400,6 +1511,13 @@ function CreateOrderPage() {
     ) => {
         setWizardStep(step);
         setError(message);
+        if (
+            step === 1 &&
+            selectedService &&
+            validateServiceDetails()
+        ) {
+            setExtraScreen("details");
+        }
 
         if (
             step === 1 &&
@@ -1476,7 +1594,20 @@ function CreateOrderPage() {
 
         const data = new FormData();
 
-        data.append("description", formData.description || "");
+        const orderDescription = [
+            formData.description.trim(),
+
+            materialsRequired
+                ? "Нужно купить материалы. Исполнитель подбирает необходимые материалы, согласовывает расходы с заказчиком и подтверждает их чеком. Стоимость материалов оплачивается отдельно от работы."
+                : "",
+        ]
+            .filter(Boolean)
+            .join("\n\n");
+
+        data.append(
+            "description",
+            orderDescription
+        );
         data.append("address", formData.address);
         data.append("isAsap", String(isAsap));
         data.append(
@@ -1576,6 +1707,14 @@ function CreateOrderPage() {
             const orderId = response.data.id;
 
             createdOrderId = orderId;
+
+            if (orderId) {
+                draftPublishedRef.current = true;
+
+                clearRegularOrderDraft(
+                    draftUserId
+                );
+            }
 
             if (cleanPromotionTotal > 0) {
                 const endpoint =
@@ -1705,93 +1844,6 @@ function CreateOrderPage() {
             };
         });
 
-    const reviewGroups = [
-        {
-            step: 1,
-            title: "Услуга и описание",
-            fields: [
-                {
-                    label: "Услуга",
-                    value:
-                        selectedService?.subcategoryName ||
-                        selectedService?.categoryName ||
-                        "Не выбрана",
-                },
-                ...reviewFields,
-                {
-                    label: "Описание",
-                    value:
-                        formData.description ||
-                        "Без описания",
-                },
-                {
-                    label: "Фотографии",
-                    value: String(images.length),
-                },
-            ],
-        },
-        {
-            step: 2,
-            title: "Адрес и время",
-            fields: [
-                {
-                    label: "Адрес",
-                    value: formData.address,
-                },
-                {
-                    label: "Когда выполнить",
-                    value: isAsap
-                        ? "Как можно скорее"
-                        : formData.workTime
-                            ? new Date(
-                                formData.workTime
-                            ).toLocaleString("ru-RU")
-                            : "Время не выбрано",
-                },
-            ],
-        },
-        {
-            step: 3,
-            title: "Стоимость и оплата",
-            fields: [
-                {
-                    label: "Стоимость работы",
-                    value:
-                        formData.proposedSum
-                            ? Number(formData.proposedSum)
-                                .toLocaleString("ru-RU") + " ₽"
-                            : "Не указана",
-                },
-                {
-                    label: "Оплата исполнителю",
-                    value: "Наличными",
-                },
-                {
-                    label: "Продвижение",
-                    value: promotionTotal
-                        ? [
-                            promotion.highlight && "Выделение",
-                            promotion.recommended && "Рекомендация",
-                            promotion.push && "Push-уведомление",
-                        ].filter(Boolean).join(", ")
-                        : "Не выбрано",
-                },
-                {
-                    label: "Стоимость продвижения",
-                    value: promotionTotal + " ₽",
-                },
-                ...(promotionTotal > 0
-                    ? [{
-                        label: "Оплата продвижения",
-                        value: selectedProvider === "tbank"
-                            ? "Т-Банк"
-                            : "ЮKassa",
-                    }]
-                    : []),
-            ],
-        },
-    ];
-
     return (
         <OrderWizard
             title="Создать заказ"
@@ -1807,15 +1859,176 @@ function CreateOrderPage() {
                 formData.description.trim() ||
                 formData.proposedSum ||
                 images.length ||
+                materialsRequired ||
                 promotionTotal ||
                 !isAsap ||
                 addressMode === "custom"
             )}
             error={error}
             errorClassName="createOrderErrorToast__message"
-            contentClassName="create-page"
-            auxiliary={showMapModal ? {
-                title: "Выбрать адрес на карте",
+            contentClassName="create-page cc-regular-composer"
+            auxiliary={
+                extraScreen === "details"
+                    ? {
+                        title: "Параметры заказа",
+
+                        onBack: () =>
+                            setExtraScreen(null),
+
+                        content: (
+                            <div className="cc-task-extra">
+
+                                <DynamicServiceFields
+                                    config={selectedService?.formConfig}
+                                    value={serviceDetails}
+                                    onChange={setServiceDetails}
+                                    yandexApiKey={YM_KEY}
+                                />
+
+                                {serviceDetails?.estimatedRoadDistanceKm != null &&
+                                    Number.isFinite(
+                                        Number(
+                                            serviceDetails.estimatedRoadDistanceKm
+                                        )
+                                    ) && (
+                                        <div className="cc-task-note">
+                                            Расстояние: примерно{" "}
+                                            {Number(
+                                                serviceDetails.estimatedRoadDistanceKm
+                                            ).toFixed(1)} км
+                                        </div>
+                                    )}
+
+                            </div>
+                        ),
+                    }
+                    : extraScreen === "photos"
+                        ? {
+                            title: "Фотографии заказа",
+
+                            onBack: () =>
+                                setExtraScreen(null),
+
+                            content: (
+                                <div className="cc-task-extra">
+
+                                    <label className="cc-task-photo-upload">
+
+                                        <input
+                                            type="file"
+
+                                            multiple
+
+                                            accept="image/*"
+
+                                            aria-label="Фотографии заказа"
+
+                                            disabled={imagesLoading}
+
+                                            onChange={handleImageChange}
+
+                                            style={{
+                                                display: "none",
+                                            }}
+                                        />
+
+                                        <Paperclip size={26} />
+
+                                        <strong>
+                                            Добавить фотографии
+                                        </strong>
+
+                                        <small>
+                                            Покажите исполнителю,
+                                            что необходимо сделать
+                                        </small>
+
+                                    </label>
+
+                                    {images.length > 0 && (
+                                        <div className="cc-order-photo-grid">
+
+                                            {images.map((image, index) => (
+                                                <OrderPhotoPreview
+                                                    key={index}
+
+                                                    file={image}
+
+                                                    index={index}
+
+                                                    onRemove={() =>
+                                                        setImages(
+                                                            previous =>
+                                                                previous.filter(
+                                                                    (_, i) =>
+                                                                        i !== index
+                                                                )
+                                                        )
+                                                    }
+                                                />
+                                            ))}
+
+                                        </div>
+                                    )}
+
+                                </div>
+                            ),
+                        }
+                        : extraScreen === "services"
+                            ? {
+                                title: "Подходящие услуги",
+
+                                onBack: () =>
+                                    setExtraScreen(null),
+
+                                content: (
+                                    <div className="cc-task-extra">
+
+                                        {serviceSuggestions.map(
+                                            (option) => (
+                                                <button
+                                                    key={
+                                                        option.subcategoryId
+                                                            ? `subcategory-${option.subcategoryId}`
+                                                            : `category-${option.categoryId}`
+                                                    }
+
+                                                    type="button"
+
+                                                    className="cc-task-action"
+
+                                                    onClick={() => {
+                                                        handleServiceSelect(option);
+
+                                                        setExtraScreen(null);
+                                                    }}
+                                                >
+                                        <span className="cc-task-action-text">
+
+                                            <strong>
+                                                {option.subcategoryName ||
+                                                    option.categoryName}
+                                            </strong>
+
+                                            {option.subcategoryName && (
+                                                <small>
+                                                    {option.categoryName}
+                                                </small>
+                                            )}
+
+                                        </span>
+
+                                                    <ChevronRight size={17} />
+
+                                                </button>
+                                            )
+                                        )}
+
+                                    </div>
+                                ),
+                            }
+                            : showMapModal ? {
+                    title: "Выбрать адрес на карте",
                 onBack: () => setShowMapModal(false),
                 content: (
                     <YandexMapModal embedded
@@ -1854,14 +2067,17 @@ function CreateOrderPage() {
                             </label>
 
                             <div className="serviceSearchControlWrap">
-                                <input
-                                    className={`control serviceSearchControl ${
-                                        selectedService ? "selected" : ""
-                                    }`}
+                                <textarea
+                                    className="control cc-task-input"
+
                                     id="order-service-search"
-                                    type="text"
+
+                                    rows={3}
+
                                     value={serviceQuery}
+
                                     onChange={handleServiceQueryChange}
+
                                     onFocus={() => {
                                         if (
                                             serviceQuery.trim().length >= 2 &&
@@ -1870,9 +2086,13 @@ function CreateOrderPage() {
                                             setServiceSearchOpen(true);
                                         }
                                     }}
-                                    placeholder="Например: перевезти диван, починить кран"
+
+                                    placeholder="Например, заменить кран на кухне"
+
                                     autoComplete="off"
+
                                     spellCheck="true"
+
                                     aria-label="Поиск услуги"
                                 />
 
@@ -1927,10 +2147,14 @@ function CreateOrderPage() {
                                         type="button"
                                         className="selectedServiceChange"
                                         onClick={() => {
+
                                             clearSelectedService();
-                                            setServiceQuery("");
-                                            setServiceSuggestions([]);
-                                            setServiceSearchOpen(false);
+
+                                            handleServiceQueryChange({
+                                                target: {
+                                                    value: formData.description,
+                                                },
+                                            });
                                         }}
                                     >
                                         Изменить
@@ -1953,10 +2177,13 @@ function CreateOrderPage() {
                                         {!serviceSearching &&
                                             serviceSuggestions.length > 0 && (
                                                 <div className="serviceSuggestionList">
-                                                    {serviceSuggestions.map((option) => {
+                                                    {serviceSuggestions.slice(0, 3).map((option) => {
+
                                                         const resultKey = option.subcategoryId
                                                             ? `subcategory-${option.subcategoryId}`
                                                             : `category-${option.categoryId}`;
+
+
 
                                                         return (
                                                             <button
@@ -2001,6 +2228,21 @@ function CreateOrderPage() {
                                                             </button>
                                                         );
                                                     })}
+
+{serviceSuggestions.length > 3 && (
+                                                            <button
+                                                                type="button"
+                                                                className="cc-task-link"
+                                                                onClick={() =>
+                                                                    setExtraScreen("services")
+                                                                }
+                                                            >
+                                                                Все варианты ({serviceSuggestions.length})
+
+                                                                <ChevronRight size={16} />
+                                                            </button>
+                                                        )}
+
                                                 </div>
                                             )}
 
@@ -2023,129 +2265,113 @@ function CreateOrderPage() {
                         </div>
                     </div>
 
-                    {selectedService?.formConfig?.fields?.length > 0 && (
-                        <div className="glass section-card">
-                            <div className="section-head">
-                                <div>
-                                    <div className="section-title">
-                                        Детали заказа
-                                    </div>
+                <div className="cc-task-actions">
 
-                                    <div className="section-sub">
-                                        Уточните параметры, чтобы исполнители
-                                        точнее оценили работу
-                                    </div>
-                                </div>
-                            </div>
+                    <label className="cc-task-materials">
 
-                            <DynamicServiceFields
-                                config={selectedService.formConfig}
-                                value={serviceDetails}
-                                onChange={setServiceDetails}
-                                yandexApiKey={YM_KEY}
-                            />
+                        <ShoppingBasket
+                            size={24}
+                            strokeWidth={1.8}
+                            aria-hidden="true"
+                        />
 
-                            {Number.isFinite(
-                                Number(
-                                    serviceDetails
-                                        ?.estimatedRoadDistanceKm
+                        <span className="cc-task-action-text">
+
+            <strong>
+                Нужно купить материалы
+            </strong>
+
+            <small>
+                Исполнитель подберёт необходимые
+                материалы. Расходы — отдельно, по чеку.
+            </small>
+
+        </span>
+
+                        <input
+                            type="checkbox"
+
+                            role="switch"
+
+                            aria-label="Нужно купить материалы"
+
+                            checked={materialsRequired}
+
+                            onChange={(event) =>
+                                setMaterialsRequired(
+                                    event.target.checked
                                 )
-                            ) && (
-                                <div className="distanceEstimateCard">
-                                    <div>
-                                        <div className="distanceEstimateLabel">
-                                            Ориентировочное расстояние
-                                        </div>
+                            }
+                        />
 
-                                        <div className="distanceEstimateHint">
-                                            Рассчитано приблизительно между
-                                            выбранными точками с учётом
-                                            коэффициента дорожного маршрута.
-                                        </div>
-                                    </div>
+                        <span
+                            className="cc-task-switch"
+                            aria-hidden="true"
+                        />
 
-                                    <div className="distanceEstimateValue">
-                                        ≈{" "}
-                                        {Number(
-                                            serviceDetails
-                                                .estimatedRoadDistanceKm
-                                        ).toFixed(1)}{" "}
-                                        км
-                                    </div>
-                                </div>
-                            )}
-                        </div>
+                    </label>
+
+                    {selectedService?.formConfig?.fields?.length > 0 && (
+                        <button
+                            type="button"
+
+                            className="cc-task-action"
+
+                            onClick={() =>
+                                setExtraScreen("details")
+                            }
+                        >
+                            <SlidersHorizontal size={22} />
+
+                            <span className="cc-task-action-text">
+
+                <strong>
+                    Параметры заказа
+                </strong>
+
+                <small>
+                    {validateServiceDetails()
+                        ? "Необходимо уточнить"
+                        : "Посмотреть и изменить"}
+                </small>
+
+            </span>
+
+                            <ChevronRight size={17} />
+
+                        </button>
                     )}
 
-                    {/* Description */}
-                    <div className="glass section-card">
+                    <button
+                        type="button"
 
-                        <div className="section-head">
-                            <div>
-                                <div className="section-title">
-                                    Описание
-                                </div>
+                        className="cc-task-action"
 
-                                <div className="section-sub">
-                                    Необязательно. Расскажите исполнителю подробнее
-                                    о необходимой работе
-                                </div>
-                            </div>
-                        </div>
+                        onClick={() =>
+                            setExtraScreen("photos")
+                        }
+                    >
+                        <Paperclip size={22} />
 
-                        <div className="glass field">
-                            <label
-                                className="cc-sr-only"
-                                htmlFor="order-description"
-                            >
-                                Описание задачи
-                            </label>
+                        <span className="cc-task-action-text">
 
-                            <textarea
-                                id="order-description"
-                                className="control textarea"
-                                rows={3}
-                                placeholder="Описание работы (необязательно)"
-                                value={formData.description}
-                                onChange={handleDescriptionChange}
-                            />
-                        </div>
+            <strong>
+                Фотографии
+            </strong>
 
+            <small>
+                {images.length
+                    ? `Добавлено: ${images.length}`
+                    : "Необязательно"}
+            </small>
 
-                        <div className="glass field">
+        </span>
 
+                        <ChevronRight size={17} />
 
-                            <label className="upload inline">
-                                <input type="file" multiple accept="image/*" aria-label="Фотографии заказа" disabled={imagesLoading} onChange={handleImageChange}
-                                       style={{display: "none"}}/>
-                                <span className="order-photo-add">
-    <Paperclip size={17} strokeWidth={1.9} aria-hidden="true" />
-    Добавить фотографии (необязательно)
-</span>
-                            </label>
+                    </button>
 
-                            {images.length > 0 ? (
-                                
-    <div className="cc-order-photo-grid">
-        {images.map((img, index) => (
-            <OrderPhotoPreview
-                key={index}
-                file={img}
-                index={index}
-                onRemove={() =>
-                    setImages(previous =>
-                        previous.filter(
-                            (_, i) => i !== index
-                        )
-                    )
-                }
-            />
-        ))}
-    </div>
-    ) : null}
-
-                        </div>
-                    </div>
+                </div>
             </OrderWizardStep>
 
             <OrderWizardStep number={2}>
@@ -2154,7 +2380,7 @@ function CreateOrderPage() {
 <div id="date-picker-portal" />
                             <div className="headerTopRow">
                                 <div className="header-titles">
-                                    
+
                                     <div className="header-sub">Адрес и время подставятся автоматически</div>
                                 </div>
 
@@ -2216,7 +2442,7 @@ function CreateOrderPage() {
                                         className="miniCardBtn"
                                         onClick={() => {
                                             setAddressOpen((p) => !p);
-                                            
+
                                         }}
                                     >
                                         <div className="miniTop">
@@ -2367,7 +2593,7 @@ function CreateOrderPage() {
                                                 )}
                                             </div>
 
-                                            
+
                                         </div>
                                     )}
                                 </div>
@@ -2376,19 +2602,9 @@ function CreateOrderPage() {
                             </div>
                         </div>
                     </div>
-            </OrderWizardStep>
 
-            <OrderWizardStep number={3}>
-                {/* Payment + promotion */}
-                    <div className="glass section-card">
-                        <div className="section-head">
-                            <div>
-                                <div className="section-title">Оплата и продвижение</div>
-                                <div className="section-sub">Сумма за работу + способ оплаты + опции продвижения</div>
-                            </div>
-                        </div>
-
-                        <div className="glass field">
+<div className="cc-task-budget">
+<div className="glass field">
 
                             {recommendedPrice && (
                                 <div className="recommendedPriceCard">
@@ -2460,6 +2676,7 @@ function CreateOrderPage() {
                                                 recommendedPrice.breakdown
                                             ) &&
                                             recommendedPrice.breakdown.length > 0 && (
+
                                                 <div className="recommendedPriceBreakdown">
                                                     {recommendedPrice.breakdown.map(
                                                         (item) => (
@@ -2653,6 +2870,22 @@ function CreateOrderPage() {
                             </div>
                         </div>
 
+
+
+</div>
+</OrderWizardStep>
+
+            <OrderWizardStep number={3}>
+                {/* Payment + promotion */}
+                    <div className="glass section-card">
+                        <div className="section-head">
+                            <div>
+                                <div className="section-title">
+                                    Публикация заказа
+                                </div>
+                                <div className="section-sub">Сумма за работу + способ оплаты + опции продвижения</div>
+                            </div>
+                        </div>
 
                         <div className="glass field">
                             <strong>Способ оплаты заказа</strong>
@@ -2887,13 +3120,214 @@ function CreateOrderPage() {
             </OrderWizardStep>
 
             <OrderWizardStep number={4}>
-                <OrderReview
-                    groups={reviewGroups}
-                    payment={promotionTotal + " ₽"}
-                    onEdit={goToWizardStep}
-                />
+
+                <div className="cc-task-review">
+
+                    <button
+                        type="button"
+
+                        className="cc-task-review__row"
+
+                        onClick={() =>
+                            goToWizardStep(1)
+                        }
+
+                        aria-label="Изменить: Услуга и описание"
+                    >
+            <span className="cc-task-review__text">
+
+                <small>
+                    {selectedService?.subcategoryName ||
+                        selectedService?.categoryName ||
+                        "Услуга не выбрана"}
+                </small>
+
+                <strong className="cc-task-review__title">
+                    {formData.description ||
+                        selectedService?.subcategoryName ||
+                        selectedService?.categoryName ||
+                        "Описание задачи"}
+                </strong>
+
+                {reviewFields
+                    .filter(field =>
+                        field.value !== "" &&
+                        field.value != null
+                    )
+                    .slice(0, 3)
+                    .map((field) => (
+                        <small key={field.label}>
+                            {field.label}: {field.value}
+                        </small>
+                    ))}
+
+                {images.length > 0 && (
+                    <small>
+                        Фотографии: {images.length}
+                    </small>
+                )}
+
+            </span>
+
+                        <Pencil size={17} />
+
+                    </button>
+
+                    {materialsRequired && (
+                        <div className="cc-task-review__row">
+
+                            <ShoppingBasket
+                                size={23}
+                                aria-hidden="true"
+                            />
+
+                            <span className="cc-task-review__text">
+
+                    <strong>
+                        Нужно купить материалы
+                    </strong>
+
+                    <small>
+                        Расходы согласуются отдельно
+                        и подтверждаются чеком
+                    </small>
+
+                </span>
+
+                        </div>
+                    )}
+
+                    <button
+                        type="button"
+
+                        className="cc-task-review__row"
+
+                        onClick={() =>
+                            goToWizardStep(2)
+                        }
+
+                        aria-label="Изменить: Адрес и время"
+                    >
+                        <MapPin size={22} />
+
+                        <span className="cc-task-review__text">
+
+                <strong>
+                    {formData.address || "Адрес не указан"}
+                </strong>
+
+                <small>
+                    {isAsap
+                        ? "Как можно скорее"
+                        : formData.workTime
+                            ? new Date(
+                                formData.workTime
+                            ).toLocaleString("ru-RU")
+                            : "Время не выбрано"}
+                </small>
+
+            </span>
+
+                        <Pencil size={17} />
+
+                    </button>
+
+                    <button
+                        type="button"
+
+                        className="cc-task-review__row"
+
+                        onClick={() =>
+                            goToWizardStep(2)
+                        }
+
+                        aria-label="Изменить: Стоимость"
+                    >
+                        <Wallet size={22} />
+
+                        <span className="cc-task-review__text">
+
+                <strong className="cc-task-review__price">
+                    {formData.proposedSum
+                        ? Number(formData.proposedSum)
+                            .toLocaleString("ru-RU")
+                        : "—"} ₽
+                </strong>
+
+                <small>
+                    Оплата работы исполнителю
+                </small>
+
+            </span>
+
+                        <Pencil size={17} />
+
+                    </button>
+
+                    <button
+                        type="button"
+
+                        className="cc-task-review__row"
+
+                        onClick={() =>
+                            goToWizardStep(3)
+                        }
+
+                        aria-label="Изменить: Продвижение"
+                    >
+            <span className="cc-task-review__text">
+
+                <small>
+                    Публикация заказа
+                </small>
+
+                <strong>
+                    {promotionTotal > 0
+                        ? `Продвижение · ${promotionTotal} ₽`
+                        : "Бесплатно"}
+                </strong>
+
+                {promotionTotal > 0 && (
+                    <small>
+                        {[
+                            promotion.highlight &&
+                            "Выделение",
+
+                            promotion.recommended &&
+                            "Рекомендация",
+
+                            promotion.push &&
+                            "Push-уведомление",
+                        ].filter(Boolean).join(", ")}
+                    </small>
+                )}
+
+            </span>
+
+                        <Pencil size={17} />
+
+                    </button>
+
+                </div>
+
             </OrderWizardStep>
         </OrderWizard>
+    );
+}
+
+function CreateOrderPage() {
+    const { user, loading } =
+        useAuth();
+
+    if (loading || !user?.id) {
+        return null;
+    }
+
+    return (
+        <CreateOrderForm
+            key={user.id}
+            draftUserId={user.id}
+        />
     );
 }
 
