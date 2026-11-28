@@ -347,7 +347,9 @@ test(
     async () => {
         const h = createHarness();
 
-        await h.submit(10, {
+        await h.submit(20);
+
+        const result = await h.submit(10, {
             workConfirmed: true,
             cashStatus: "partial",
             cashAmountKopecks: 2500,
@@ -355,8 +357,6 @@ test(
             remarks:
                 "Исполнитель повредил часть мебели.",
         });
-
-        const result = await h.submit(20);
 
         assert.equal(result.completed, false);
         assert.equal(result.phase, "needs_correction");
@@ -391,6 +391,8 @@ test(
         ]) {
             const h = createHarness();
 
+            await h.submit(20);
+
             await assert.rejects(
                 h.submit(10, {
                     workConfirmed: true,
@@ -401,7 +403,8 @@ test(
                 { httpStatus: 400 }
             );
 
-            assert.equal(h.decisions.length, 0);
+            assert.equal(h.decisions.length, 1);
+            assert.deepEqual(h.order.completedBy, [20]);
             assert.equal(h.order.status, "active");
         }
     }
@@ -413,13 +416,17 @@ test(
         const h = createHarness();
 
         await assert.rejects(
-            h.submit(10, {
+            h.submit(20, {
                 workConfirmed: true,
                 cashStatus: "full",
                 qualityDecision: "accepted",
                 payoutAuthorized: true,
             }),
-            { httpStatus: 409 }
+            {
+                httpStatus: 409,
+                message:
+                    "Гарантийные выплаты временно недоступны",
+            }
         );
 
         assert.equal(h.decisions.length, 0);
@@ -449,5 +456,82 @@ test(
 
         assert.equal(retry.changed, true);
         assert.equal(h.decisions.length, 1);
+    }
+);
+
+test(
+    "Customer cannot accept work before executor confirmation",
+    async () => {
+        const h = createHarness();
+
+        await assert.rejects(
+            h.submit(10),
+            {
+                httpStatus: 409,
+                message:
+                    "Дождитесь подтверждения выполнения работы исполнителем",
+            }
+        );
+
+        assert.equal(h.decisions.length, 0);
+        assert.equal(h.order.status, "active");
+        assert.deepEqual(h.order.completedBy, []);
+        assert.equal(h.order.workEndedAt, null);
+    }
+);
+
+test(
+    "Executor confirmation fixes the work end time",
+    async () => {
+        const h = createHarness();
+
+        await h.submit(20);
+
+        assert.ok(h.order.workEndedAt);
+        assert.equal(h.order.workEndedBy, 20);
+
+        const endedAt =
+            new Date(h.order.workEndedAt).getTime();
+
+        await h.submit(10);
+
+        assert.equal(h.order.status, "completed");
+        assert.equal(h.order.workEndedBy, 20);
+
+        assert.equal(
+            new Date(h.order.workEndedAt).getTime(),
+            endedAt
+        );
+    }
+);
+
+test(
+    "Existing customer-first orders can still be completed",
+    async () => {
+        const h = createHarness();
+
+        h.order.completedBy = [10];
+
+        h.decisions.push({
+            id: 1,
+            orderId: 101,
+            userId: 10,
+            partyRole: "creator",
+            qualityDecision: "accepted",
+            cashStatus: "full",
+            cashAmountKopecks: 12500,
+            payoutAuthorized: false,
+        });
+
+        const result = await h.submit(20);
+
+        assert.equal(result.completed, true);
+        assert.equal(h.order.status, "completed");
+        assert.equal(h.decisions.length, 2);
+
+        assert.deepEqual(
+            h.order.completedBy,
+            [10, 20]
+        );
     }
 );

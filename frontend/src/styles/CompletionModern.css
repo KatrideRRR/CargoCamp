@@ -191,3 +191,32 @@ html .cc-active-completion-sheet
     flex-direction: column;
     gap: 10px;
 }
+
+/* Waiting for the executor to finish */
+
+.cc-completion-awaiting-executor {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    padding: 12px;
+    margin-top: 10px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+}
+
+.cc-completion-awaiting-executor strong {
+    color: var(--cc-text);
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.cc-completion-awaiting-executor span {
+    color: var(--cc-muted);
+    font-size: 12px;
+    line-height: 1.5;
+}

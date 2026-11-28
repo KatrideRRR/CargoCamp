@@ -1037,6 +1037,34 @@ const ActiveOrdersPage = () => {
     const openCompletionModal = (order) => {
         if (!order?.id) return;
 
+        const isCreator =
+            Number(order.creatorId) === Number(user?.id);
+
+        let completed = order.completedBy;
+
+        if (typeof completed === "string") {
+            try {
+                completed = JSON.parse(completed);
+            } catch {
+                completed = [];
+            }
+        }
+
+        const completedIds = Array.isArray(completed)
+            ? completed.map(Number)
+            : [];
+
+        if (
+            isCreator &&
+            !completedIds.includes(Number(order.executorId))
+        ) {
+            alert(
+                "Дождитесь подтверждения выполнения работы исполнителем."
+            );
+
+            return;
+        }
+
         setCompletionQuality("");
         setCompletionRemarks("");
         setCompletionCashStatus("");
@@ -1819,6 +1847,13 @@ const ActiveOrdersPage = () => {
                                         const isExecutor = Number(order.executorId) === Number(user.id);
                                         const isCreator = Number(order.creatorId) === Number(user.id);
 
+                                        const awaitingExecutorCompletion =
+                                            isCreator &&
+                                            !completedBy.includes(
+                                                Number(order.executorId)
+                                            ) &&
+                                            !isCompletedByUser;
+
                                         const disputeKey =
                                             `regular:${order.id}`;
 
@@ -1883,6 +1918,18 @@ const ActiveOrdersPage = () => {
                                                                 )}
                                                             </div>
 
+                                                            {awaitingExecutorCompletion && (
+                                                                <div className="cc-completion-awaiting-executor">
+                                                                    <strong>
+                                                                        Ожидается завершение работы
+                                                                    </strong>
+
+                                                                    <span>
+                                                                        Приёмка станет доступна после подтверждения исполнителем.
+                                                                    </span>
+                                                                </div>
+                                                            )}
+
                                                             {isWaitingForOther && (
                                                                 <div className="completion-waiting-box">
                                                                     <strong>Вы подтвердили завершение.</strong>
@@ -1896,7 +1943,9 @@ const ActiveOrdersPage = () => {
                                                                 <div className="completion-waiting-box completion-waiting-box-warning">
                                                                     <strong>Вторая сторона уже подтвердила завершение.</strong>
                                                                     <span>
-            Проверьте результат и нажмите «Подтвердить завершение», если всё в порядке.
+            {isCreator
+                ? "Проверьте выполненную работу и подтвердите приёмку."
+                : "Подтвердите выполнение работы."}
         </span>
                                                                 </div>
                                                             )}

@@ -247,6 +247,31 @@ async function submitInitialCompletion({
             );
         }
 
+        // Заказчик принимает результат после того,
+        // как исполнитель подтвердил выполнение.
+        if (role === "creator") {
+            const executorDecision =
+                await OrderCompletionDecision.findOne({
+                    where: {
+                        orderId,
+                        userId: Number(order.executorId),
+                    },
+                    transaction,
+                });
+
+            if (
+                !completedIds(order).includes(
+                    Number(order.executorId)
+                ) ||
+                executorDecision?.partyRole !== "executor"
+            ) {
+                throw fail(
+                    409,
+                    "Дождитесь подтверждения выполнения работы исполнителем"
+                );
+            }
+        }
+
         const qualityDecision = role === "creator"
             ? completion.qualityDecision
             : null;
@@ -313,7 +338,13 @@ async function submitInitialCompletion({
 
         order.completedBy = [...new Set([...ids, userId])];
 
-        if (order.workStartedAt && !order.workEndedAt) {
+        // Время окончания фиксирует исполнитель.
+        // Ранее сохранённые значения не изменяем.
+        if (
+            role === "executor" &&
+            order.workStartedAt &&
+            !order.workEndedAt
+        ) {
             order.workEndedAt = now;
             order.workEndedBy = userId;
         }
