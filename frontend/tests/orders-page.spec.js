@@ -3,7 +3,9 @@ import { test, expect } from "./fixtures/safeTest";
 import {
     mockOrderAssets,
 } from "./utils/mockOrderAssets";
-
+import {
+    mockNotificationSocket,
+} from "./utils/mockNotificationSocket";
 import {
     mockDebtPayment,
 } from "./utils/mockDebtPayment";
@@ -2322,3 +2324,582 @@ test.describe("OrdersPage — фильтры, время и ограничени
         }
     );
 });
+
+test.describe(
+    "Глобальные внутренние уведомления",
+    () => {
+        let notificationSocket;
+
+        const bannerSelector =
+            ".cc-inapp-notification";
+
+        function createNotification(
+            overrides = {}
+        ) {
+            return {
+                id: 7001,
+
+                notificationId: 7001,
+
+                userId: viewer.id,
+
+                type: "order_request",
+
+                title:
+                    "Новый отклик на заказ",
+
+                body:
+                    "Исполнитель хочет выполнить заказ №101.",
+
+                orderId: 101,
+
+                orderType: "regular",
+
+                isRead: false,
+
+                createdAt:
+                    new Date().toISOString(),
+
+                data: {
+                    creatorId: viewer.id,
+
+                    executorId: 8,
+
+                    proposedSum: 2500,
+                },
+
+                ...overrides,
+            };
+        }
+
+        async function sendForeground(
+            page,
+            notification
+        ) {
+            await page.evaluate(
+                (payload) => {
+                    window.dispatchEvent(
+                        new CustomEvent(
+                            "cargocamp:foreground-notification",
+                            {
+                                detail: payload,
+                            }
+                        )
+                    );
+                },
+                notification
+            );
+        }
+
+        test.beforeEach(
+            async ({ page }) => {
+                notificationSocket =
+                    await mockNotificationSocket(
+                        page
+                    );
+
+                await openOrdersPage(page);
+
+                await expect.poll(
+                    () =>
+                        notificationSocket
+                            .isConnected()
+                ).toBe(true);
+            }
+        );
+
+        test(
+            "показывает новый отклик без центрального модального окна",
+            async ({ page }) => {
+                notificationSocket.notification(
+                    createNotification()
+                );
+
+                const banner =
+                    page.locator(
+                        bannerSelector
+                    );
+
+                await expect(
+                    banner
+                ).toBeVisible();
+
+                await expect(
+                    banner.locator(
+                        ".cc-inapp-notification__title"
+                    )
+                ).toHaveText(
+                    "Новый отклик на заказ"
+                );
+
+                await expect(
+                    banner
+                ).toContainText(
+                    "Исполнитель хочет выполнить заказ №101."
+                );
+
+                await expect(
+                    page.locator(
+                        ".modal-overlay"
+                    ).filter({
+                        hasText:
+                            "Новый отклик на заказ",
+                    })
+                ).toHaveCount(0);
+
+                await expect(
+                    page.locator(
+                        ".orders-title"
+                    )
+                ).toBeVisible();
+            }
+        );
+
+        test(
+            "не дублирует одно уведомление из Socket.IO и push",
+            async ({ page }) => {
+                const notification =
+                    createNotification();
+
+                notificationSocket.notification(
+                    notification
+                );
+
+                const banner =
+                    page.locator(
+                        bannerSelector
+                    );
+
+                await expect(
+                    banner
+                ).toBeVisible();
+
+                await sendForeground(
+                    page,
+                    {
+                        ...notification,
+
+                        id:
+                            String(
+                                notification.id
+                            ),
+
+                        notificationId:
+                            String(
+                                notification.notificationId
+                            ),
+                    }
+                );
+
+                notificationSocket.notification(
+                    notification
+                );
+
+                await expect(
+                    banner
+                ).toHaveCount(1);
+
+                await expect(
+                    banner.locator(
+                        ".cc-inapp-notification__counter"
+                    )
+                ).toHaveCount(0);
+
+                await banner.getByRole(
+                    "button",
+                    {
+                        name:
+                            "Скрыть уведомление",
+                    }
+                ).click();
+
+                await expect(
+                    banner
+                ).toHaveCount(0);
+
+                // Повторная доставка после
+                // закрытия баннера также
+                // не должна его восстановить.
+
+                await sendForeground(
+                    page,
+                    notification
+                );
+
+                await expect(
+                    banner
+                ).toHaveCount(0);
+            }
+        );
+
+        test(
+            "последовательно отображает очередь уведомлений",
+            async ({ page }) => {
+                notificationSocket.notification([
+                    createNotification({
+                        id: 7101,
+                        notificationId: 7101,
+
+                        title:
+                            "Первое уведомление",
+                    }),
+
+                    createNotification({
+                        id: 7102,
+                        notificationId: 7102,
+
+                        title:
+                            "Второе уведомление",
+                    }),
+
+                    createNotification({
+                        id: 7103,
+                        notificationId: 7103,
+
+                        title:
+                            "Третье уведомление",
+                    }),
+                ]);
+
+                const banner =
+                    page.locator(
+                        bannerSelector
+                    );
+
+                const title =
+                    banner.locator(
+                        ".cc-inapp-notification__title"
+                    );
+
+                const close =
+                    banner.getByRole(
+                        "button",
+                        {
+                            name:
+                                "Скрыть уведомление",
+                        }
+                    );
+
+                await expect(
+                    title
+                ).toHaveText(
+                    "Первое уведомление"
+                );
+
+                await expect(
+                    banner.locator(
+                        ".cc-inapp-notification__counter"
+                    )
+                ).toHaveText("+2");
+
+                await close.click();
+
+                await expect(
+                    title
+                ).toHaveText(
+                    "Второе уведомление"
+                );
+
+                await close.click();
+
+                await expect(
+                    title
+                ).toHaveText(
+                    "Третье уведомление"
+                );
+
+                await close.click();
+
+                await expect(
+                    banner
+                ).toHaveCount(0);
+            }
+        );
+
+        test(
+            "отображает foreground push без socket-уведомления",
+            async ({ page }) => {
+                await sendForeground(
+                    page,
+                    createNotification({
+                        id: 7201,
+                        notificationId: 7201,
+
+                        title:
+                            "Платёж подтверждён",
+
+                        body:
+                            "Задолженность погашена.",
+
+                        type:
+                            "debt_order_request_sent",
+                    })
+                );
+
+                const banner =
+                    page.locator(
+                        bannerSelector
+                    );
+
+                await expect(
+                    banner
+                ).toBeVisible();
+
+                await expect(
+                    banner
+                ).toContainText(
+                    "Платёж подтверждён"
+                );
+            }
+        );
+
+        test(
+            "игнорирует прочитанные старые и чужие уведомления",
+            async ({ page }) => {
+                await sendForeground(
+                    page,
+                    createNotification({
+                        id: 7301,
+                        notificationId: 7301,
+
+                        isRead: true,
+
+                        title:
+                            "Прочитанное уведомление",
+                    })
+                );
+
+                await sendForeground(
+                    page,
+                    createNotification({
+                        id: 7302,
+                        notificationId: 7302,
+
+                        createdAt:
+                            new Date(
+                                Date.now() -
+                                10 * 60 * 1000
+                            ).toISOString(),
+
+                        title:
+                            "Старое уведомление",
+                    })
+                );
+
+                await sendForeground(
+                    page,
+                    createNotification({
+                        id: 7303,
+                        notificationId: 7303,
+
+                        userId: 9999,
+
+                        title:
+                            "Чужое уведомление",
+                    })
+                );
+
+                // Контрольное корректное
+                // уведомление подтверждает,
+                // что обработчик работает.
+
+                await sendForeground(
+                    page,
+                    createNotification({
+                        id: 7304,
+                        notificationId: 7304,
+
+                        title:
+                            "Разрешённое уведомление",
+                    })
+                );
+
+                const banner =
+                    page.locator(
+                        bannerSelector
+                    );
+
+                await expect(
+                    banner.locator(
+                        ".cc-inapp-notification__title"
+                    )
+                ).toHaveText(
+                    "Разрешённое уведомление"
+                );
+
+                await expect(
+                    banner.locator(
+                        ".cc-inapp-notification__counter"
+                    )
+                ).toHaveCount(0);
+            }
+        );
+
+        test(
+            "автоматически скрывает уведомление",
+            async ({ page }) => {
+                await sendForeground(
+                    page,
+                    createNotification()
+                );
+
+                const banner =
+                    page.locator(
+                        bannerSelector
+                    );
+
+                await expect(
+                    banner
+                ).toBeVisible();
+
+                await expect(
+                    banner
+                ).toHaveCount(
+                    0,
+                    {
+                        timeout: 10000,
+                    }
+                );
+            }
+        );
+
+        test(
+            "скрывает уведомление жестом вверх",
+            async ({ page }) => {
+                await page.emulateMedia({
+                    reducedMotion:
+                        "no-preference",
+                });
+
+                await sendForeground(
+                    page,
+                    createNotification()
+                );
+
+                const banner =
+                    page.locator(
+                        bannerSelector
+                    );
+
+                await expect(
+                    banner
+                ).toBeVisible();
+
+                await expect.poll(
+                    async () => {
+                        const rect =
+                            await banner.boundingBox();
+
+                        return rect?.y ?? -1000;
+                    }
+                ).toBeGreaterThanOrEqual(0);
+
+                const handle =
+                    banner.locator(
+                        ".cc-inapp-notification__handle"
+                    );
+
+                const box =
+                    await handle.boundingBox();
+
+                expect(box).not.toBeNull();
+
+                const startX =
+                    box.x + box.width / 2;
+
+                const startY =
+                    box.y + box.height / 2;
+
+                await page.mouse.move(
+                    startX,
+                    startY
+                );
+
+                await page.mouse.down();
+
+                await page.mouse.move(
+                    startX,
+                    startY - 85,
+                    {
+                        steps: 8,
+                    }
+                );
+
+                await page.mouse.up();
+
+                await expect(
+                    banner
+                ).toHaveCount(0);
+
+                // Жест закрытия не должен
+                // открывать заказ.
+
+                expect(
+                    new URL(
+                        page.url()
+                    ).pathname
+                ).toBe("/orders");
+            }
+        );
+
+        test(
+            "очищает баннеры после изменения аккаунта",
+            async ({ page }) => {
+                await sendForeground(
+                    page,
+                    createNotification()
+                );
+
+                const banner =
+                    page.locator(
+                        bannerSelector
+                    );
+
+                await expect(
+                    banner
+                ).toBeVisible();
+
+                const otherUserToken =
+                    createMockJwt({
+                        ...viewer,
+                        id: 9999,
+                    });
+
+                await page.evaluate(
+                    (token) => {
+                        localStorage.setItem(
+                            "authToken",
+                            token
+                        );
+
+                        window.dispatchEvent(
+                            new Event(
+                                "cargocamp:auth-changed"
+                            )
+                        );
+                    },
+                    otherUserToken
+                );
+
+                await expect(
+                    banner
+                ).toHaveCount(0);
+
+                await sendForeground(
+                    page,
+                    createNotification({
+                        id: 7401,
+                        notificationId: 7401,
+
+                        title:
+                            "Уведомление предыдущего аккаунта",
+                    })
+                );
+
+                await expect(
+                    banner
+                ).toHaveCount(0);
+            }
+        );
+    }
+);

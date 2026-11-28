@@ -217,16 +217,6 @@ const InAppNotificationBanner = ({
                         continue;
                     }
 
-                    if (
-                        shouldSuppressInAppNotification(
-                            notification,
-
-                            location.pathname
-                        )
-                    ) {
-                        continue;
-                    }
-
                     seenRef.current.add(
                         notification.key
                     );
@@ -245,6 +235,19 @@ const InAppNotificationBanner = ({
                             oldest
                         );
                     }
+
+                    if (
+                        shouldSuppressInAppNotification(
+                            notification,
+                            location.pathname
+                        )
+                    ) {
+                        continue;
+                    }
+
+                    accepted.push(
+                        notification
+                    );
 
                     accepted.push(
                         notification

@@ -20,10 +20,26 @@ async function deliverDebtOrderRequestNotifications(
 
             data: {
                 ...(notification.data || {}),
+
+                type:
+                notification.type,
+
+                orderId:
+                notification.orderId,
+
+                orderType:
+                    notification.orderType || "regular",
+
                 notificationId:
                 notification.id,
+
+                targetUserId:
+                notification.userId,
+
                 createdAt:
-                notification.createdAt,
+                    notification.createdAt instanceof Date
+                        ? notification.createdAt.toISOString()
+                        : notification.createdAt,
             },
         };
 
