@@ -16,6 +16,8 @@ import {
     hasSubmittedReview,
     markReviewSubmitted,
 } from "../utils/reviewReminder";
+import InAppNotificationBanner
+    from "./InAppNotificationBanner";
 import {
     downloadVerifiedContract,
 } from "../utils/downloadVerifiedContract";
@@ -1432,6 +1434,16 @@ export const ModalProvider = ({ children }) => {
         >
             {children}
 
+            <InAppNotificationBanner
+                key={
+                    userId ||
+                    "anonymous"
+                }
+
+                userId={
+                    userId
+                }
+            />
 
             {expressAcceptedData && (
                 <div className="modal-overlay">
