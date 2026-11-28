@@ -33,6 +33,9 @@ import "./styles/global.css";
 import "./styles/darkTheme.css";
 import "./styles/NotificationsDark.css";
 import "./styles/ui.css";
+import "./styles/SupportPhoneLink.css";
+import "./styles/InfoPage.css";
+import "./styles/InfoPageDark.css";
 
 import PublicOfferGate from "./components/PublicOfferGate";
 import LoadingState from "./components/ui/LoadingState";

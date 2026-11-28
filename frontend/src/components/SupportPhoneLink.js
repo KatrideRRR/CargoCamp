@@ -6,7 +6,6 @@ import {
     SUPPORT_PHONE_HREF,
 } from "../utils/supportContact";
 
-import "../styles/SupportPhoneLink.css";
 
 export default function SupportPhoneLink({
                                              className = "",

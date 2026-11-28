@@ -2693,77 +2693,20 @@ const ProfilePage = () => {
                 onClose={closeProfileSheet}
                 title="Электронная подпись"
             >
+
                 <div className="cc-profile-sheet-stack">
-
-                    <div className="cc-profile-signature-intro">
-
-                        <div className="cc-profile-signature-icon">
-                            <FileCheck
-                                size={34}
-                                aria-hidden="true"
-                            />
-                        </div>
-
-                        <h3>
-                            Простая электронная подпись
-                        </h3>
-
-                        <p>
-                            ПЭП используется для подписания
-                            предусмотренных сервисом документов
-                            по заказам CargoCamp.
-                        </p>
-
-                    </div>
-
-                    <div className="cc-verification-info-card">
-
-                        <strong>
-                            Первое подписание
-                        </strong>
-
-                        <p>
-                            При первой активации электронной
-                            подписи необходимо пройти
-                            подтверждение по SMS согласно
-                            действующим правилам сервиса.
-                        </p>
-
-                    </div>
-
-                    <div className="cc-verification-info-card">
-
-                        <strong>
-                            Последующие подписания
-                        </strong>
-
-                        <p>
-                            После активации ПЭП дальнейшее
-                            подписание может выполняться
-                            подтверждением соответствующего
-                            действия в приложении.
-                        </p>
-
-                    </div>
-
-                    <div className="cc-verification-info-card">
-
-                        <strong>
-                            Документы по заказам
-                        </strong>
-
-                        <p>
-                            Договоры-задания, акты и другие
-                            предусмотренные документы доступны
-                            в соответствующих заказах.
-                        </p>
-
-                    </div>
 
                     {activeProfileSheet === "signatureInfo" && (
                         <>
                             <PepStatusPanel />
+
                             <SignatureAgreementPanel />
+
+                            <p className="cc-profile-note">
+                                Электронная подпись используется
+                                для подписания договоров-заданий,
+                                актов и других документов CargoCamp.
+                            </p>
                         </>
                     )}
 

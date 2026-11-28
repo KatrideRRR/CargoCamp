@@ -1,8 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
-import "../styles/InfoPage.css";
-import "../styles/InfoPageDark.css";
 import SupportPhoneLink from "../components/SupportPhoneLink";
 import PublicOffer from "../components/PublicOffer";
 import PrivacyPolicy from "../components/PrivacyPolicy";
