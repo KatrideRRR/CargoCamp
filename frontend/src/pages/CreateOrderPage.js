@@ -1927,6 +1927,51 @@ function CreateOrderForm({ draftUserId }) {
                                     yandexApiKey={YM_KEY}
                                 />
 
+<label className="cc-task-materials">
+
+                        <ShoppingBasket
+                            size={24}
+                            strokeWidth={1.8}
+                            aria-hidden="true"
+                        />
+
+                        <span className="cc-task-action-text">
+
+            <strong>
+                Нужно купить материалы
+            </strong>
+
+            <small>
+                Исполнитель подберёт необходимые
+                материалы. Расходы — отдельно, по чеку.
+            </small>
+
+        </span>
+
+                        <input
+                            type="checkbox"
+
+                            role="switch"
+
+                            aria-label="Нужно купить материалы"
+
+                            checked={materialsRequired}
+
+                            onChange={(event) =>
+                                setMaterialsRequired(
+                                    event.target.checked
+                                )
+                            }
+                        />
+
+                        <span
+                            className="cc-task-switch"
+                            aria-hidden="true"
+                        />
+
+                    </label>
+
+
                                 {serviceDetails?.estimatedRoadDistanceKm != null &&
                                     Number.isFinite(
                                         Number(
@@ -2310,51 +2355,9 @@ function CreateOrderForm({ draftUserId }) {
 
                 <div className="cc-task-actions">
 
-                    <label className="cc-task-materials">
 
-                        <ShoppingBasket
-                            size={24}
-                            strokeWidth={1.8}
-                            aria-hidden="true"
-                        />
 
-                        <span className="cc-task-action-text">
-
-            <strong>
-                Нужно купить материалы
-            </strong>
-
-            <small>
-                Исполнитель подберёт необходимые
-                материалы. Расходы — отдельно, по чеку.
-            </small>
-
-        </span>
-
-                        <input
-                            type="checkbox"
-
-                            role="switch"
-
-                            aria-label="Нужно купить материалы"
-
-                            checked={materialsRequired}
-
-                            onChange={(event) =>
-                                setMaterialsRequired(
-                                    event.target.checked
-                                )
-                            }
-                        />
-
-                        <span
-                            className="cc-task-switch"
-                            aria-hidden="true"
-                        />
-
-                    </label>
-
-                    {selectedService?.formConfig?.fields?.length > 0 && (
+                    {selectedService && (
                         <button
                             type="button"
 

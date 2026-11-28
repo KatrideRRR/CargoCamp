@@ -111,6 +111,7 @@ export default function YandexMapModal({
                                            orders = EMPTY_ORDERS,
                                            currentUserId = null,
                                            embedded = false,
+                                           onOrderSelect,
                                        }) {
     const apiKey = process.env.REACT_APP_YANDEX_API_KEY;
 
@@ -444,9 +445,20 @@ export default function YandexMapModal({
                 placemarkOptions
             );
 
+            if (onOrderSelect) {
+                placemark.options.set(
+                    "openBalloonOnClick",
+                    false
+                );
+
+                placemark.events.add("click", () => {
+                    onOrderSelect(order);
+                });
+            }
+
             collection.add(placemark);
         });
-    }, [safeOrders, showOrders, currentUserId]);
+    }, [safeOrders, showOrders, currentUserId, onOrderSelect]);
 
     useEffect(() => {
         if (!isOpen) return;

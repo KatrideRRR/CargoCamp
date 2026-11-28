@@ -292,6 +292,8 @@ const OrdersPage = () => {
     ] = useState("");
 
     const [activeTab, setActiveTab] = useState("all");
+    const [mapSelectedOrder, setMapSelectedOrder] = useState(null);
+
     const [selectedCategory, setSelectedCategory] = useState("");
     const [selectedSubcategory, setSelectedSubcategory] = useState("");
     const [useProfileProfessions, setUseProfileProfessions] = useState(true);
@@ -2347,6 +2349,7 @@ const OrdersPage = () => {
         <BottomSheet
             open={showOrdersMap}
             onClose={() => {
+                setMapSelectedOrder(null);
                 setShowOrdersMap(false);
                 setLocationMenuOpen(false);
             }}
@@ -2362,6 +2365,7 @@ const OrdersPage = () => {
                     initialLng={userLocation?.longitude ?? profile?.locationLng}
                     orders={visibleOrders}
                     showOrders={true}
+                    onOrderSelect={setMapSelectedOrder}
                     currentUserId={userId}
                     onPick={(picked) => {
                         setLocationDraft(picked.address);
@@ -2370,6 +2374,87 @@ const OrdersPage = () => {
                     }}
                 />
         </BottomSheet>
+
+        <BottomSheet
+            open={Boolean(showOrdersMap && mapSelectedOrder)}
+            onClose={() => setMapSelectedOrder(null)}
+            title={
+                mapSelectedOrder?.express
+                    ? `Экспресс №${mapSelectedOrder.expressId}`
+                    : `Заказ №${mapSelectedOrder?.id || ""}`
+            }
+            className="cc-map-order-sheet"
+            closeOnBackdrop={false}
+            footer={
+                <button
+                    type="button"
+                    className="cc-map-open-order"
+                    onClick={() => {
+                        if (!mapSelectedOrder) return;
+
+                        const url = mapSelectedOrder.express
+                            ? `/express-order/${mapSelectedOrder.expressId}`
+                            : `/order/${mapSelectedOrder.id}`;
+
+                        setMapSelectedOrder(null);
+                        setShowOrdersMap(false);
+                        navigate(url);
+                    }}
+                >
+                    Открыть заказ
+                </button>
+            }
+        >
+            {mapSelectedOrder && (
+                <div className="cc-map-order-preview">
+
+                    <div className="cc-map-order-summary">
+                        <div>
+                            <strong>
+                                {mapSelectedOrder.category?.name ||
+                                    "Заказ"}
+                            </strong>
+
+                            <small>
+                                {mapSelectedOrder.subcategory?.name ||
+                                    mapSelectedOrder.service?.name ||
+                                    ""}
+                            </small>
+                        </div>
+
+                        <span className="cc-map-order-price">
+                            {Number(
+                                mapSelectedOrder.proposedSum || 0
+                            ).toLocaleString("ru-RU")} ₽
+                        </span>
+                    </div>
+
+                    <div className="cc-map-order-address">
+                        {mapSelectedOrder.address || "Адрес не указан"}
+                    </div>
+
+                    {Number.isFinite(mapSelectedOrder._distance) && (
+                        <small className="cc-map-order-distance">
+                            {mapSelectedOrder._distance.toFixed(1)} км
+                        </small>
+                    )}
+
+                    {mapSelectedOrder.is_recommended && (
+                        <span className="cc-map-order-priority">
+                            В приоритете
+                        </span>
+                    )}
+
+                    {Number(mapSelectedOrder.creatorId) === Number(userId) && (
+                        <small className="cc-map-order-distance">
+                            Ваш заказ
+                        </small>
+                    )}
+
+                </div>
+            )}
+        </BottomSheet>
+
 
 
         <BottomSheet

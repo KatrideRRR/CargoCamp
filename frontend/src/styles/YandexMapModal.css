@@ -491,3 +491,85 @@ html .cc-marketplace-map-sheet .cc-embedded-map__address {
     font-size: 13px;
     font-weight: 650;
 }
+
+/* CargoCamp — React map order preview */
+
+.cc-map-order-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    color: var(--cc-text);
+}
+
+.cc-map-order-summary {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.cc-map-order-summary > div {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+}
+
+.cc-map-order-summary strong {
+    color: var(--cc-text);
+    font-size: 16px;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+
+.cc-map-order-summary small,
+.cc-map-order-distance {
+    color: var(--cc-muted);
+    font-size: 12px;
+}
+
+.cc-map-order-price {
+    color: var(--cc-text);
+    font-size: 23px;
+    font-weight: 700;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.cc-map-order-address {
+    padding: 12px;
+    background: var(--cc-surface-soft);
+    color: var(--cc-text-secondary);
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+    font-size: 13px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.cc-map-order-priority {
+    align-self: flex-start;
+    padding: 6px 9px;
+    color: var(--cc-warning);
+    background: var(--cc-warning-soft);
+    border: 1px solid var(--cc-warning);
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 650;
+}
+
+.cc-map-open-order {
+    width: 100%;
+    min-height: 49px;
+    padding: 12px;
+    background: var(--cc-primary);
+    color: var(--cc-on-primary);
+    border: 0;
+    border-radius: 13px;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 650;
+    cursor: pointer;
+}

@@ -348,14 +348,20 @@ const CreateExpressOrder = () => {
 
         // Для пункта B предпочтительна окрестность
         // уже выбранного пункта A.
-        const lat = toNum(form.fromLat);
-        const lng = toNum(form.fromLng);
+        const fromValid = validCoordinates(
+            form.fromLat,
+            form.fromLng
+        );
 
-        const hasCenter =
-            lat !== null &&
-            lng !== null &&
-            Math.abs(lat) <= 90 &&
-            Math.abs(lng) <= 180;
+        const lat = fromValid
+            ? toNum(form.fromLat)
+            : toNum(profileLocation?.lat);
+
+        const lng = fromValid
+            ? toNum(form.fromLng)
+            : toNum(profileLocation?.lng);
+
+        const hasCenter = validCoordinates(lat, lng);
 
         suggestTimerRef.current[kind] = setTimeout(async () => {
             const ctrl = new AbortController();
