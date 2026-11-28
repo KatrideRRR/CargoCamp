@@ -45,6 +45,9 @@ import {
 } from "lucide-react";
 import AccountDeletionSection from "../components/AccountDeletionSection";
 import PublicOffer from "../components/PublicOffer";
+import SupportChatPage from "./SupportChatPage";
+import InfoPage from "./InfoPage";
+import "../styles/ProfileUtilitySheets.css";
 import { App as CapacitorApp } from "@capacitor/app";
 import { openPaymentPage } from "../utils/openPaymentPage";
 
@@ -2564,7 +2567,7 @@ const ProfilePage = () => {
                         title="Поддержка"
                         description="Помощь и вопросы"
                         onClick={() =>
-                            navigate("/support")
+                            setActiveProfileSheet("support")
                         }
                     />
 
@@ -2587,7 +2590,7 @@ const ProfilePage = () => {
                         icon={<Info />}
                         title="Информация и контакты"
                         onClick={() =>
-                            navigate("/info")
+                            setActiveProfileSheet("information")
                         }
                     />
 
@@ -2628,6 +2631,38 @@ const ProfilePage = () => {
     </span>
                 </footer>
             </div>
+
+
+            <BottomSheet
+                open={activeProfileSheet === "support"}
+                onClose={closeProfileSheet}
+                title="Поддержка CargoCamp"
+                fullHeight
+                closeOnBackdrop={false}
+                className="cc-support-profile-sheet"
+            >
+                {activeProfileSheet === "support" && (
+                    <SupportChatPage
+                        embedded
+                        onClose={closeProfileSheet}
+                    />
+                )}
+            </BottomSheet>
+
+            <BottomSheet
+                open={activeProfileSheet === "information"}
+                onClose={closeProfileSheet}
+                title="Информация и контакты"
+                fullHeight
+                className="cc-information-profile-sheet"
+            >
+                {activeProfileSheet === "information" && (
+                    <InfoPage
+                        embedded
+                        onClose={closeProfileSheet}
+                    />
+                )}
+            </BottomSheet>
 
             <BottomSheet
                 open={activeProfileSheet === "publicOffer"}

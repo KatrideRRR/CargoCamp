@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import axiosInstance from "../utils/axiosInstance";
+import { useAuth } from "../utils/authContext";
 import "../styles/UserReviewsPage.css";
 import "../styles/UserReviewsPageDark.css";
 
@@ -19,6 +20,15 @@ const Stars = ({ value = 0 }) => {
 
 const UserReviewsPage = () => {
     const { userId } = useParams();
+    const { user: currentUser } = useAuth();
+
+    const currentUserId =
+        currentUser?.id || currentUser?.userId;
+
+    const isOwnPage =
+        Boolean(currentUserId) &&
+        String(currentUserId) === String(userId);
+
     const navigate = useNavigate();
 
     const platform = useMemo(() => {
@@ -124,9 +134,14 @@ const UserReviewsPage = () => {
                         </div>
                     </div>
 
-                    <Link to={`/user-orders/${userId}`} className="viewOrdersBtn">
-                        Посмотреть заказы пользователя
-                    </Link>
+                    {!isOwnPage && (
+                        <Link
+                            to={`/user-orders/${userId}`}
+                            className="viewOrdersBtn"
+                        >
+                            Посмотреть заказы пользователя
+                        </Link>
+                    )}
                 </div>
 
                 {reviews.length > 0 ? (

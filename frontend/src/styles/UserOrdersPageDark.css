@@ -112,3 +112,67 @@
         background: #142238;
     }
 }
+/* CargoCamp — graphite public user orders */
+
+@media (prefers-color-scheme: dark) {
+
+    html .orders-page.user-orders-page {
+        color: var(--cc-text);
+        background: var(--cc-bg);
+    }
+
+    html .user-orders-page .orders-shell {
+        width: 100%;
+        max-width: 760px;
+        min-width: 0;
+    }
+
+    html .user-orders-page .orders-top {
+        color: var(--cc-text);
+        background: transparent;
+        border: 0;
+        box-shadow: none;
+    }
+
+    html .user-orders-page .order-card {
+        color: var(--cc-text);
+        background: var(--cc-surface-soft);
+        border: 1px solid var(--cc-border);
+        border-radius: 18px;
+        box-shadow: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+
+    html .user-orders-page
+    :is(.order-grid, .order-desc, .pay-box) {
+        color: var(--cc-text);
+        background: transparent;
+        border-color: var(--cc-border);
+        box-shadow: none;
+    }
+
+    html .user-orders-page
+    :is(.orders-title, .order-number, .pay-price, .v) {
+        color: var(--cc-text);
+    }
+
+    html .user-orders-page
+    :is(.orders-subtitle, .k, .muted, .pay-type) {
+        color: var(--cc-muted);
+    }
+
+    html .user-orders-page .btn.btn-primary {
+        color: var(--cc-on-primary);
+        background: var(--cc-primary);
+        border-color: var(--cc-primary);
+        box-shadow: none;
+    }
+
+    html .user-orders-page .btn.btn-ghost {
+        color: var(--cc-text);
+        background: var(--cc-surface-raised);
+        border-color: var(--cc-border);
+        box-shadow: none;
+    }
+}

@@ -42,7 +42,7 @@ function mergeSupportMessages(previous, incoming) {
     );
 }
 
-const SupportChatPage = () => {
+const SupportChatPage = ({ embedded = false, onClose } = {}) => {
     const navigate = useNavigate();
     const { user } = useAuth();
 
@@ -56,12 +56,14 @@ const SupportChatPage = () => {
     const sendingRef = useRef(false);
 
     useEffect(() => {
+        if (embedded) return;
+
         document.body.classList.add("hide-bottom-menu");
 
         return () => {
             document.body.classList.remove("hide-bottom-menu");
         };
-    }, []);
+    }, [embedded]);
 
     const currentUserId = useMemo(() => {
         return user?.id || user?.userId || null;
@@ -493,11 +495,14 @@ const SupportChatPage = () => {
     };
 
     return (
-        <div className="support-chat-page">
+        <div className={
+        "support-chat-page" +
+        (embedded ? " cc-support-embedded" : "")
+    }>
             <header className="support-chat-header">
                 <button
                     className="support-back-button"
-                    onClick={() => navigate(-1)}
+                    onClick={() => embedded ? onClose?.() : navigate(-1)}
                     type="button"
                     aria-label="Назад"
                 >

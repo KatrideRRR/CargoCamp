@@ -399,3 +399,83 @@ body { margin: 0; font-family: "Inter", sans-serif; -webkit-font-smoothing: anti
         padding-bottom: calc(130px + env(safe-area-inset-bottom, 0px)) !important;
     }
 }
+/* CargoCamp — modern reviews */
+
+html .reviewsPage {
+    background: var(--cc-bg);
+    color: var(--cc-text);
+    min-height: 100dvh;
+}
+
+html .reviewsPage .reviewsWrap {
+    width: 100%;
+    max-width: 760px;
+    min-width: 0;
+    margin: 0 auto;
+}
+
+html .reviewsPage .reviewsTop {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+}
+
+html .reviewsPage
+:is(.userCard, .reviewCard, .emptyState) {
+    padding: 14px;
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+    border: 1px solid var(--cc-border);
+    border-radius: 18px;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+html .reviewsPage
+:is(.title, .userName, .ratingValue, .reviewText, .score) {
+    color: var(--cc-text);
+}
+
+html .reviewsPage .title {
+    font-size: 25px;
+    font-weight: 700;
+    letter-spacing: -.035em;
+}
+
+html .reviewsPage
+:is(.ratingHint, .userMeta, .fromUser, .reviewText.muted) {
+    color: var(--cc-muted);
+}
+
+html .reviewsPage
+:is(.orderPill, .datePill, .countPill, .ratingBox) {
+    color: var(--cc-text);
+    background: var(--cc-surface);
+    border-color: var(--cc-border);
+    box-shadow: none;
+}
+
+html .reviewsPage .star {
+    color: var(--cc-border-strong);
+}
+
+html .reviewsPage .star.on {
+    color: #d7a940;
+}
+
+html .reviewsPage .viewOrdersBtn {
+    color: var(--cc-on-primary);
+    background: var(--cc-primary);
+    border: 1px solid var(--cc-primary);
+    border-radius: 13px;
+    box-shadow: none;
+}
+
+html .reviewsPage .backBtn {
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+    border-color: var(--cc-border);
+    border-radius: 12px;
+    box-shadow: none;
+}

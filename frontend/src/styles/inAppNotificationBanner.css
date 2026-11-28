@@ -302,3 +302,103 @@
         touch-action: auto;
     }
 }
+/* CargoCamp — unified notification appearance */
+
+html .cc-inapp-notification {
+    color: var(--cc-text);
+    background: var(--cc-surface-raised);
+    border: 1px solid var(--cc-border);
+    border-radius: 19px;
+}
+
+html .cc-inapp-notification__icon {
+    color: var(--cc-text-secondary);
+    background: var(--cc-surface-soft);
+    border-radius: 12px;
+}
+
+html .cc-inapp-notification__icon--new_message {
+    color: var(--cc-info);
+    background: var(--cc-info-soft);
+}
+
+html .cc-inapp-notification__icon--debt_order_request_sent {
+    color: var(--cc-success);
+    background: var(--cc-success-soft);
+}
+
+html .cc-inapp-notification__icon--debt_order_request_failed {
+    color: var(--cc-warning);
+    background: var(--cc-warning-soft);
+}
+
+html .cc-inapp-notification__body {
+    color: var(--cc-text-secondary);
+    opacity: 1;
+}
+
+html .cc-inapp-notification__brand,
+html .cc-inapp-notification__time {
+    color: var(--cc-muted);
+}
+
+/* React Toastify: нейтральный фон,
+   цвет только у смысловых элементов */
+
+html body {
+    --toastify-color-light: var(--cc-surface-raised);
+    --toastify-color-dark: var(--cc-surface-raised);
+
+    --toastify-text-color-light: var(--cc-text);
+    --toastify-text-color-dark: var(--cc-text);
+
+    --toastify-color-info: var(--cc-info);
+    --toastify-color-success: var(--cc-success);
+    --toastify-color-warning: var(--cc-warning);
+    --toastify-color-error: var(--cc-danger);
+
+    --toastify-toast-bd-radius: 15px;
+}
+
+html body .Toastify__toast {
+    color: var(--cc-text);
+    background: var(--cc-surface-raised);
+    border: 1px solid var(--cc-border);
+    border-radius: 15px;
+    padding: 13px;
+    min-height: 54px;
+    font-family: inherit;
+    font-size: 13px;
+    box-shadow: 0 8px 28px rgba(0,0,0,.15);
+}
+
+html body .Toastify__toast-body {
+    color: var(--cc-text);
+}
+
+html body .Toastify__close-button {
+    color: var(--cc-muted);
+}
+
+html body .Toastify__progress-bar {
+    background: var(--cc-muted);
+    opacity: .45;
+}
+
+@media (max-width: 480px) {
+    html body .Toastify__toast-container {
+        width: calc(100% - 24px);
+        max-width: 460px;
+        margin-left: 12px;
+        margin-right: 12px;
+    }
+
+    html body .Toastify__toast-container--top-right,
+    html body .Toastify__toast-container--top-left {
+        top: calc(env(safe-area-inset-top, 0px) + 10px);
+    }
+
+    html body .Toastify__toast {
+        margin-bottom: 8px;
+    }
+}

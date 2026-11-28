@@ -1,0 +1,259 @@
+/* CargoCamp — profile utility sheets */
+
+.cc-information-embedded {
+    width: 100%;
+    min-width: 0;
+    color: var(--cc-text);
+}
+
+.cc-information-menu {
+    overflow: hidden;
+    border: 1px solid var(--cc-border);
+    border-radius: 17px;
+    background: var(--cc-surface-soft);
+}
+
+.cc-information-menu > * {
+    min-width: 0;
+}
+
+html .cc-information-embedded
+:is(
+    .info-page-container,
+    .info-page-card,
+    .info-card,
+    .info-footer-card,
+    .info-section
+) {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 12px;
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+    border-color: var(--cc-border);
+    border-radius: 14px;
+    box-shadow: none;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+}
+
+html .cc-information-embedded .info-page-container {
+    background: transparent;
+    padding: 0;
+    border: 0;
+}
+
+html .cc-information-embedded .info-page-card {
+    padding: 4px;
+    background: transparent;
+    border: 0;
+}
+
+html .cc-information-embedded .info-section {
+    margin-bottom: 10px;
+}
+
+html .cc-information-embedded
+:is(
+    .info-title,
+    .info-card-title,
+    .info-section-title,
+    .info-subhead,
+    .tariff-name,
+    .tariff-price
+) {
+    color: var(--cc-text);
+}
+
+html .cc-information-embedded
+:is(
+    .info-subtitle,
+    .info-card-text,
+    .info-text,
+    .info-list,
+    .tariff-desc,
+    .info-note
+) {
+    color: var(--cc-text-secondary);
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+html .cc-information-embedded .info-title {
+    font-size: 20px;
+}
+
+html .cc-information-embedded .info-section-title {
+    font-size: 16px;
+}
+
+html .cc-information-embedded .tariff-item {
+    margin: 8px 0;
+    padding: 11px;
+    color: var(--cc-text);
+    background: var(--cc-surface);
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+    box-shadow: none;
+}
+
+html .cc-information-embedded .tariff-price {
+    font-size: 17px;
+    font-weight: 650;
+}
+
+html .cc-information-embedded .info-footer-row {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 10px 0;
+    border-color: var(--cc-border);
+}
+
+html .cc-information-embedded .info-footer-row .k {
+    font-size: 11px;
+    color: var(--cc-muted);
+}
+
+html .cc-information-embedded .info-footer-row .v {
+    color: var(--cc-text);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+html .cc-information-embedded .info-offer-archive {
+    padding: 12px;
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+}
+
+.cc-information-embedded .info-safe-area {
+    display: none;
+}
+
+/* Чат поддержки внутри BottomSheet */
+
+html .cc-support-profile-sheet .cc-sheet__body {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    padding: 0;
+}
+
+html .support-chat-page.cc-support-embedded {
+    position: relative;
+    inset: auto;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    background: var(--cc-bg);
+    color: var(--cc-text);
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+html .cc-support-embedded .support-chat-header {
+    position: relative;
+    top: auto;
+    flex-shrink: 0;
+    padding: 10px 14px;
+    background: var(--cc-surface);
+    border-color: var(--cc-border);
+    box-shadow: none;
+}
+
+/* Заголовок и закрытие уже находятся в шторке. */
+
+html .cc-support-embedded
+:is(.support-back-button, .support-header-avatar) {
+    display: none;
+}
+
+html .cc-support-embedded .support-header-info h1 {
+    display: none;
+}
+
+html .cc-support-embedded .support-header-info p {
+    color: var(--cc-muted);
+    font-size: 12px;
+}
+
+html .cc-support-embedded .support-chat-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto;
+    padding: 12px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: transparent;
+}
+
+html .cc-support-embedded .support-info-card {
+    color: var(--cc-text-secondary);
+    background: var(--cc-surface-soft);
+    border-color: var(--cc-border);
+    box-shadow: none;
+    border-radius: 13px;
+    font-size: 12px;
+}
+
+html .cc-support-embedded .support-message-bubble {
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+    border-color: var(--cc-border);
+    box-shadow: none;
+    border-radius: 15px;
+}
+
+html .cc-support-embedded
+:is(.support-message-author, .support-message-text) {
+    color: var(--cc-text);
+}
+
+html .cc-support-embedded .support-message-meta {
+    color: var(--cc-muted);
+}
+
+html .cc-support-embedded .support-chat-input-wrap {
+    position: relative;
+    inset: auto;
+    flex-shrink: 0;
+    padding: 10px 12px;
+    margin: 0;
+    background: var(--cc-surface);
+    border-color: var(--cc-border);
+    box-shadow: none;
+}
+
+html .cc-support-embedded .support-chat-input {
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+    border: 1px solid var(--cc-border);
+    border-radius: 15px;
+    box-shadow: none;
+    font-size: 16px;
+}
+
+html .cc-support-embedded .support-send-button {
+    color: var(--cc-on-primary);
+    background: var(--cc-primary);
+    border: 0;
+    box-shadow: none;
+    border-radius: 13px;
+}
+
+html .cc-support-embedded .support-send-button:disabled {
+    opacity: .5;
+}
