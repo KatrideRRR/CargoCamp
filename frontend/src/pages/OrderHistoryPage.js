@@ -14,6 +14,7 @@ import {downloadLegacyContract,} from "../utils/downloadLegacyContract";
 import useVerifiedAssignments from "../hooks/useVerifiedAssignments";
 import VerifiedAssignmentCard from "../components/VerifiedAssignmentCard";
 import VerifiedCompletionActCard from "../components/VerifiedCompletionActCard";
+import EnsureCompletionActButton from "../components/EnsureCompletionActButton";
 
 
 function formatCompletedDate(value) {
@@ -1040,6 +1041,19 @@ const OrderHistoryPage = () => {
                 act={verifiedAct}
                 onRevision={refreshAssignments}
             />
+
+            {!verifiedAct &&
+                !assignmentsLoading &&
+                !assignmentsError &&
+                order.status === "completed" &&
+                verifiedAssignment?.status === "fully_signed" &&
+                verifiedAssignment?.fullySignedAt && (
+                    <EnsureCompletionActButton
+                        orderId={order.id}
+                        onCreated={refreshAssignments}
+                    />
+                )}
+
 
         </div>
 
