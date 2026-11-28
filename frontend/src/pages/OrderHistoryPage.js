@@ -5,6 +5,9 @@ import axiosInstance from "../utils/axiosInstance";
 import OrderServiceDetails from "../components/OrderServiceDetails";
 import "../styles/OrderHistotyPage.css";
 import "../styles/OrderHistoryPageDark.css";
+import "../styles/OrderHistoryModern.css";
+import { BottomSheet, Button } from "../components/ui";
+
 import {FiCheckCircle, FiFileText, FiNavigation, FiPackage, FiStar,} from "react-icons/fi";
 import {FaCarSide, FaRegMoneyBillAlt,} from "react-icons/fa";
 import {downloadLegacyContract,} from "../utils/downloadLegacyContract";
@@ -553,6 +556,7 @@ const OrderHistoryPage = () => {
         <div
             className={[
                 "oh-page",
+                "cc-history-modern",
                 `oh-page--${platform}`,
                 "order-history-page",
                 `order-history-page--${platform}`,
@@ -561,9 +565,9 @@ const OrderHistoryPage = () => {
             <div className="oh-shell">
                 <div className="oh-header glass">
                     <div className="oh-title-row">
-                        <div className="oh-title">
+                        <h1 className="oh-title">
                             История заказов
-                        </div>
+                        </h1>
 
                         <span className="oh-count">
                             {sortedOrders.length}
@@ -987,19 +991,61 @@ const OrderHistoryPage = () => {
                                             <OrderServiceDetails order={order} />
                                         )}
 
-                                        {!isExpress && (
-                                            <VerifiedAssignmentCard
-                                                assignment={verifiedAssignment}
-                                                onSigned={refreshAssignments}
-                                            />
-                                        )}
 
-                                        {!isExpress && (
-                                            <VerifiedCompletionActCard
-                                                act={verifiedAct}
-                                                onRevision={refreshAssignments}
-                                            />
-                                        )}
+{!isExpress &&
+    (verifiedAssignment || verifiedAct) && (
+
+    <details className="cc-history-documents">
+
+        <summary>
+
+            <span className="cc-history-documents-icon">
+                <FiFileText
+                    size={21}
+                    aria-hidden="true"
+                />
+            </span>
+
+            <span className="cc-history-documents-text">
+
+                <strong>
+                    Документы заказа
+                </strong>
+
+                <small>
+                    {verifiedAssignment && verifiedAct
+                        ? "Договор-задание и акт"
+                        : verifiedAssignment
+                            ? "Договор-задание"
+                            : "Акт выполненных работ"}
+                </small>
+
+            </span>
+
+            <span
+                className="cc-history-documents-chevron"
+                aria-hidden="true"
+            />
+
+        </summary>
+
+        <div className="cc-history-documents-content">
+
+            <VerifiedAssignmentCard
+                assignment={verifiedAssignment}
+                onSigned={refreshAssignments}
+            />
+
+            <VerifiedCompletionActCard
+                act={verifiedAct}
+                onRevision={refreshAssignments}
+            />
+
+        </div>
+
+    </details>
+)}
+
 
                                         <div className="oh-actions">
                                             {!isExpress &&
@@ -1107,150 +1153,130 @@ const OrderHistoryPage = () => {
                 </div>
             )}
 
-            {reviewModalOpen &&
-                reviewOrder && (
-                    <div
-                        className="oh-modal-overlay"
-                        onClick={() => {
-                            if (
-                                !reviewSending
-                            ) {
-                                setReviewModalOpen(
-                                    false
-                                );
-                            }
-                        }}
-                    >
-                        <div
-                            className="oh-modal glass"
-                            onClick={(event) =>
-                                event.stopPropagation()
-                            }
-                        >
-                            <div className="oh-modal-head">
-                                <div className="oh-modal-title">
-                                    Отзыв по заказу №
-                                    {
-                                        reviewOrder.id
-                                    }
-                                </div>
 
-                                <button
-                                    type="button"
-                                    className="btn btn-ghost"
-                                    onClick={() => {
-                                        if (
-                                            !reviewSending
-                                        ) {
-                                            setReviewModalOpen(
-                                                false
-                                            );
-                                        }
-                                    }}
-                                >
-                                    Закрыть
-                                </button>
-                            </div>
+<BottomSheet
+    open={reviewModalOpen && Boolean(reviewOrder)}
 
-                            <div className="oh-stars">
-                                {[
-                                    1,
-                                    2,
-                                    3,
-                                    4,
-                                    5,
-                                ].map(
-                                    (star) => (
-                                        <button
-                                            key={
-                                                star
-                                            }
-                                            type="button"
-                                            className={[
-                                                "oh-star",
+    onClose={() => {
+        if (!reviewSending) {
+            setReviewModalOpen(false);
+        }
+    }}
 
-                                                star <=
-                                                reviewRating
-                                                    ? "selected"
-                                                    : "",
-                                            ]
-                                                .filter(
-                                                    Boolean
-                                                )
-                                                .join(
-                                                    " "
-                                                )}
-                                            onClick={() => {
-                                                if (
-                                                    !reviewSending
-                                                ) {
-                                                    setReviewRating(
-                                                        star
-                                                    );
-                                                }
-                                            }}
-                                            aria-label={`Поставить ${star}`}
-                                        >
-                                            ★
-                                        </button>
-                                    )
-                                )}
-                            </div>
+    title={
+        reviewOrder
+            ? `Отзыв по заказу №${reviewOrder.id}`
+            : "Отзыв по заказу"
+    }
 
-                            <textarea
-                                className="oh-textarea"
-                                value={reviewText}
-                                onChange={(
-                                    event
-                                ) =>
-                                    setReviewText(
-                                        event.target
-                                            .value
-                                    )
-                                }
-                                rows="4"
-                                placeholder="Комментарий (необязательно)"
-                                disabled={
-                                    reviewSending
-                                }
-                            />
+    busy={reviewSending}
 
-                            <div className="oh-modal-actions">
-                                <button
-                                    type="button"
-                                    className="btn btn-ghost"
-                                    onClick={() =>
-                                        setReviewText(
-                                            ""
-                                        )
-                                    }
-                                    disabled={
-                                        reviewSending
-                                    }
-                                >
-                                    Очистить
-                                </button>
+    className="cc-history-review-sheet"
 
-                                <button
-                                    type="button"
-                                    className="btn btn-primary"
-                                    onClick={
-                                        submitReview
-                                    }
-                                    disabled={
-                                        reviewSending ||
-                                        reviewRating ===
-                                        0
-                                    }
-                                >
-                                    {reviewSending
-                                        ? "Отправляем…"
-                                        : "Отправить отзыв"}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                )}
+    footer={
+        <Button
+            fullWidth
+
+            loading={reviewSending}
+
+            disabled={
+                reviewSending ||
+                reviewRating === 0
+            }
+
+            onClick={submitReview}
+        >
+            {reviewSending
+                ? "Отправляем…"
+                : "Отправить отзыв"}
+        </Button>
+    }
+>
+    <div className="cc-history-review">
+
+        <h3>
+            Как прошёл заказ?
+        </h3>
+
+        <div className="oh-stars">
+
+            {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                    key={star}
+
+                    type="button"
+
+                    className={[
+                        "oh-star",
+                        star <= reviewRating
+                            ? "selected"
+                            : "",
+                    ].filter(Boolean).join(" ")}
+
+                    onClick={() =>
+                        setReviewRating(star)
+                    }
+
+                    aria-label={`Поставить ${star}`}
+
+                    aria-pressed={reviewRating === star}
+
+                    disabled={reviewSending}
+                >
+                    <FiStar aria-hidden="true" />
+                </button>
+            ))}
+
+        </div>
+
+        <div className="cc-history-rating-label">
+
+            {[
+                "Выберите оценку",
+                "Очень плохо",
+                "Плохо",
+                "Удовлетворительно",
+                "Хорошо",
+                "Отлично",
+            ][reviewRating]}
+
+        </div>
+
+        <textarea
+            className="oh-textarea"
+
+            value={reviewText}
+
+            onChange={(event) =>
+                setReviewText(event.target.value)
+            }
+
+            rows={4}
+
+            placeholder="Комментарий (необязательно)"
+
+            aria-label="Комментарий к отзыву"
+
+            disabled={reviewSending}
+        />
+
+        <button
+            type="button"
+
+            className="cc-history-review-clear"
+
+            onClick={() =>
+                setReviewText("")
+            }
+
+            disabled={reviewSending}
+        >
+            Очистить
+        </button>
+
+    </div>
+</BottomSheet>
+
         </div>
     );
 };

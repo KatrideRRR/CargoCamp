@@ -735,6 +735,18 @@ test.describe("OrderHistoryPage", () => {
                 }
             });
 
+            const documents = page
+                .locator(".cc-history-documents")
+                .filter({
+                    has: page.locator(".cc-completion-act"),
+                });
+
+            await expect(documents).toHaveCount(1);
+
+            await documents.locator("summary").click();
+
+            await expect(documents).toHaveAttribute("open", "");
+
             const act = {
                 id: 601,
                 orderId: 123,
