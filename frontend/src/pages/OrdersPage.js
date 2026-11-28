@@ -1945,7 +1945,13 @@ const OrdersPage = () => {
                             Радиус: <b>{RADIUS_KM} км</b> •{" "}
                             {useProfileProfessions && preferredCategoryIds.length
                                 ? "по вашим профессиям"
-                                : "все категории"}{" "}
+                                : selectedCategory
+                                    ? categories.find(
+                                        category =>
+                                            String(category.id) ===
+                                            String(selectedCategory)
+                                    )?.name || "выбранная категория"
+                                    : "все категории"}{" "}
                             • Найдено: <b>{visibleOrders.length}</b>
                         </div>
 
@@ -2060,75 +2066,6 @@ const OrdersPage = () => {
                     >
                         Курьер / Такси
                     </button>
-
-                </div>
-
-                <div
-                    className="cc-orders-category-strip"
-                    aria-label="Категории заказов"
-                >
-                    <button
-                        type="button"
-                        className={
-                            "cc-orders-category-chip" +
-                            (useProfileProfessions
-                                ? " is-active"
-                                : "")
-                        }
-                        aria-pressed={useProfileProfessions}
-                        onClick={() => {
-                            if (!useProfileProfessions) {
-                                setSelectedCategory("");
-                                setSelectedSubcategory("");
-                                setSubcategories([]);
-                            }
-
-                            setUseProfileProfessions(
-                                previous => !previous
-                            );
-                        }}
-                    >
-                        Мои профессии
-                    </button>
-
-                    {categories
-                        .map(category => {
-                            const id =
-                                String(category.id);
-
-                            const active =
-                                String(selectedCategory) === id;
-
-                            return (
-                                <button
-                                    key={id}
-                                    type="button"
-                                    className={
-                                        "cc-orders-category-chip" +
-                                        (active
-                                            ? " is-active"
-                                            : "")
-                                    }
-                                    aria-pressed={active}
-                                    onClick={() => {
-                                        const next =
-                                            active ? "" : id;
-
-                                        setUseProfileProfessions(false);
-                                        setSelectedCategory(next);
-                                        setSelectedSubcategory("");
-                                        setSubcategories([]);
-                                        setActiveTab("all");
-
-                                        if (next) {
-                                            fetchSubcategories(next);
-                                        }
-                                    }}
-                                >
-                                    {category.name}
-                                </button>
-                            );
-                        })}
 
                 </div>
 

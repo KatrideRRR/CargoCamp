@@ -2121,3 +2121,79 @@ html .cc-orders-redesign
         transition: none;
     }
 }
+
+/* CargoCamp — final marketplace details colors */
+
+html .cc-market-details-sheet
+.order-card .order-number,
+
+html .cc-market-details-sheet
+.order-card.can-take .order-number,
+
+html .cc-market-details-sheet
+.order-card.recommended .order-number,
+
+html .cc-market-details-sheet
+.order-card.highlighted .order-number,
+
+html .cc-market-details-sheet
+.order-card.courier .order-number {
+    color: var(--cc-text);
+    font-size: 15px;
+    font-weight: 650;
+    letter-spacing: normal;
+}
+
+/* Нейтральное название услуги */
+
+html .cc-market-details-sheet
+.order-card .kv .v-line {
+    color: var(--cc-text);
+    font-weight: 600;
+}
+
+/* Нейтральные сведения о заказчике */
+
+html .cc-market-details-sheet
+.order-card .order-meta .muted {
+    color: var(--cc-muted);
+    font-weight: 400;
+}
+
+/* Убираем остатки старого цветного оформления */
+
+html .cc-market-details-sheet
+.order-card.can-take,
+
+html .cc-market-details-sheet
+.order-card.recommended,
+
+html .cc-market-details-sheet
+.order-card.highlighted,
+
+html .cc-market-details-sheet
+.order-card.courier {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+}
+
+html .cc-market-details-sheet
+.order-card .pay-box {
+    background: transparent;
+    color: var(--cc-text);
+    box-shadow: none;
+}
+
+html .cc-market-details-sheet
+.order-card .pay-price {
+    color: var(--cc-text);
+}
+
+html .cc-market-details-sheet
+.order-card::before,
+
+html .cc-market-details-sheet
+.order-card::after {
+    display: none;
+}
