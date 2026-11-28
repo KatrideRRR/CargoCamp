@@ -792,3 +792,1076 @@ html .cc-available-order__money .pay-price {
         font-size: 11px;
     }
 }
+
+/* CargoCamp — modern marketplace controls */
+
+/* Верхняя часть страницы */
+
+html .cc-orders-redesign .cc-orders-icon-button {
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+    border: 1px solid var(--cc-border);
+    box-shadow: none;
+    border-radius: 13px;
+}
+
+html .cc-orders-redesign .orders-subtitle {
+    color: var(--cc-muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+/* Местоположение */
+
+.cc-market-location {
+    width: 100%;
+    min-width: 0;
+    margin-top: 12px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 15px;
+
+    overflow: hidden;
+}
+
+.cc-market-location__toggle {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    width: 100%;
+    min-width: 0;
+    padding: 12px;
+
+    color: var(--cc-text);
+    background: transparent;
+
+    border: 0;
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+}
+
+.cc-market-location__icon {
+    display: grid;
+    place-items: center;
+
+    width: 38px;
+    height: 38px;
+
+    flex-shrink: 0;
+
+    color: var(--cc-info);
+    background: var(--cc-surface-raised);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 11px;
+}
+
+.cc-market-location__text {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    flex: 1;
+    min-width: 0;
+}
+
+.cc-market-location__text small {
+    color: var(--cc-muted);
+    font-size: 11px;
+}
+
+.cc-market-location__text strong {
+    color: var(--cc-text);
+
+    font-size: 14px;
+    font-weight: 650;
+    line-height: 1.4;
+
+    overflow-wrap: anywhere;
+}
+
+.cc-market-location__arrow {
+    flex-shrink: 0;
+    color: var(--cc-muted);
+    transition: transform 180ms ease;
+}
+
+.cc-market-location__arrow.is-open {
+    transform: rotate(180deg);
+}
+
+.cc-market-location__options {
+    padding: 0 12px 6px;
+}
+
+.cc-market-location__options button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 0;
+
+    background: transparent;
+    color: var(--cc-text);
+
+    border: 0;
+    border-top: 1px solid var(--cc-border);
+
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+
+    cursor: pointer;
+}
+
+.cc-market-location__options button > span {
+    flex: 1;
+    min-width: 0;
+}
+
+.cc-market-location__options button > svg {
+    color: var(--cc-muted);
+    flex-shrink: 0;
+}
+
+.cc-market-location__options button:disabled {
+    opacity: .5;
+}
+
+html .cc-orders-redesign .orders-loc-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+html .cc-orders-redesign .orders-loc-row .loc-input {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+
+    padding: 10px 12px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+    box-shadow: none;
+
+    font-size: 16px;
+}
+
+html .cc-orders-redesign .orders-loc-row .btn-primary {
+    flex-shrink: 0;
+    min-height: 46px;
+
+    color: var(--cc-on-primary);
+    background: var(--cc-primary);
+
+    border: 0;
+    border-radius: 12px;
+    box-shadow: none;
+
+    font-size: 13px;
+}
+
+html .cc-orders-redesign .orders-error {
+    color: var(--cc-danger);
+    background: var(--cc-danger-soft);
+    border-color: var(--cc-danger);
+    border-radius: 12px;
+}
+
+/* Новая шторка фильтров */
+
+.cc-market-filters {
+    display: flex;
+    flex-direction: column;
+
+    gap: 18px;
+
+    width: 100%;
+    min-width: 0;
+
+    color: var(--cc-text);
+}
+
+.cc-market-filter-professions {
+    padding: 14px;
+
+    background: var(--cc-surface-soft);
+    border: 1px solid var(--cc-border);
+    border-radius: 16px;
+}
+
+.cc-market-filter-switch {
+    position: relative;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 14px;
+
+    cursor: pointer;
+}
+
+.cc-market-filter-switch > span:first-child {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+}
+
+.cc-market-filter-switch strong {
+    font-size: 15px;
+    font-weight: 650;
+    color: var(--cc-text);
+}
+
+.cc-market-filter-switch small {
+    color: var(--cc-muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.cc-market-filter-switch input {
+    position: absolute;
+    right: 0;
+
+    width: 46px;
+    height: 28px;
+
+    margin: 0;
+    opacity: 0;
+
+    cursor: pointer;
+}
+
+.cc-market-switch-track {
+    position: relative;
+
+    width: 46px;
+    height: 28px;
+
+    flex-shrink: 0;
+
+    background: var(--cc-border-strong);
+    border-radius: 20px;
+
+    pointer-events: none;
+
+    transition: background-color 160ms ease;
+}
+
+.cc-market-switch-track::after {
+    content: "";
+    position: absolute;
+
+    top: 3px;
+    left: 3px;
+
+    width: 22px;
+    height: 22px;
+
+    background: #fff;
+    border-radius: 50%;
+
+    transition: transform 160ms ease;
+}
+
+.cc-market-filter-switch input:checked
++ .cc-market-switch-track {
+    background: #3ca66b;
+}
+
+.cc-market-filter-switch input:checked
++ .cc-market-switch-track::after {
+    transform: translateX(18px);
+}
+
+.cc-market-filter-switch input:focus-visible
++ .cc-market-switch-track {
+    outline: 2px solid var(--cc-info);
+    outline-offset: 3px;
+}
+
+.cc-market-filter-switch input:disabled
++ .cc-market-switch-track {
+    opacity: .4;
+}
+
+.cc-market-filter-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 14px;
+}
+
+.cc-market-filter-chips span {
+    padding: 7px 10px;
+
+    color: var(--cc-text-secondary);
+    background: var(--cc-surface);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 9px;
+
+    font-size: 12px;
+    line-height: 1.3;
+}
+
+.cc-market-filter-manual {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.cc-market-filter-manual h3 {
+    margin: 0;
+
+    color: var(--cc-text);
+    font-size: 16px;
+    font-weight: 650;
+}
+
+.cc-market-filter-note {
+    margin: 0;
+
+    color: var(--cc-muted);
+
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.cc-market-filter-professions
+.cc-market-filter-note {
+    margin-top: 12px;
+}
+
+.cc-market-filter-field {
+    display: flex;
+    flex-direction: column;
+
+    gap: 7px;
+
+    min-width: 0;
+}
+
+.cc-market-filter-field > span {
+    padding-left: 2px;
+
+    font-size: 12px;
+    color: var(--cc-muted);
+}
+
+.cc-market-select {
+    position: relative;
+    min-width: 0;
+    width: 100%;
+}
+
+.cc-market-select select {
+    display: block;
+
+    width: 100%;
+    min-height: 51px;
+
+    padding: 12px 42px 12px 14px;
+
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 13px;
+
+    box-sizing: border-box;
+    box-shadow: none;
+
+    font: inherit;
+    font-size: 16px;
+
+    appearance: none;
+    -webkit-appearance: none;
+
+    cursor: pointer;
+}
+
+.cc-market-select select option {
+    color: var(--cc-text);
+    background: var(--cc-surface-raised);
+}
+
+.cc-market-select > svg {
+    position: absolute;
+    top: 50%;
+    right: 14px;
+
+    color: var(--cc-muted);
+
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+
+.cc-market-filter-radius {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    padding: 13px;
+
+    color: var(--cc-text-secondary);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 13px;
+
+    font-size: 13px;
+}
+
+.cc-market-filter-radius > svg {
+    flex-shrink: 0;
+    color: var(--cc-muted);
+}
+
+.cc-market-filter-radius > span {
+    flex: 1;
+}
+
+.cc-market-filter-radius strong {
+    color: var(--cc-text);
+}
+
+.cc-market-filter-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+}
+
+.cc-market-filter-reset {
+    width: 100%;
+    min-height: 42px;
+
+    padding: 8px;
+
+    color: var(--cc-muted);
+    background: transparent;
+
+    border: 0;
+
+    font: inherit;
+    font-size: 13px;
+    font-weight: 550;
+
+    cursor: pointer;
+}
+
+@media (max-width: 360px) {
+    .cc-market-location__toggle {
+        padding: 10px;
+        gap: 9px;
+    }
+
+    .cc-market-filter-professions {
+        padding: 12px;
+    }
+}
+
+/* CargoCamp — marketplace order details sheet */
+
+html .cc-market-details-sheet .cc-orders-sheet {
+    display: flex;
+    flex-direction: column;
+
+    width: 100%;
+    min-width: 0;
+
+    gap: 14px;
+    color: var(--cc-text);
+}
+
+html .cc-market-details-sheet .order-card {
+    display: flex;
+    flex-direction: column;
+
+    width: 100%;
+    min-width: 0;
+
+    gap: 16px;
+
+    margin: 0;
+    padding: 0;
+
+    color: var(--cc-text);
+    background: transparent;
+
+    border: 0;
+    border-radius: 0;
+
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+
+    transform: none;
+}
+
+html .cc-market-details-sheet .order-card::before,
+html .cc-market-details-sheet .order-card::after {
+    display: none;
+}
+
+/* Номер заказа и стоимость */
+
+html .cc-market-details-sheet .order-head {
+    display: flex;
+    flex-direction: column;
+
+    align-items: stretch;
+    gap: 14px;
+
+    margin: 0;
+    padding: 0;
+}
+
+html .cc-market-details-sheet .order-head-left,
+html .cc-market-details-sheet .order-head-right {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex: none;
+    margin: 0;
+}
+
+html .cc-market-details-sheet .order-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+
+    gap: 6px;
+}
+
+html .cc-market-details-sheet .order-number {
+    color: var(--cc-text-secondary);
+    font-size: 13px;
+    font-weight: 650;
+}
+
+html .cc-market-details-sheet .order-meta {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--cc-muted);
+}
+
+html .cc-market-details-sheet .order-meta .muted {
+    color: var(--cc-muted);
+    font-size: 12px;
+}
+
+html .cc-market-details-sheet .pay-box {
+    display: flex;
+    flex-direction: row-reverse;
+
+    align-items: center;
+    justify-content: flex-end;
+
+    gap: 12px;
+
+    width: 100%;
+    min-width: 0;
+
+    padding: 4px 0 14px;
+    margin: 0;
+
+    background: transparent;
+    color: var(--cc-text);
+
+    border: 0;
+    border-bottom: 1px solid var(--cc-border);
+    border-radius: 0;
+
+    box-shadow: none;
+}
+
+html .cc-market-details-sheet .pay-price {
+    display: block;
+
+    color: var(--cc-text);
+
+    font-size: 32px;
+    font-weight: 750;
+
+    line-height: 1.25;
+
+    font-variant-numeric: tabular-nums;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+html .cc-market-details-sheet .pay-icon {
+    display: grid;
+    place-items: center;
+
+    flex-shrink: 0;
+
+    width: 40px;
+    height: 40px;
+
+    padding: 0;
+
+    color: var(--cc-muted);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+
+    box-shadow: none;
+}
+
+/* Статусы */
+
+html .cc-market-details-sheet .badge {
+    display: inline-flex;
+    align-items: center;
+
+    max-width: 100%;
+
+    min-height: 24px;
+    padding: 4px 8px;
+
+    color: var(--cc-text-secondary);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 8px;
+
+    font-size: 10px;
+    font-weight: 650;
+
+    white-space: normal;
+    line-height: 1.4;
+}
+
+html .cc-market-details-sheet .badge-can-take,
+html .cc-market-details-sheet .badge-pensioner-order {
+    color: var(--cc-success);
+    background: var(--cc-success-soft);
+    border-color: var(--cc-success);
+}
+
+html .cc-market-details-sheet .badge-priority {
+    color: #382908;
+    background: #eacb86;
+    border-color: #eacb86;
+}
+
+/* Категория, адрес, время */
+
+html .cc-market-details-sheet .order-grid {
+    display: flex;
+    flex-direction: column;
+
+    gap: 0;
+
+    width: 100%;
+    min-width: 0;
+
+    padding: 0;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 15px;
+}
+
+html .cc-market-details-sheet .order-col {
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+}
+
+html .cc-market-details-sheet .order-col
++ .order-col {
+    border-top: 1px solid var(--cc-border);
+}
+
+html .cc-market-details-sheet .kv {
+    display: flex;
+    flex-direction: column;
+
+    gap: 6px;
+
+    width: 100%;
+    min-width: 0;
+
+    padding: 14px;
+    margin: 0;
+
+    color: var(--cc-text);
+    background: transparent;
+
+    border: 0;
+    border-radius: 0;
+
+    box-shadow: none;
+}
+
+html .cc-market-details-sheet .k {
+    display: block;
+
+    color: var(--cc-muted);
+
+    font-size: 11px;
+    font-weight: 500;
+}
+
+html .cc-market-details-sheet .v {
+    color: var(--cc-text);
+
+    font-size: 15px;
+    font-weight: 550;
+
+    line-height: 1.5;
+
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+html .cc-market-details-sheet .v-line,
+html .cc-market-details-sheet .route-line {
+    display: block;
+
+    max-width: 100%;
+
+    white-space: normal;
+    text-overflow: unset;
+    overflow: visible;
+}
+
+html .cc-market-details-sheet .order-time-box {
+    display: flex;
+    align-items: center;
+
+    gap: 12px;
+
+    width: 100%;
+
+    padding: 12px;
+    margin: 0;
+
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 14px;
+
+    box-shadow: none;
+}
+
+html .cc-market-details-sheet .order-time-icon {
+    display: grid;
+    place-items: center;
+
+    width: 38px;
+    height: 38px;
+
+    flex-shrink: 0;
+
+    color: var(--cc-info);
+    background: var(--cc-surface-raised);
+
+    border: 0;
+    border-radius: 10px;
+}
+
+html .cc-market-details-sheet .order-time-label {
+    color: var(--cc-muted);
+    font-size: 11px;
+}
+
+html .cc-market-details-sheet .order-time-value {
+    color: var(--cc-text);
+    font-size: 14px;
+    font-weight: 650;
+}
+
+/* Описание */
+
+html .cc-market-details-sheet .order-desc {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    padding: 0;
+    margin: 0;
+
+    color: var(--cc-text);
+    background: transparent;
+
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+html .cc-market-details-sheet .order-desc .v {
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.6;
+}
+
+/* Фотографии */
+
+html .cc-market-details-sheet .thumbs {
+    display: flex;
+
+    gap: 8px;
+
+    width: 100%;
+
+    padding: 0;
+    margin: 0;
+
+    overflow-x: auto;
+
+    background: transparent;
+    border: 0;
+}
+
+html .cc-market-details-sheet .thumb {
+    width: 82px;
+    height: 82px;
+
+    flex-shrink: 0;
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+
+    object-fit: cover;
+}
+
+html .cc-market-details-sheet .thumb-more {
+    display: grid;
+    place-items: center;
+
+    min-width: 66px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+}
+
+/* Динамические параметры и расчёт цены */
+
+html .cc-market-details-sheet .order-service-details,
+html .cc-market-details-sheet .order-pricing-details {
+    display: flex;
+    flex-direction: column;
+
+    gap: 10px;
+
+    min-width: 0;
+
+    padding: 14px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 15px;
+
+    box-shadow: none;
+}
+
+html .cc-market-details-sheet
+:is(
+    .order-service-details__title,
+    .order-service-detail__value,
+    .order-pricing-details__title,
+    .order-pricing-details__row strong,
+    .order-pricing-details__total strong,
+    .order-service-details__range strong
+) {
+    color: var(--cc-text);
+}
+
+html .cc-market-details-sheet
+:is(
+    .order-service-details__subtitle,
+    .order-service-detail__label,
+    .order-pricing-details__row span,
+    .order-pricing-details__notice,
+    .order-service-details__more,
+    .order-service-details__range span
+) {
+    color: var(--cc-muted);
+}
+
+html .cc-market-details-sheet .order-service-details__head {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+html .cc-market-details-sheet .order-service-details__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+}
+
+html .cc-market-details-sheet .order-service-detail,
+html .cc-market-details-sheet .order-service-details__range,
+html .cc-market-details-sheet .order-pricing-details__total {
+    padding: 10px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 10px;
+
+    box-shadow: none;
+}
+
+/* Действия */
+
+html .cc-market-details-sheet .order-actions {
+    position: static;
+
+    display: flex;
+    flex-direction: row;
+
+    align-items: flex-start;
+    flex-wrap: wrap;
+
+    gap: 10px;
+
+    width: 100%;
+    min-width: 0;
+
+    margin: 4px 0 0;
+    padding: 14px 0 0;
+
+    border: 0;
+    border-top: 1px solid var(--cc-border);
+
+    background: transparent;
+    box-shadow: none;
+}
+
+html .cc-market-details-sheet .order-main-actions {
+    display: flex;
+    flex-direction: column;
+
+    flex: 1 1 180px;
+
+    gap: 8px;
+    min-width: 0;
+}
+
+html .cc-market-details-sheet .order-main-actions > button {
+    width: 100%;
+    min-height: 49px;
+}
+
+html .cc-market-details-sheet .btn {
+    min-height: 46px;
+
+    padding: 12px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 13px;
+
+    font: inherit;
+    font-size: 13px;
+    font-weight: 650;
+
+    white-space: normal;
+
+    box-shadow: none;
+    text-decoration: none;
+}
+
+html .cc-market-details-sheet .btn.btn-primary {
+    background: var(--cc-primary);
+    color: var(--cc-on-primary);
+    border-color: var(--cc-primary);
+}
+
+html .cc-market-details-sheet .complaint-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    gap: 5px;
+
+    flex: 0 0 auto;
+
+    width: auto;
+    min-width: 48px;
+    min-height: 49px;
+
+    color: var(--cc-danger);
+    background: var(--cc-danger-soft);
+
+    border: 1px solid var(--cc-danger);
+}
+
+html .cc-market-details-sheet .express-nav--list {
+    display: flex;
+    flex-wrap: wrap;
+
+    gap: 8px;
+
+    width: 100%;
+}
+
+html .cc-market-details-sheet .express-nav--list > * {
+    flex: 1 1 110px;
+    min-width: 0;
+}
+
+html .cc-market-details-sheet .blocked-order-hint {
+    width: 100%;
+
+    padding: 12px;
+
+    color: var(--cc-warning);
+    background: var(--cc-warning-soft);
+
+    border: 0;
+    border-radius: 12px;
+
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+html .cc-market-details-sheet button:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+@media (max-width: 360px) {
+    html .cc-market-details-sheet .pay-price {
+        font-size: 28px;
+    }
+
+    html .cc-market-details-sheet .order-main-actions {
+        flex-basis: 150px;
+    }
+}

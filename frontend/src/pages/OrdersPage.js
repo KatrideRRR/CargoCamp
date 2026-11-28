@@ -27,10 +27,20 @@ import "../styles/OrdersRedesign.css";
 import YandexMapModal from "../components/YandexMapModal";
 import ExpressRouteButtons from "../components/ExpressRouteButtons";
 import RegularAdvanceTimeField from "../components/RegularAdvanceTimeField";
-import { FaMapMarkedAlt, FaSlidersH, FaLocationArrow } from "react-icons/fa";
+import { FaMapMarkedAlt, FaSlidersH } from "react-icons/fa";
 import { FiAlertTriangle } from "react-icons/fi";
 import { FaUniversity, FaMoneyBillWave, FaCreditCard, FaQuestionCircle } from "react-icons/fa";
-import { Zap, Clock3, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+    Zap,
+    Clock3,
+    ChevronLeft,
+    ChevronRight,
+    ChevronDown,
+    MapPin,
+    LocateFixed,
+    UserRound,
+    Map as MapIcon,
+} from "lucide-react";
 import {
     orderHasSocialDiscount,
     getSocialCommissionPreview,
@@ -1939,47 +1949,72 @@ const OrdersPage = () => {
                             • Найдено: <b>{visibleOrders.length}</b>
                         </div>
 
-                        <div className="orders-location-row">
-                            <div className="orders-location-pill">
-                                <FaLocationArrow className="orders-location-main-icon" />
-                                <span className="orders-location-text">{locationStatusText}</span>
-                            </div>
 
-                            <details
-                                className="loc-menu"
-                                open={locationMenuOpen}
-                                onToggle={(e) => setLocationMenuOpen(Boolean(e.currentTarget.open))}
+                        <div className="cc-market-location">
+
+                            <button
+                                type="button"
+                                className="cc-market-location__toggle"
+                                aria-label="Местоположение"
+                                aria-expanded={locationMenuOpen}
+                                onClick={() =>
+                                    setLocationMenuOpen(previous => !previous)
+                                }
                             >
-                                <summary className="loc-summary" aria-label="Местоположение">
-                                    <FaLocationArrow />
-                                    <span className="loc-summary-text">Местоположение</span>
-                                </summary>
+                                <span className="cc-market-location__icon">
+                                    <MapPin size={22} strokeWidth={1.8} />
+                                </span>
 
-                                <div className="loc-menu-panel">
+                                <span className="cc-market-location__text">
+                                    <small>Местоположение</small>
+                                    <strong>{locationStatusText}</strong>
+                                </span>
+
+                                <ChevronDown
+                                    size={18}
+                                    className={
+                                        locationMenuOpen
+                                            ? "cc-market-location__arrow is-open"
+                                            : "cc-market-location__arrow"
+                                    }
+                                />
+                            </button>
+
+                            {locationMenuOpen && (
+                                <div className="cc-market-location__options">
+
                                     <button
-                                        className="btn btn-ghost"
+                                        type="button"
+                                        disabled={locLoading}
                                         onClick={pullLocationFromProfile}
-                                        disabled={locLoading}
                                     >
-                                        Из профиля
+                                        <UserRound size={20} />
+                                        <span>Из профиля</span>
+                                        <ChevronRight size={16} />
                                     </button>
 
                                     <button
-                                        className="btn btn-ghost"
+                                        type="button"
+                                        disabled={locLoading}
                                         onClick={detectGpsNow}
-                                        disabled={locLoading}
                                     >
-                                        GPS
+                                        <LocateFixed size={20} />
+                                        <span>Текущее местоположение</span>
+                                        <ChevronRight size={16} />
                                     </button>
 
                                     <button
-                                        className="btn btn-ghost"
+                                        type="button"
                                         onClick={handleOpenLocationPicker}
                                     >
-                                        Выбрать на карте
+                                        <MapIcon size={20} />
+                                        <span>Выбрать на карте</span>
+                                        <ChevronRight size={16} />
                                     </button>
+
                                 </div>
-                            </details>
+                            )}
+
                         </div>
 
                         {(isGeolocationDenied || (!profile?.locationLat && !profile?.locationLng)) && (
@@ -2186,6 +2221,7 @@ const OrdersPage = () => {
                     }
                     onClose={closeOrderDetails}
                     title="Подробности заказа"
+                    className="cc-market-details-sheet"
                     fullHeight
                 >
                     <div className="cc-orders-sheet">
@@ -2220,149 +2256,199 @@ const OrdersPage = () => {
                 </BottomSheet>
 
 
+
         <BottomSheet
             open={drawerOpen}
             onClose={() => setDrawerOpen(false)}
             title="Фильтры"
-            description="Профессии и категории"
+            className="cc-market-filter-sheet"
+            footer={
+                <div className="cc-market-filter-footer">
+
+                    <Button
+                        fullWidth
+                        onClick={() => setDrawerOpen(false)}
+                    >
+                        Показать ({visibleOrders.length})
+                    </Button>
+
+                    <button
+                        type="button"
+                        className="cc-market-filter-reset"
+                        onClick={() => {
+                            setUseProfileProfessions(false);
+                            setActiveTab("all");
+                            setSelectedCategory("");
+                            setSelectedSubcategory("");
+                            setSubcategories([]);
+                        }}
+                    >
+                        Сбросить фильтры
+                    </button>
+
+                </div>
+            }
         >
-            <div className="cc-orders-sheet">
-                <div className="drawer-body">
 
+            <div className="cc-market-filters">
 
-                    {profile && (
-                        <section className="cc-filter-professions">
+                {profile && (
+                    <section className="cc-market-filter-professions">
 
-                            <label className="cc-filter-switch">
+                        <label className="cc-market-filter-switch">
 
-                                <span>
-                                    <strong>Мои профессии</strong>
+                            <span>
+                                <strong>Мои профессии</strong>
+                                <small>
+                                    Показывать заказы по профессиям
+                                    из вашего профиля
+                                </small>
+                            </span>
 
-                                    <small>
-                                        Показывать заказы по профессиям,
-                                        выбранным в профиле.
-                                    </small>
-                                </span>
+                            <input
+                                type="checkbox"
+                                role="switch"
+                                aria-label="Мои профессии"
+                                checked={
+                                    useProfileProfessions &&
+                                    preferredCategoryIds.length > 0
+                                }
+                                disabled={
+                                    preferredCategoryIds.length === 0
+                                }
+                                onChange={event => {
+                                    const enabled = event.target.checked;
 
-                                <input
-                                    type="checkbox"
-                                    role="switch"
-                                    aria-label="Мои профессии"
-                                    checked={
-                                        useProfileProfessions &&
-                                        preferredCategoryIds.length > 0
-                                    }
-                                    disabled={
-                                        preferredCategoryIds.length === 0
-                                    }
-                                    onChange={(event) => {
-                                        const enabled = event.target.checked;
+                                    setUseProfileProfessions(enabled);
 
-                                        setUseProfileProfessions(enabled);
-
-                                        if (enabled) {
-                                            setSelectedCategory("");
-                                            setSelectedSubcategory("");
-                                            setSubcategories([]);
-                                        }
-                                    }}
-                                />
-
-                            </label>
-
-                            {preferredCategories.length > 0 ? (
-                                <div className="cc-filter-chips">
-                                    {preferredCategories.map(category => (
-                                        <span key={category.id}>
-                                            {category.name}
-                                        </span>
-                                    ))}
-                                </div>
-                            ) : (
-                                <p className="cc-filter-hint">
-                                    Профессии не выбраны.
-                                    Вы можете выбрать категорию ниже.
-                                </p>
-                            )}
-
-                        </section>
-                    )}
-
-                    <div className="cc-filter-heading">
-                        Выбрать категории вручную
-                    </div>
-
-                                <div className="field">
-                                    <label>Категория</label>
-                                    <select
-                                        value={selectedCategory}
-                                        onChange={(e) => {
-                                            const v = e.target.value;
-                                            setUseProfileProfessions(false);
-                                            setSelectedCategory(v);
-                                            setSelectedSubcategory("");
-                                            fetchSubcategories(v);
-                                        }}
-                                    >
-                                        <option value="">Все</option>
-                                        {categories
-                                            .map((c) => (
-                                                <option key={c.id} value={c.id}>
-                                                    {c.name}
-                                                </option>
-                                            ))}
-                                    </select>
-                                    <div className="hint-text">Фильтры применяются поверх текущей вкладки</div>
-                                </div>
-
-                                <div className="field">
-                                    <label>Подкатегория</label>
-                                    <select
-                                        value={selectedSubcategory}
-                                        onChange={(e) => setSelectedSubcategory(e.target.value)}
-                                        disabled={!selectedCategory}
-                                    >
-                                        <option value="">Все</option>
-                                        {subcategories.map((s) => (
-                                            <option key={s.id} value={s.id}>
-                                                {s.name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-
-                                <div className="field-inline">
-                                    <div className="radius-pill">
-                                        Радиус фиксированный: <b>{RADIUS_KM} км</b>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <p className="cc-filter-hint">
-        Сброс покажет все доступные заказы
-        в установленном радиусе.
-    </p>
-
-    <div className="drawer-foot">
-                                <button
-                                    className="btn btn-ghost"
-                                    onClick={() => {
-                                        setUseProfileProfessions(false);
-                                        setActiveTab("all");
+                                    if (enabled) {
                                         setSelectedCategory("");
                                         setSelectedSubcategory("");
                                         setSubcategories([]);
-                                    }}
-                                >
-                                    Сбросить фильтры
-                                </button>
+                                    }
+                                }}
+                            />
 
-                                <button className="btn btn-primary" onClick={() => setDrawerOpen(false)}>
-                                    Показать ({visibleOrders.length})
-                                </button>
+                            <span
+                                className="cc-market-switch-track"
+                                aria-hidden="true"
+                            />
+
+                        </label>
+
+                        {preferredCategories.length > 0 ? (
+                            <div className="cc-market-filter-chips">
+                                {preferredCategories.map(category => (
+                                    <span key={category.id}>
+                                        {category.name}
+                                    </span>
+                                ))}
+                            </div>
+                        ) : (
+                            <p className="cc-market-filter-note">
+                                Профессии пока не выбраны.
+                            </p>
+                        )}
+
+                    </section>
+                )}
+
+                <section className="cc-market-filter-manual">
+
+                    <h3>Категории заказов</h3>
+
+                    <p className="cc-market-filter-note">
+                        Ручной выбор категории отключает
+                        фильтр профессий из профиля.
+                    </p>
+
+                    <label className="cc-market-filter-field">
+
+                        <span>Категория</span>
+
+                        <div className="cc-market-select">
+                            <select
+                                value={selectedCategory}
+                                onChange={event => {
+                                    const value = event.target.value;
+
+                                    setUseProfileProfessions(false);
+                                    setSelectedCategory(value);
+                                    setSelectedSubcategory("");
+                                    setSubcategories([]);
+                                    fetchSubcategories(value);
+                                }}
+                            >
+                                <option value="">Все категории</option>
+
+                                {categories.map(category => (
+                                    <option
+                                        key={category.id}
+                                        value={category.id}
+                                    >
+                                        {category.name}
+                                    </option>
+                                ))}
+                            </select>
+
+                            <ChevronDown size={18} />
+                        </div>
+
+                    </label>
+
+                    {selectedCategory && (
+                        <label className="cc-market-filter-field">
+
+                            <span>Подкатегория</span>
+
+                            <div className="cc-market-select">
+
+                                <select
+                                    value={selectedSubcategory}
+                                    onChange={event =>
+                                        setSelectedSubcategory(
+                                            event.target.value
+                                        )
+                                    }
+                                >
+                                    <option value="">Все подкатегории</option>
+
+                                    {subcategories.map(subcategory => (
+                                        <option
+                                            key={subcategory.id}
+                                            value={subcategory.id}
+                                        >
+                                            {subcategory.name}
+                                        </option>
+                                    ))}
+                                </select>
+
+                                <ChevronDown size={18} />
+
                             </div>
 
+                        </label>
+                    )}
+
+                </section>
+
+                <div className="cc-market-filter-radius">
+
+                    <MapPin size={19} />
+
+                    <span>Радиус поиска</span>
+
+                    <strong>{RADIUS_KM} км</strong>
+
+                </div>
+
+                <p className="cc-market-filter-note">
+                    Фильтры действуют одновременно
+                    на список заказов и карту.
+                </p>
+
             </div>
+
         </BottomSheet>
 
 
