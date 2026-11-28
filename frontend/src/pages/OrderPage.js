@@ -21,6 +21,10 @@ import {
     X,
     ChevronLeft,
     ChevronRight,
+    ArrowLeft,
+    MapPin,
+    UserRound,
+    Star,
 } from "lucide-react";
 import {
     fetchExecutorBusyState,
@@ -33,6 +37,12 @@ import {
     orderHasSocialDiscount,
     getSocialCommissionPreview,
 } from "../utils/socialCommissionPreview";
+import {
+    BottomSheet,
+    Button,
+} from "../components/ui";
+
+import "../styles/OrderDetailModern.css";
 
 const apiUrl = process.env.REACT_APP_API_URL;
 
@@ -807,7 +817,6 @@ const OrderPage = () => {
     const hasDescription = description.length > 0;
 
     const titleText = isExpress ? `Экспресс №${displayId}` : `Заказ №${displayId}`;
-    const routeLabel = isExpress ? "Маршрут" : "Адрес";
 
     const canRequestRegular =
         !isExpress &&
@@ -825,22 +834,43 @@ const OrderPage = () => {
         <div className={`orders-page orders-page--${platform} order-detail-page`}>
             <div className="orders-shell">
 
-                <div className="orders-top glass">
-                    <div className="orders-top-left">
-                        <div className="orders-title">{titleText}</div>
+                <header className="cc-detail-header">
 
-                        <div className="orders-subtitle">
-                            от <b>{creator.username || "пользователя"}</b> •{" "}
-                            {new Date(order.createdAt).toLocaleString()}
-                        </div>
+                    <button
+                        type="button"
+
+                        className="cc-detail-back"
+
+                        onClick={() =>
+                            navigate(-1)
+                        }
+
+                        aria-label="Назад"
+                    >
+                        <ArrowLeft
+                            size={24}
+
+                            strokeWidth={1.9}
+                        />
+                    </button>
+
+                    <div className="cc-detail-header__text">
+
+                        <h1>
+                            {titleText}
+                        </h1>
+
+                        <span>
+            {
+                new Date(
+                    order.createdAt
+                ).toLocaleString("ru-RU")
+            }
+        </span>
+
                     </div>
 
-                    <div className="orders-top-right">
-                        <button className="btn btn-ghost" onClick={() => navigate(-1)}>
-                            Назад
-                        </button>
-                    </div>
-                </div>
+                </header>
 
                 <ul className="orders-list">
                     <li
@@ -867,10 +897,46 @@ const OrderPage = () => {
                             isExpress ? "express-detail-card" : "",
                         ].filter(Boolean).join(" ")}
                     >
+
+                        <div className="cc-detail-intro">
+
+    <span className="cc-detail-category">
+
+        {isExpress
+            ? order.expressType === "taxi"
+                ? "Такси"
+                : "Курьер"
+            : buildServiceLine(order)}
+
+    </span>
+
+                            <div className="cc-detail-amount">
+
+                                {Number(
+                                    order.proposedSum ?? 0
+                                ).toLocaleString("ru-RU")} ₽
+
+                            </div>
+
+                            <div className="cc-detail-payment">
+
+                                {getPaymentIcon(
+                                    order.paymentType
+                                )}
+
+                                <span>
+            {getPaymentLabel(
+                order.paymentType
+            )}
+        </span>
+
+                            </div>
+
+                        </div>
+
                         <div className="order-head">
                             <div className="order-head-left">
                                 <div className="order-title-row">
-                                    <span className="order-number">{titleText}</span>
 
                                     {Number(order.creatorId) === Number(userId) && (
                                         <span className="badge badge-my-order">Мой заказ</span>
@@ -911,11 +977,6 @@ const OrderPage = () => {
                                         <span className="badge badge-express-can-take">Можно принять</span>
                                     )}
 
-                                    <span className="v">
-                                        {creator.username || "—"} • рейтинг{" "}
-                                        {creator.rating ? Number(creator.rating).toFixed(1) : "нет"}
-                                    </span>
-
                                     {isExpress && (
                                         <span className="badge badge-courier">
                                             {order.expressType === "taxi" ? "Такси" : "Курьер"}
@@ -936,47 +997,35 @@ const OrderPage = () => {
                                         <span className="badge badge-courier">Курьер / Такси</span>
                                     )}
                                 </div>
-
-                                <div className="order-meta">
-                                    <span className="muted">
-                                        {creator.username ? `от ${creator.username}` : "от пользователя"} •{" "}
-                                        {new Date(order.createdAt).toLocaleString()}
-                                    </span>
-                                </div>
                             </div>
 
-                            <div className="order-head-right">
-                                <div className="pay-box">
-                                    <span className="pay-icon">{getPaymentIcon(order.paymentType)}</span>
-
-                                    <div className="pay-right">
-                                        <div className="pay-price">
-                                            {Number(order.proposedSum ?? 0).toLocaleString("ru-RU")} ₽
-                                        </div>
-
-                                        <div className="pay-type">{getPaymentLabel(order.paymentType)}</div>
-                                    </div>
-                                </div>
-                            </div>
                         </div>
 
-                        <div className="order-grid">
-                            <div className="order-col">
-                                <div className="kv">
-                                    <span className="k">Категория / Услуга</span>
-                                    <span className="v v-line">{buildServiceLine(order)}</span>
-                                </div>
-                            </div>
+                        {!isExpress && (
+                            <div className="cc-detail-info-row">
 
-                            <div className="order-col">
-                                <div className="kv">
-                                    <span className="k">{routeLabel}</span>
-                                    <span className={`v ${isExpress ? "route-line" : ""}`}>
+                                <MapPin
+                                    size={22}
+
+                                    strokeWidth={1.8}
+
+                                    aria-hidden="true"
+                                />
+
+                                <div className="cc-detail-info-text">
+
+                                    <small>
+                                        Адрес выполнения
+                                    </small>
+
+                                    <strong>
                                         {order.address || "—"}
-                                    </span>
+                                    </strong>
+
                                 </div>
+
                             </div>
-                        </div>
+                        )}
 
                         {orderTiming && (
                             <div
@@ -1009,16 +1058,50 @@ const OrderPage = () => {
                         )}
 
                         {isExpress && (
-                            <div className="express-detail-route">
-                                <div className="kv">
-                                    <span className="k">Точка А</span>
-                                    <span className="v">{order.fromAddress || "—"}</span>
+                            <div className="cc-detail-route">
+
+                                <div className="cc-detail-route__point">
+
+            <span className="cc-detail-route__letter">
+                А
+            </span>
+
+                                    <div className="cc-detail-info-text">
+
+                                        <small>
+                                            Откуда
+                                        </small>
+
+                                        <strong>
+                                            {order.fromAddress || "—"}
+                                        </strong>
+
+                                    </div>
+
                                 </div>
 
-                                <div className="kv">
-                                    <span className="k">Точка Б</span>
-                                    <span className="v">{order.toAddress || "—"}</span>
+                                <div className="cc-detail-route__line" />
+
+                                <div className="cc-detail-route__point">
+
+            <span className="cc-detail-route__letter cc-detail-route__letter--to">
+                Б
+            </span>
+
+                                    <div className="cc-detail-info-text">
+
+                                        <small>
+                                            Куда
+                                        </small>
+
+                                        <strong>
+                                            {order.toAddress || "—"}
+                                        </strong>
+
+                                    </div>
+
                                 </div>
+
                             </div>
                         )}
 
@@ -1079,6 +1162,76 @@ const OrderPage = () => {
                         )}
 
 
+                        <div className="cc-detail-customer">
+
+                            <div className="cc-detail-customer__avatar">
+
+                                <UserRound
+                                    size={26}
+
+                                    strokeWidth={1.7}
+
+                                    aria-hidden="true"
+                                />
+
+                            </div>
+
+                            <div className="cc-detail-customer__text">
+
+                                <small>
+                                    Заказчик
+                                </small>
+
+                                <strong>
+                                    {creator.username ||
+                                        "Пользователь"}
+                                </strong>
+
+                                <div className="cc-detail-customer__rating">
+
+                                    <Star
+                                        size={14}
+
+                                        strokeWidth={1.9}
+
+                                        aria-hidden="true"
+                                    />
+
+                                    <span>
+                {creator.rating
+                    ? Number(
+                        creator.rating
+                    ).toFixed(1)
+                    : "Нет оценок"}
+            </span>
+
+                                </div>
+
+                            </div>
+
+                            <Link
+                                to={`/complaints/${order.creatorId}`}
+
+                                className="cc-detail-customer__complaints"
+
+                                aria-label={
+                                    `Жалобы (${creator.complaintsCount || 0})`
+                                }
+                            >
+                                <FiAlertTriangle
+                                    size={18}
+
+                                    aria-hidden="true"
+                                />
+
+                                <span>
+            {creator.complaintsCount || 0}
+        </span>
+
+                            </Link>
+
+                        </div>
+
                         <div className="order-actions">
                             <Link
                                 to={`/complaints/${order.creatorId}`}
@@ -1104,26 +1257,6 @@ const OrderPage = () => {
                                 />
                             )}
 
-                            {canRequestRegular && (
-                                <button
-                                    className="btn btn-primary"
-                                    onClick={openRequestModal}
-                                    disabled={requestSubmitting}
-                                >
-                                    Запросить выполнение
-                                </button>
-                            )}
-
-                            {canAcceptExpress && (
-                                <button
-                                    className="btn btn-primary"
-                                    onClick={handleAcceptExpress}
-                                    disabled={acceptLoading}
-                                >
-                                    {acceptLoading ? "Принимаем..." : "Принять"}
-                                </button>
-                            )}
-
                             {isExpress && Number(userId) === Number(order.creatorId) && (
                                 <button
                                     className="btn btn-ghost"
@@ -1136,86 +1269,150 @@ const OrderPage = () => {
                     </li>
                 </ul>
 
-                <Modal
-                    appElement={document.getElementById("root")}
-                    isOpen={requestModalOpen}
-                    onRequestClose={closeRequestModal}
-                    contentLabel="Запросить выполнение"
-                    className="request-order-modal"
-                    overlayClassName="request-order-overlay"
-                    parentSelector={() => document.body}
-                >
-                    <div className="request-order-content">
-                        <button
-                            type="button"
-                            className="request-order-close"
-                            onClick={closeRequestModal}
-                            disabled={requestSubmitting}
-                            aria-label="Закрыть"
+                {(canRequestRegular || canAcceptExpress) && (
+                    <div className="cc-detail-footer">
+
+                        <div className="cc-detail-footer__inner">
+
+                            <div className="cc-detail-footer__price">
+
+                                <strong>
+                                    {Number(
+                                        order.proposedSum ?? 0
+                                    ).toLocaleString("ru-RU")} ₽
+                                </strong>
+
+                                <small>
+                                    {getPaymentLabel(
+                                        order.paymentType
+                                    )}
+                                </small>
+
+                            </div>
+
+                            {canRequestRegular && (
+                                <Button
+                                    fullWidth
+
+                                    disabled={requestSubmitting}
+
+                                    onClick={openRequestModal}
+                                >
+                                    Запросить выполнение
+                                </Button>
+                            )}
+
+                            {canAcceptExpress && (
+                                <Button
+                                    fullWidth
+
+                                    loading={acceptLoading}
+
+                                    onClick={handleAcceptExpress}
+                                >
+                                    Принять
+                                </Button>
+                            )}
+
+                        </div>
+
+                    </div>
+                )}
+
+                <BottomSheet
+                    open={requestModalOpen}
+
+                    onClose={closeRequestModal}
+
+                    title="Запросить выполнение"
+
+                    busy={requestSubmitting}
+
+                    dismissible={!requestSubmitting}
+
+                    className="cc-order-request-sheet"
+
+                    footer={
+                        <Button
+                            fullWidth
+
+                            loading={requestSubmitting}
+
+                            disabled={
+                                requestSubmitting ||
+                                !requestSum
+                            }
+
+                            onClick={submitRequestFromModal}
                         >
-                            ×
-                        </button>
+                            Отправить запрос
+                        </Button>
+                    }
+                >
+                    <div className="cc-order-request">
 
-                        <h2 className="request-order-title">Запросить выполнение</h2>
+                        <label
+                            className="cc-order-request__label"
+                            htmlFor="detail-request-sum"
+                        >
+                            Ваша сумма, ₽
+                        </label>
 
-                        <p className="request-order-subtitle">
-                            Укажите сумму, за которую готовы выполнить заказ, и при желании добавьте комментарий заказчику.
-                        </p>
-
-                        <div className="request-order-field">
-                            <label>Ваша сумма, ₽</label>
+                        <div className="cc-order-request__price">
 
                             <input
+                                id="detail-request-sum"
+
                                 type="text"
+
                                 inputMode="numeric"
+
                                 pattern="[0-9]*"
+
                                 value={requestSum}
+
                                 onChange={handleRequestSumChange}
-                                placeholder="Например: 2500"
+
+                                placeholder="0"
+
                                 className="request-order-input"
-                                autoFocus
                             />
+
+                            <span>
+                ₽
+            </span>
+
                         </div>
 
-                        <div className="request-order-field">
-                            <label>Комментарий</label>
+                        <textarea
+                            aria-label="Комментарий заказчику"
 
-                            <textarea
-                                value={requestComment}
-                                onChange={(e) => setRequestComment(e.target.value)}
-                                placeholder="Например: могу приехать сегодня после 18:00"
-                                className="request-order-textarea"
-                                rows={4}
-                                maxLength={500}
-                            />
-                        </div>
+                            value={requestComment}
+
+                            onChange={(event) =>
+                                setRequestComment(
+                                    event.target.value
+                                )
+                            }
+
+                            placeholder="Комментарий заказчику (необязательно)"
+
+                            className="request-order-textarea"
+
+                            rows={2}
+
+                            maxLength={500}
+                        />
 
                         <RegularAdvanceTimeField
                             value={requestAvailableAt}
+
                             onChange={setRequestAvailableAt}
                         />
 
-                        <div className="request-order-actions">
-                            <button
-                                type="button"
-                                className="request-order-btn ghost"
-                                onClick={closeRequestModal}
-                                disabled={requestSubmitting}
-                            >
-                                Отмена
-                            </button>
-
-                            <button
-                                type="button"
-                                className="request-order-btn primary"
-                                onClick={submitRequestFromModal}
-                                disabled={requestSubmitting || !requestSum}
-                            >
-                                {requestSubmitting ? "Отправляем..." : "Отправить запрос"}
-                            </button>
-                        </div>
                     </div>
-                </Modal>
+
+                </BottomSheet>
 
                 <Modal
                     appElement={document.getElementById("root")}
