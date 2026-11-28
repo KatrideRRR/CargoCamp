@@ -8,7 +8,6 @@ import YandexMapModal from "../components/YandexMapModal";
 import ExpressRouteMapModal from "../components/ExpressRouteMapModal";
 import OrderWizard, {
     OrderWizardStep,
-    OrderReview,
 } from "../components/OrderWizard";
 import {
     CarFront,
@@ -21,8 +20,13 @@ import {
     Flower2,
     ShoppingBasket,
     FileText,
+    Bookmark,
+    ChevronRight,
+    ArrowDownUp,
+    Pencil,
+    Wallet,
 } from "lucide-react";
-
+import "../styles/ExpressWizardCompact.css";
 import { useNavigate } from "react-router-dom";
 
 const subcategoryOptions = {
@@ -62,9 +66,34 @@ const subcategoryOptions = {
 
 
 
-function toNum(v) {
-    const n = typeof v === "string" ? Number(v) : v;
-    return Number.isFinite(n) ? n : null;
+function toNum(value) {
+    if (
+        value == null ||
+        (
+            typeof value === "string" &&
+            value.trim() === ""
+        )
+    ) {
+        return null;
+    }
+
+    const number = Number(value);
+
+    return Number.isFinite(number)
+        ? number
+        : null;
+}
+
+function validCoordinates(lat, lng) {
+    const latitude = toNum(lat);
+    const longitude = toNum(lng);
+
+    return (
+        latitude !== null &&
+        longitude !== null &&
+        Math.abs(latitude) <= 90 &&
+        Math.abs(longitude) <= 180
+    );
 }
 
 function parseYandexGeocoderSuggestions(data) {
@@ -264,8 +293,17 @@ const CreateExpressOrder = () => {
     const [showMapFor, setShowMapFor] = useState(null); // "from" | "to" | null
     const [showRouteModal, setShowRouteModal] = useState(false);
 
-    // Дополнительно (свернуть)
-    const [extraOpen, setExtraOpen] = useState(false);
+    const fromEditedRef =
+        React.useRef(false);
+
+    const initialFromRef =
+        React.useRef(null);
+
+    const [savedPickerFor, setSavedPickerFor] =
+        useState(null);
+
+    const [profileLocation, setProfileLocation] =
+        useState(null);
 
     // route calc
     const [routeCalc, setRouteCalc] = useState({ loading: false, distanceKm: null, durationMin: null, err: "" });
@@ -273,12 +311,22 @@ const CreateExpressOrder = () => {
     const setField = (k, v) => setForm((p) => ({ ...p, [k]: v }));
 
     const coordsOk = useMemo(() => {
-        const fLat = toNum(form.fromLat);
-        const fLng = toNum(form.fromLng);
-        const tLat = toNum(form.toLat);
-        const tLng = toNum(form.toLng);
-        return [fLat, fLng, tLat, tLng].every(Number.isFinite);
-    }, [form.fromLat, form.fromLng, form.toLat, form.toLng]);
+        return (
+            validCoordinates(
+                form.fromLat,
+                form.fromLng
+            ) &&
+            validCoordinates(
+                form.toLat,
+                form.toLng
+            )
+        );
+    }, [
+        form.fromLat,
+        form.fromLng,
+        form.toLat,
+        form.toLng,
+    ]);
 
     const clearSuggest = (kind) => {
         setAddrSug((p) => ({ ...p, [kind]: [] }));
@@ -327,34 +375,100 @@ const CreateExpressOrder = () => {
         }, 250);
     };
 
-    const onAddressInput = (kind, value) => {
-        setField(kind === "from" ? "fromAddress" : "toAddress", value);
+    const cancelAddressSuggestions = (kind) => {
+        const timer =
+            suggestTimerRef.current[kind];
 
-        // если человек руками редактирует — координаты лучше сбросить,
-        // чтобы не было "старых" координат от предыдущего адреса
-        if (kind === "from") {
-            setField("fromLat", "");
-            setField("fromLng", "");
-        } else {
-            setField("toLat", "");
-            setField("toLng", "");
+        if (timer) {
+            clearTimeout(timer);
+
+            suggestTimerRef.current[kind] =
+                null;
         }
+
+        suggestAbortRef.current[kind]?.abort();
+
+        suggestAbortRef.current[kind] =
+            null;
+
+        clearSuggest(kind);
+    };
+
+    const selectAddress = (kind, item) => {
+        const address =
+            String(
+                item?.address || ""
+            ).trim();
+
+        const lat =
+            toNum(item?.lat);
+
+        const lng =
+            toNum(
+                item?.lng ??
+                item?.lon
+            );
+
+        if (
+            !address ||
+            !validCoordinates(lat, lng)
+        ) {
+            setError(
+                "У выбранного адреса отсутствуют координаты"
+            );
+
+            return;
+        }
+
+        cancelAddressSuggestions(kind);
+
+        if (kind === "from") {
+            fromEditedRef.current = true;
+        }
+
+        setForm((previous) => ({
+            ...previous,
+
+            [`${kind}Address`]:
+            address,
+
+            [`${kind}Lat`]:
+                String(lat),
+
+            [`${kind}Lng`]:
+                String(lng),
+        }));
+
+        setError("");
+
+        setSavedPickerFor(null);
+    };
+
+    const onAddressInput = (kind, value) => {
+        if (kind === "from") {
+            fromEditedRef.current = true;
+        }
+
+        cancelAddressSuggestions(kind);
+
+        setForm((previous) => ({
+            ...previous,
+
+            [`${kind}Address`]:
+            value,
+
+            [`${kind}Lat`]:
+                "",
+
+            [`${kind}Lng`]:
+                "",
+        }));
 
         fetchSuggest(kind, value);
     };
 
-    const onPickSuggest = (kind, s) => {
-        // s: {address, lat, lon}
-        if (kind === "from") {
-            setField("fromAddress", s.address);
-            setField("fromLat", String(s.lat));
-            setField("fromLng", String(s.lon));
-        } else {
-            setField("toAddress", s.address);
-            setField("toLat", String(s.lat));
-            setField("toLng", String(s.lon));
-        }
-        clearSuggest(kind);
+    const onPickSuggest = (kind, suggestion) => {
+        selectAddress(kind, suggestion);
     };
 
     const recommended = useMemo(() => {
@@ -468,7 +582,105 @@ const CreateExpressOrder = () => {
         load();
     }, []);
 
+    useEffect(() => {
+        let alive = true;
+
+        const loadProfileLocation = async () => {
+            try {
+                const response =
+                    await axiosInstance.get(
+                        "/auth/profile"
+                    );
+
+                if (!alive) {
+                    return;
+                }
+
+                const profile =
+                    response.data;
+
+                const address =
+                    String(
+                        profile?.locationAddress || ""
+                    ).trim();
+
+                const lat =
+                    toNum(profile?.locationLat);
+
+                const lng =
+                    toNum(profile?.locationLng);
+
+                if (
+                    !address ||
+                    !validCoordinates(lat, lng)
+                ) {
+                    return;
+                }
+
+                const location = {
+                    address,
+                    lat,
+                    lng,
+                };
+
+                setProfileLocation(location);
+
+                // Если пользователь уже начал
+                // вводить адрес вручную,
+                // не перезаписываем его.
+
+                if (fromEditedRef.current) {
+                    return;
+                }
+
+                initialFromRef.current =
+                    location;
+
+                setForm((previous) => {
+                    if (
+                        previous.fromAddress ||
+                        previous.fromLat ||
+                        previous.fromLng
+                    ) {
+                        return previous;
+                    }
+
+                    return {
+                        ...previous,
+
+                        fromAddress:
+                        location.address,
+
+                        fromLat:
+                            String(location.lat),
+
+                        fromLng:
+                            String(location.lng),
+                    };
+                });
+
+            } catch (error) {
+                if (alive) {
+                    console.warn(
+                        "Не удалось загрузить местоположение профиля:",
+                        error?.message
+                    );
+                }
+            }
+        };
+
+        void loadProfileLocation();
+
+        return () => {
+            alive = false;
+        };
+
+    }, []);
+
     const detectGpsForFrom = async () => {
+        fromEditedRef.current = true;
+
+        cancelAddressSuggestions("from");
         setError("");
 
         try {
@@ -804,75 +1016,143 @@ const CreateExpressOrder = () => {
     };
 
     const routeStatus = useMemo(() => {
-        if (!coordsOk) return "Укажи точки A и B на карте — покажем расстояние и время.";
-        if (routeCalc.loading) return "Считаем маршрут…";
-        if (routeCalc.err) return `Маршрут не рассчитан: ${routeCalc.err}`;
-        if (recommended) return `~${recommended.km} км · ${Number.isFinite(recommended.min) ? `~${recommended.min} мин` : "—"}`;
-        return "Маршрут готов.";
-    }, [coordsOk, routeCalc.loading, routeCalc.err, recommended]);
+        if (!coordsOk) {
+            return "Выберите обе точки";
+        }
 
+        if (routeCalc.loading) {
+            return "Расчёт маршрута…";
+        }
 
-    const reviewGroups = [
-        {
-            step: 1,
-            title: "Тип заказа",
-            fields: [
-                {
-                    label: "Услуга",
-                    value: type === "taxi"
-                        ? "Такси"
-                        : "Курьер",
-                },
-                {
-                    label: "Дополнительная опция",
-                    value:
-                        form.subcategory ||
-                        "Не выбрана",
-                },
-                {
-                    label: "Комментарий",
-                    value:
-                        form.description ||
-                        "Без комментария",
-                },
-            ],
-        },
-        {
-            step: 2,
-            title: "Маршрут",
-            fields: [
-                {
-                    label: "Откуда",
-                    value: form.fromAddress,
-                },
-                {
-                    label: "Куда",
-                    value: form.toAddress,
-                },
-                {
-                    label: "Расстояние и время",
-                    value: routeStatus,
-                },
-            ],
-        },
-        {
-            step: 3,
-            title: "Стоимость",
-            fields: [
-                {
-                    label: "Ваша цена",
-                    value: form.totalPrice
-                        ? Number(form.totalPrice)
-                            .toLocaleString("ru-RU") + " ₽"
-                        : "Не указана",
-                },
-                {
-                    label: "Способ оплаты",
-                    value: "Наличными",
-                },
-            ],
-        },
-    ];
+        if (routeCalc.err) {
+            return "Маршрут не рассчитан";
+        }
+
+        if (recommended) {
+            const distance =
+                recommended.km.toLocaleString(
+                    "ru-RU",
+                    {
+                        maximumFractionDigits: 2,
+                    }
+                );
+
+            const duration =
+                Number.isFinite(recommended.min) &&
+                recommended.min > 0
+                    ? ` · ${Math.round(recommended.min)} мин`
+                    : "";
+
+            return `${distance} км${duration}`;
+        }
+
+        return "Маршрут готов";
+
+    }, [
+        coordsOk,
+        routeCalc.loading,
+        routeCalc.err,
+        recommended,
+    ]);
+
+    const renderSavedAddresses = (kind) => {
+        const validSaved =
+            saved.filter((item) =>
+                item.address &&
+                validCoordinates(
+                    item.lat,
+                    item.lng
+                )
+            );
+
+        return (
+            <div className="cc-express-saved">
+
+                {validSaved.slice(0, 3).map((item) => (
+                    <button
+                        key={item.id}
+                        type="button"
+                        className="cc-express-chip"
+                        aria-label={
+                            `${kind === "from" ? "Откуда" : "Куда"}: ` +
+                            (item.title || item.address)
+                        }
+                        title={item.address}
+                        onClick={() =>
+                            selectAddress(
+                                kind,
+                                item
+                            )
+                        }
+                    >
+                        <Bookmark
+                            size={13}
+                            aria-hidden="true"
+                        />
+
+                        <span>
+                        {item.title || item.address}
+                    </span>
+                    </button>
+                ))}
+
+                {validSaved.length > 3 && (
+                    <button
+                        type="button"
+                        className="cc-express-chip"
+                        onClick={() =>
+                            setSavedPickerFor(kind)
+                        }
+                    >
+                        Ещё {validSaved.length - 3}
+
+                        <ChevronRight
+                            size={13}
+                            aria-hidden="true"
+                        />
+                    </button>
+                )}
+
+                {savedLoading && (
+                    <span className="cc-express-caption">
+                    Загрузка адресов…
+                </span>
+                )}
+
+            </div>
+        );
+    };
+
+    const swapRoutePoints = () => {
+        fromEditedRef.current = true;
+
+        cancelAddressSuggestions("from");
+        cancelAddressSuggestions("to");
+
+        setForm((previous) => ({
+            ...previous,
+
+            fromAddress:
+            previous.toAddress,
+
+            fromLat:
+            previous.toLat,
+
+            fromLng:
+            previous.toLng,
+
+            toAddress:
+            previous.fromAddress,
+
+            toLat:
+            previous.fromLat,
+
+            toLng:
+            previous.fromLng,
+        }));
+
+        setError("");
+    };
 
     return (
         <OrderWizard
@@ -884,7 +1164,14 @@ const CreateExpressOrder = () => {
             onPublish={createOrder}
             busy={isSubmitting}
             dirty={Boolean(
-                form.fromAddress ||
+                (
+                    form.fromAddress &&
+                    (
+                        fromEditedRef.current ||
+                        form.fromAddress !==
+                        initialFromRef.current?.address
+                    )
+                ) ||
                 form.toAddress ||
                 form.totalPrice ||
                 form.description ||
@@ -893,9 +1180,68 @@ const CreateExpressOrder = () => {
             )}
             error={error}
             errorClassName="exo-alertText"
-            contentClassName={"exo-page exo-page--" + platform}
+            contentClassName={
+                "exo-page cc-express-composer exo-page--" +
+                platform
+            }
             auxiliary={
-                showMapFor
+                savedPickerFor
+                    ? {
+                        title:
+                            savedPickerFor === "from"
+                                ? "Откуда"
+                                : "Куда",
+
+                        onBack: () =>
+                            setSavedPickerFor(null),
+
+                        content: (
+                            <div className="cc-express-address-list">
+                                {saved
+                                    .filter((item) =>
+                                        item.address &&
+                                        validCoordinates(
+                                            item.lat,
+                                            item.lng
+                                        )
+                                    )
+                                    .map((item) => (
+                                        <button
+                                            key={item.id}
+                                            type="button"
+                                            className="cc-express-address-item"
+                                            onClick={() =>
+                                                selectAddress(
+                                                    savedPickerFor,
+                                                    item
+                                                )
+                                            }
+                                        >
+                                            <MapPin
+                                                size={20}
+                                                aria-hidden="true"
+                                            />
+
+                                            <span>
+                                    <strong>
+                                        {item.title || "Адрес"}
+                                    </strong>
+
+                                    <small>
+                                        {item.address}
+                                    </small>
+                                </span>
+
+                                            <ChevronRight
+                                                size={17}
+                                                aria-hidden="true"
+                                            />
+                                        </button>
+                                    ))}
+                            </div>
+                        ),
+                    }
+                    : showMapFor
                     ? {
                         title: showMapFor === "from"
                             ? "Выбрать точку A"
@@ -907,28 +1253,16 @@ const CreateExpressOrder = () => {
                 onClose={() => setShowMapFor(null)}
                 initialLat={showMapFor === "from" ? toNum(form.fromLat) : toNum(form.toLat)}
                 initialLng={showMapFor === "from" ? toNum(form.fromLng) : toNum(form.toLng)}
-                onPick={(picked) => {
-                    const addr = picked?.address;
-                    const lat = picked?.lat;
-                    const lng = picked?.lng;
+                                            onPick={(picked) => {
+                                                if (showMapFor) {
+                                                    selectAddress(
+                                                        showMapFor,
+                                                        picked
+                                                    );
+                                                }
 
-                    if (!addr || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng))) {
-                        setShowMapFor(null);
-                        return;
-                    }
-
-                    if (showMapFor === "from") {
-                        setField("fromAddress", addr);
-                        setField("fromLat", String(lat));
-                        setField("fromLng", String(lng));
-                    } else {
-                        setField("toAddress", addr);
-                        setField("toLat", String(lat));
-                        setField("toLng", String(lng));
-                    }
-
-                    setShowMapFor(null);
-                }}
+                                                setShowMapFor(null);
+                                            }}
             />
                         ),
                     }
@@ -951,400 +1285,724 @@ const CreateExpressOrder = () => {
             }
         >
             <OrderWizardStep number={1}>
-                <div className="exo-glass exo-header">
-                    <div className="exo-headerRow">
-                        <div>
-                            
-                            <div className="exo-subtitle">Две точки + цена — и готово</div>
-                        </div>
-                        <div className="exo-badges">
-                            <span className="exo-pill">{savedLoading ? "Адреса…" : `Адреса: ${saved.length}`}</span>
 
-                            <span className="exo-pill exo-pill--type">
-    {type === "taxi" ? (
-        <CarFront
-            size={16}
-            strokeWidth={1.9}
-            aria-hidden="true"
-        />
-    ) : (
-        <Package
-            size={16}
-            strokeWidth={1.9}
-            aria-hidden="true"
-        />
-    )}
+                <div className="cc-express-step">
 
-                                <span>
-        {type === "taxi" ? "Такси" : "Курьер"}
-    </span>
-</span>
+                    <div className="cc-express-type-grid">
 
-                        </div>
-                    </div>
-
-                    <div className="exo-typeGrid">
                         <button
                             type="button"
-                            className={`exo-typeBtn ${type === "taxi" ? "isActive" : ""}`}
-                            onClick={() => { setType("taxi"); setField("subcategory", ""); }}
+
+                            className={
+                                "exo-typeBtn cc-express-type" +
+                                (
+                                    type === "taxi"
+                                        ? " isActive"
+                                        : ""
+                                )
+                            }
+
+                            aria-pressed={
+                                type === "taxi"
+                            }
+
+                            onClick={() => {
+                                if (type !== "taxi") {
+                                    setType("taxi");
+                                    setField(
+                                        "subcategory",
+                                        ""
+                                    );
+                                }
+                            }}
                         >
-<span className="exo-typeIcon" aria-hidden="true">
-    <CarFront size={21} strokeWidth={1.9} />
-</span>
-                            <span>Такси</span>
+                            <CarFront
+                                size={32}
+                                strokeWidth={1.7}
+                                aria-hidden="true"
+                            />
+
+                            <strong>
+                                Такси
+                            </strong>
+
+                            <small>
+                                Поездка
+                            </small>
                         </button>
 
                         <button
                             type="button"
-                            className={`exo-typeBtn ${type === "courier" ? "isActive" : ""}`}
-                            onClick={() => { setType("courier"); setField("subcategory", ""); }}
+
+                            className={
+                                "exo-typeBtn cc-express-type" +
+                                (
+                                    type === "courier"
+                                        ? " isActive"
+                                        : ""
+                                )
+                            }
+
+                            aria-pressed={
+                                type === "courier"
+                            }
+
+                            onClick={() => {
+                                if (type !== "courier") {
+                                    setType("courier");
+                                    setField(
+                                        "subcategory",
+                                        ""
+                                    );
+                                }
+                            }}
                         >
-<span className="exo-typeIcon" aria-hidden="true">
-    <Package size={21} strokeWidth={1.9} />
-</span>
-                            <span>Курьер</span>
+                            <Package
+                                size={32}
+                                strokeWidth={1.7}
+                                aria-hidden="true"
+                            />
+
+                            <strong>
+                                Курьер
+                            </strong>
+
+                            <small>
+                                Доставка
+                            </small>
                         </button>
+
                     </div>
+
+                    <div className="cc-express-options">
+
+                        <div className="cc-express-caption">
+                            {
+                                type === "taxi"
+                                    ? "Что перевозим?"
+                                    : "Что доставляем?"
+                            }
+
+                            <span>
+                    Необязательно
+                </span>
+                        </div>
+
+                        <div className="cc-express-chips">
+
+                            {subcategoryOptions[type].map(
+                                (option) => {
+                                    const selected =
+                                        form.subcategory ===
+                                        option.label;
+
+                                    const OptionIcon =
+                                        option.icon;
+
+                                    const shortLabels = {
+                                        "Перевозка пассажиров":
+                                            "Пассажиры",
+
+                                        "Перевозка детей":
+                                            "Дети",
+
+                                        "Перевозка животных":
+                                            "Животные",
+
+                                        "Между городами":
+                                            "Межгород",
+
+                                        "Еда/продукты":
+                                            "Еда / продукты",
+                                    };
+
+                                    return (
+                                        <button
+                                            key={option.label}
+                                            type="button"
+
+                                            className={
+                                                "cc-express-chip exo-chip" +
+                                                (
+                                                    selected
+                                                        ? " selected"
+                                                        : ""
+                                                )
+                                            }
+
+                                            aria-pressed={
+                                                selected
+                                            }
+
+                                            aria-label={
+                                                option.label
+                                            }
+
+                                            onClick={() =>
+                                                setField(
+                                                    "subcategory",
+
+                                                    selected
+                                                        ? ""
+                                                        : option.label
+                                                )
+                                            }
+                                        >
+                                            <OptionIcon
+                                                size={16}
+                                                strokeWidth={1.8}
+                                                aria-hidden="true"
+                                            />
+
+                                            <span>
+                                    {
+                                        shortLabels[
+                                            option.label
+                                            ] ||
+                                        option.label
+                                    }
+                                </span>
+
+                                        </button>
+                                    );
+                                }
+                            )}
+
+                        </div>
+
+                    </div>
+
                 </div>
 
-                <div className="exo-glass exo-card">
-                    {/* Extra (collapsed) */}
-                    <div style={{ marginTop: 10 }}>
-                        <button
-                            type="button"
-                            className="exo-miniBtn"
-                            onClick={() => setExtraOpen((p) => !p)}
-                            style={{ width: "100%", justifyContent: "center" }}
-                        >
-                            {extraOpen ? "Скрыть дополнительно" : "Дополнительно (необязательно)"}
-                        </button>
-
-                        {extraOpen && (
-                            <div style={{ marginTop: 10 }}>
-                                {/* Subcategory chips */}
-                                <div className="exo-chipsRow">
-                                    <div className="exo-chipsTitle">Опции:</div>
-                                    <div className="exo-chips">
-                                        {subcategoryOptions[type].map((opt) => {
-                                            const selected = form.subcategory === opt.label;
-                                            const OptionIcon = opt.icon;
-                                            return (
-                                                <button
-                                                    key={opt.label}
-                                                    type="button"
-                                                    aria-pressed={selected}
-                                                    className={`exo-chip ${selected ? "selected" : ""}`}
-                                                    onClick={() => setField("subcategory", selected ? "" : opt.label)}
-                                                    title={opt.label}
-                                                >
-<span className="exo-chipIcon" aria-hidden="true">
-    <OptionIcon size={17} strokeWidth={1.9} />
-</span>
-                                                    <span className="exo-chipText">{opt.label}</span>
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-
-                                <div className="exo-field" style={{ marginTop: 10 }}>
-                  <textarea
-                      aria-label="Комментарий к экспресс-заказу"
-                      className="exo-control exo-textarea"
-                      value={form.description}
-                      onChange={(e) => setField("description", e.target.value)}
-                      placeholder="Комментарий (домофон, подъезд, позвонить заранее)…"
-                  />
-                                </div>
-
-                                
-                            </div>
-                        )}
-                    </div>
-                </div>
             </OrderWizardStep>
 
             <OrderWizardStep number={2}>
-                <div className="exo-glass exo-card">
-                    <div className="exo-cardTop">
-                        <div>
-                            <div className="exo-cardTitle">Маршрут</div>
-                            <div className="exo-cardSub">Минимум действий — максимум скорости</div>
-                        </div>
-                    </div>
 
-                    <div className="exo-grid2">
-                        <div className="exo-field">
-                            <div className="exo-labelRow">
-                                <label htmlFor="express-from" className="cc-sr-only">
+                <div className="cc-express-step">
+
+                    <div className="cc-express-route">
+
+                        <div className="cc-express-point">
+
+                            <div className="cc-express-point__header">
+
+                                <label htmlFor="express-from">
+                        <span className="cc-express-point__letter">
+                            А
+                        </span>
+
                                     Откуда
                                 </label>
-                                <div className="exo-miniActions">
-                                    <button type="button" className="exo-miniBtn" onClick={detectGpsForFrom}>
-                                        <Navigation size={16} strokeWidth={1.9} aria-hidden="true" /> GPS
+
+                                <div className="cc-express-point__tools">
+
+                                    <button
+                                        type="button"
+                                        className="cc-express-small-button"
+                                        onClick={detectGpsForFrom}
+                                        aria-label="Определить местоположение GPS"
+                                    >
+                                        <Navigation size={16} />
+
+                                        GPS
                                     </button>
-                                    <button type="button" className="exo-miniBtn" onClick={() => setShowMapFor("from")}>
-                                        <MapPin size={16} strokeWidth={1.9} aria-hidden="true" /> Карта
+
+                                    <button
+                                        type="button"
+                                        className="cc-express-small-button"
+                                        onClick={() =>
+                                            setShowMapFor("from")
+                                        }
+                                        aria-label="Выбрать точку А на карте"
+                                    >
+                                        <MapPin size={16} />
+
+                                        Карта
                                     </button>
+
                                 </div>
+
                             </div>
 
                             <input
                                 className="exo-control"
                                 id="express-from"
+
                                 value={form.fromAddress}
-                                onChange={(e) => onAddressInput("from", e.target.value)}
+
+                                onChange={(event) =>
+                                    onAddressInput(
+                                        "from",
+                                        event.target.value
+                                    )
+                                }
+
                                 placeholder="Откуда — адрес точки A"
                             />
 
                             {addrSug.from.length > 0 && (
                                 <ul className="suggestions">
-                                    {addrSug.from.map((s, i) => (
-                                        <li key={`${s.label}-${i}`} onClick={() => onPickSuggest("from", s)}>
-                                            {s.label}
-                                        </li>
-                                    ))}
+                                    {addrSug.from.map(
+                                        (suggestion, index) => (
+                                            <li key={`${suggestion.label}-${index}`}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        onPickSuggest(
+                                                            "from",
+                                                            suggestion
+                                                        )
+                                                    }
+                                                >
+                                                    {suggestion.label}
+                                                </button>
+                                            </li>
+                                        )
+                                    )}
                                 </ul>
                             )}
 
-                            <input type="hidden" value={form.fromLat} readOnly />
-                            <input type="hidden" value={form.fromLng} readOnly />
+                            {profileLocation && (
+                                <button
+                                    type="button"
+                                    className="cc-express-profile-address"
+                                    onClick={() =>
+                                        selectAddress(
+                                            "from",
+                                            profileLocation
+                                        )
+                                    }
+                                >
+                                    <Navigation
+                                        size={13}
+                                        aria-hidden="true"
+                                    />
+
+                                    {
+                                        form.fromAddress ===
+                                        profileLocation.address
+                                            ? "Местоположение из профиля"
+                                            : "Использовать адрес из профиля"
+                                    }
+                                </button>
+                            )}
+
+                            {renderSavedAddresses("from")}
+
                         </div>
 
-                        <div className="exo-field">
-                            <div className="exo-labelRow">
-                                <label htmlFor="express-to" className="cc-sr-only">
+                        <div className="cc-express-swap-row">
+
+                            <div />
+
+                            <button
+                                type="button"
+                                className="cc-express-swap"
+                                aria-label="Поменять точки А и Б местами"
+                                onClick={swapRoutePoints}
+                                disabled={
+                                    !form.fromAddress ||
+                                    !form.toAddress
+                                }
+                            >
+                                <ArrowDownUp size={17} />
+                            </button>
+
+                        </div>
+
+                        <div className="cc-express-point">
+
+                            <div className="cc-express-point__header">
+
+                                <label htmlFor="express-to">
+                        <span className="cc-express-point__letter cc-express-point__letter--to">
+                            Б
+                        </span>
+
                                     Куда
                                 </label>
-                                <div className="exo-miniActions">
-                                    <button type="button" className="exo-miniBtn" onClick={() => setShowMapFor("to")}>
-                                        <MapPin size={16} strokeWidth={1.9} aria-hidden="true" /> Карта
+
+                                <div className="cc-express-point__tools">
+
+                                    <button
+                                        type="button"
+                                        className="cc-express-small-button"
+                                        onClick={() =>
+                                            setShowMapFor("to")
+                                        }
+                                        aria-label="Выбрать точку Б на карте"
+                                    >
+                                        <MapPin size={16} />
+
+                                        Карта
                                     </button>
+
                                 </div>
+
                             </div>
 
                             <input
                                 className="exo-control"
                                 id="express-to"
+
                                 value={form.toAddress}
-                                onChange={(e) => onAddressInput("to", e.target.value)}
+
+                                onChange={(event) =>
+                                    onAddressInput(
+                                        "to",
+                                        event.target.value
+                                    )
+                                }
+
                                 placeholder="Куда — адрес точки B"
                             />
 
                             {addrSug.to.length > 0 && (
                                 <ul className="suggestions">
-                                    {addrSug.to.map((s, i) => (
-                                        <li key={`${s.label}-${i}`} onClick={() => onPickSuggest("to", s)}>
-                                            {s.label}
-                                        </li>
-                                    ))}
+                                    {addrSug.to.map(
+                                        (suggestion, index) => (
+                                            <li key={`${suggestion.label}-${index}`}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        onPickSuggest(
+                                                            "to",
+                                                            suggestion
+                                                        )
+                                                    }
+                                                >
+                                                    {suggestion.label}
+                                                </button>
+                                            </li>
+                                        )
+                                    )}
                                 </ul>
                             )}
 
-                            <input type="hidden" value={form.toLat} readOnly />
-                            <input type="hidden" value={form.toLng} readOnly />
+                            {renderSavedAddresses("to")}
+
                         </div>
+
                     </div>
 
-                    {/* Route status + open route */}
-                    <div className="exo-note" style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
-                        <div className="exo-routeStatus">
-                            <Route size={17} strokeWidth={1.9} aria-hidden="true" />
-                            <span>{routeStatus}</span>
+                    <div className="exo-note cc-express-route-info">
+
+                        <div className="cc-express-route-info__status">
+
+                            <Route
+                                size={19}
+                                strokeWidth={1.8}
+                                aria-hidden="true"
+                            />
+
+                            <span>
+                    {routeStatus}
+                </span>
+
                         </div>
+
                         <button
                             type="button"
-                            className="exo-miniBtn"
-                            onClick={() => setShowRouteModal(true)}
+                            className="cc-express-small-button"
+                            onClick={() =>
+                                setShowRouteModal(true)
+                            }
                             disabled={!coordsOk}
-                            title={!coordsOk ? "Сначала выберите точки на карте" : "Показать маршрут"}
+                            aria-label="Показать маршрут"
                         >
-                            Показать маршрут
+                            Маршрут
+
+                            <ChevronRight size={14} />
                         </button>
+
                     </div>
+
                 </div>
+
             </OrderWizardStep>
 
             <OrderWizardStep number={3}>
-                <div className="exo-glass exo-card">
-                    {/* Price */}
-                    <div
-                        className="exo-field"
-                        style={{ marginTop: 10 }}
-                    >
-                        <div className="exo-labelRow">
 
-                            <label htmlFor="express-price" className="cc-sr-only">
-                                Ваша цена
-                            </label>
+                <div className="cc-express-step">
 
-                            {recommended?.recommendedPrice ? (
-                                <div className="exo-labelRow">
-                                    <button
-                                        type="button"
-                                        className="exo-miniBtn"
-                                        onClick={applyRecommended}
-                                        title="Установить рекомендуемую цену"
-                                    >
-                                        Рекомендуем{" "}
-                                        {recommended.recommendedPrice.toLocaleString("ru-RU")} ₽
-                                    </button>
-                                </div>
-                            ) : null}
+                    <div className="cc-express-price">
+
+                        <label htmlFor="express-price">
+                            Ваша цена
+                        </label>
+
+                        <div className="cc-express-price__input">
+
+                            <input
+                                id="express-price"
+
+                                type="number"
+                                inputMode="numeric"
+
+                                min="1"
+                                max="300000"
+                                step="1"
+
+                                placeholder="0"
+
+                                value={form.totalPrice}
+
+                                onChange={(event) => {
+                                    const value =
+                                        event.target.value;
+
+                                    if (value === "") {
+                                        setField(
+                                            "totalPrice",
+                                            ""
+                                        );
+
+                                        return;
+                                    }
+
+                                    const number =
+                                        Number(value);
+
+                                    if (
+                                        !Number.isFinite(number) ||
+                                        number < 0
+                                    ) {
+                                        return;
+                                    }
+
+                                    setField(
+                                        "totalPrice",
+
+                                        number > 300000
+                                            ? "300000"
+                                            : value
+                                    );
+                                }}
+                            />
+
+                            <span>
+                    ₽
+                </span>
 
                         </div>
 
-                        <input
-                            className="exo-control"
-                            type="number"
-                            id="express-price"
-                            min="1"
-                            max="300000"
-                            step="1"
-                            inputMode="numeric"
-                            value={form.totalPrice}
-                            onChange={(event) => {
-                                const value =
-                                    event.target.value;
+                    </div>
 
-                                if (value === "") {
-                                    setField(
-                                        "totalPrice",
-                                        ""
-                                    );
-                                    return;
-                                }
-
-                                const numberValue =
-                                    Number(value);
-
-                                if (
-                                    !Number.isFinite(
-                                        numberValue
-                                    )
-                                ) {
-                                    return;
-                                }
-
-                                if (numberValue > 300000) {
-                                    setField(
-                                        "totalPrice",
-                                        "300000"
-                                    );
-                                    return;
-                                }
-
-                                if (numberValue < 0) {
-                                    return;
-                                }
-
-                                setField(
-                                    "totalPrice",
-                                    value
-                                );
-                            }}
-                            placeholder="Ваша цена, ₽"
-                        />
-
-                        {recommended && (
-                            <div className="exo-priceCalculation">
-                                <div className="exo-priceCalculationRow">
-                <span>
-                    Подача
-                </span>
-
-                                    <strong>
-                                        {recommended
-                                            .basePrice
-                                            .toLocaleString(
-                                                "ru-RU"
-                                            )}{" "}
-                                        ₽
-                                    </strong>
-                                </div>
-
-                                <div className="exo-priceCalculationRow">
-                <span>
-                    {recommended.km} км ×{" "}
-                    {recommended.pricePerKm} ₽
-                </span>
-
-                                    <strong>
-                                        {Math.round(
-                                            recommended.km *
-                                            recommended.pricePerKm
-                                        ).toLocaleString(
-                                            "ru-RU"
-                                        )}{" "}
-                                        ₽
-                                    </strong>
-                                </div>
-
-                                <div className="exo-priceCalculationRow total">
+                    {recommended?.recommendedPrice && (
+                        <button
+                            type="button"
+                            className="cc-express-recommended"
+                            onClick={applyRecommended}
+                            aria-label="Установить рекомендуемую цену"
+                        >
                 <span>
                     Рекомендуемая цена
                 </span>
 
-                                    <strong>
-                                        {recommended
-                                            .recommendedPrice
-                                            .toLocaleString(
-                                                "ru-RU"
-                                            )}{" "}
-                                        ₽
-                                    </strong>
-                                </div>
+                            <strong>
+                                {
+                                    recommended.recommendedPrice
+                                        .toLocaleString("ru-RU")
+                                } ₽
+                            </strong>
 
-                                {Number.isFinite(
-                                    recommended.min
-                                ) && (
-                                    <div className="exo-priceRouteInfo">
-                                        Примерное время в пути:{" "}
-                                        {recommended.min} мин.
-                                        Время показывается для
-                                        информации и пока не
-                                        увеличивает стоимость.
-                                    </div>
-                                )}
-                            </div>
-                        )}
+                            <ChevronRight size={17} />
+                        </button>
+                    )}
 
-                        {priceDifference && (
-                            <div
-                                className={
-                                    `exo-priceDifference ` +
-                                    `exo-priceDifference--${priceDifference.type}`
-                                }
-                            >
-                                {priceDifference.text}
-                            </div>
-                        )}
-
-                        <div
-                            className="exo-hint"
-                            style={{ marginTop: 9 }}
-                        >
-                            Вы можете поставить свою цену.
-                            Рекомендация рассчитывается по
-                            расстоянию и тарифу, но окончательную
-                            сумму определяет заказчик.
+                    {priceDifference?.type === "low" && (
+                        <div className="cc-express-price-warning">
+                            Цена значительно ниже рекомендуемой.
+                            Исполнители могут не принять заказ.
                         </div>
+                    )}
+
+                    <textarea
+                        aria-label="Комментарий к экспресс-заказу"
+
+                        className="exo-control cc-express-comment"
+
+                        value={form.description}
+
+                        onChange={(event) =>
+                            setField(
+                                "description",
+                                event.target.value
+                            )
+                        }
+
+                        placeholder="Комментарий (домофон, подъезд, позвонить заранее)…"
+
+                        rows={2}
+                        maxLength={1000}
+                    />
+
+                    <div className="cc-express-payment-info">
+
+                        <Wallet
+                            size={20}
+                            strokeWidth={1.8}
+                            aria-hidden="true"
+                        />
+
+                        <span>
+                Оплата исполнителю наличными
+            </span>
+
                     </div>
 
-                    <p className="exo-hint">
-                        Оплата исполнителю наличными.
-                        Создание экспресс-заказа бесплатно.
-                    </p>
                 </div>
+
             </OrderWizardStep>
 
             <OrderWizardStep number={4}>
-                <OrderReview
-                    groups={reviewGroups}
-                    payment="0 ₽"
-                    onEdit={goToWizardStep}
-                />
+
+                <div className="cc-express-step">
+
+                    <div className="cc-express-review">
+
+                        <button
+                            type="button"
+                            className="cc-express-review__row"
+                            onClick={() =>
+                                goToWizardStep(1)
+                            }
+                            aria-label="Изменить: Тип заказа"
+                        >
+                            {type === "taxi"
+                                ? <CarFront size={25} />
+                                : <Package size={25} />
+                            }
+
+                            <span className="cc-express-review__text">
+
+                    <strong>
+                        {type === "taxi"
+                            ? "Такси"
+                            : "Курьер"}
+                    </strong>
+
+                                {form.subcategory && (
+                                    <small>
+                                        {form.subcategory}
+                                    </small>
+                                )}
+
+                </span>
+
+                            <Pencil size={16} />
+
+                        </button>
+
+                        <button
+                            type="button"
+                            className="cc-express-review__row"
+                            onClick={() =>
+                                goToWizardStep(2)
+                            }
+                            aria-label="Изменить: Маршрут"
+                        >
+                            <div className="cc-express-review__route">
+
+                                <div>
+                        <span className="cc-express-point__letter">
+                            А
+                        </span>
+
+                                    <span>
+                            {
+                                form.fromAddress ||
+                                "Не указано"
+                            }
+                        </span>
+                                </div>
+
+                                <div>
+                        <span className="cc-express-point__letter cc-express-point__letter--to">
+                            Б
+                        </span>
+
+                                    <span>
+                            {
+                                form.toAddress ||
+                                "Не указано"
+                            }
+                        </span>
+                                </div>
+
+                                <small>
+                                    {routeStatus}
+                                </small>
+
+                            </div>
+
+                            <Pencil size={16} />
+
+                        </button>
+
+                        <button
+                            type="button"
+                            className="cc-express-review__row"
+                            onClick={() =>
+                                goToWizardStep(3)
+                            }
+                            aria-label="Изменить: Стоимость"
+                        >
+                <span className="cc-express-review__text">
+
+                    <strong className="cc-express-review__price">
+                        {
+                            form.totalPrice
+                                ? Number(form.totalPrice)
+                                    .toLocaleString("ru-RU")
+                                : "—"
+                        } ₽
+                    </strong>
+
+                    <small>
+                        Наличными исполнителю
+                    </small>
+
+                </span>
+
+                            <Pencil size={16} />
+
+                        </button>
+
+                        {form.description.trim() && (
+                            <button
+                                type="button"
+                                className="cc-express-review__row"
+                                onClick={() =>
+                                    goToWizardStep(3)
+                                }
+                                aria-label="Изменить комментарий"
+                            >
+                    <span className="cc-express-review__text">
+
+                        <small>
+                            Комментарий
+                        </small>
+
+                        <span className="cc-express-review__comment">
+                            {form.description}
+                        </span>
+
+                    </span>
+
+                                <Pencil size={16} />
+
+                            </button>
+                        )}
+
+                    </div>
+
+                    <div className="cc-express-free">
+                        Публикация заказа бесплатная
+                    </div>
+
+                </div>
+
             </OrderWizardStep>
         </OrderWizard>
     );

@@ -1,0 +1,746 @@
+.cc-express-step {
+    display: flex;
+    flex-direction: column;
+
+    gap: 12px;
+
+    width: 100%;
+    min-width: 0;
+}
+
+.cc-express-step button {
+    -webkit-tap-highlight-color: transparent;
+}
+
+.cc-express-type-grid {
+    display: grid;
+
+    grid-template-columns:
+        repeat(2, minmax(0, 1fr));
+
+    gap: 10px;
+}
+
+html .cc-order-composer-content
+.cc-express-type {
+    display: flex;
+    flex-direction: column;
+
+    align-items: center;
+    justify-content: center;
+
+    gap: 7px;
+
+    min-width: 0;
+    min-height: 106px;
+
+    padding: 14px 8px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 18px;
+
+    box-shadow: none;
+
+    font: inherit;
+
+    cursor: pointer;
+}
+
+html .cc-order-composer-content
+.cc-express-type.isActive {
+    color: var(--cc-primary);
+
+    background: var(--cc-primary-soft);
+
+    border-color: var(--cc-primary);
+
+    box-shadow: inset 0 0 0 1px
+    var(--cc-primary);
+}
+
+.cc-express-type strong {
+    font-size: 15px;
+    font-weight: 650;
+}
+
+.cc-express-type small {
+    color: var(--cc-muted);
+    font-size: 11px;
+}
+
+.cc-express-options {
+    display: flex;
+    flex-direction: column;
+
+    gap: 8px;
+
+    margin-top: 3px;
+}
+
+.cc-express-caption {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 8px;
+
+    font-size: 12px;
+    font-weight: 500;
+
+    color: var(--cc-muted);
+}
+
+.cc-express-caption > span {
+    font-size: 11px;
+
+    opacity: 0.75;
+}
+
+.cc-express-chips,
+.cc-express-saved {
+    display: flex;
+    flex-wrap: wrap;
+
+    gap: 6px;
+
+    min-width: 0;
+}
+
+html .cc-order-composer-content
+.cc-express-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    gap: 5px;
+
+    max-width: 100%;
+    min-width: 0;
+    min-height: 34px;
+
+    padding: 6px 10px;
+
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+
+    box-shadow: none;
+
+    cursor: pointer;
+}
+
+html .cc-order-composer-content
+.cc-express-chip.selected {
+    color: var(--cc-primary);
+
+    background: var(--cc-primary-soft);
+
+    border-color: var(--cc-primary);
+
+    box-shadow: none;
+}
+
+.cc-express-chip > span {
+    min-width: 0;
+
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cc-express-chip svg {
+    flex-shrink: 0;
+}
+
+/* Адреса */
+
+.cc-express-route {
+    display: flex;
+    flex-direction: column;
+
+    gap: 8px;
+}
+
+.cc-express-point {
+    display: flex;
+    flex-direction: column;
+
+    gap: 7px;
+
+    min-width: 0;
+}
+
+.cc-express-point__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 6px;
+}
+
+.cc-express-point__header > label {
+    display: flex;
+    align-items: center;
+
+    gap: 7px;
+
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.cc-express-point__letter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 23px;
+    height: 23px;
+
+    flex-shrink: 0;
+
+    border-radius: 50%;
+
+    background: var(--cc-primary);
+    color: var(--cc-on-primary);
+
+    font-size: 12px;
+    font-weight: 650;
+}
+
+.cc-express-point__letter--to {
+    background: var(--cc-text);
+    color: var(--cc-surface);
+}
+
+.cc-express-point__tools {
+    display: flex;
+    align-items: center;
+
+    gap: 6px;
+}
+
+.cc-express-small-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    gap: 5px;
+
+    min-height: 34px;
+
+    padding: 5px 8px;
+
+    color: var(--cc-primary);
+    background: transparent;
+
+    border: 0;
+    border-radius: 9px;
+
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+
+    cursor: pointer;
+}
+
+.cc-express-small-button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.cc-express-profile-address {
+    display: inline-flex;
+    align-items: center;
+
+    gap: 5px;
+
+    align-self: flex-start;
+
+    padding: 3px 0;
+
+    background: transparent;
+    border: 0;
+
+    color: var(--cc-muted);
+
+    font-family: inherit;
+    font-size: 11px;
+
+    cursor: pointer;
+}
+
+.cc-express-saved {
+    flex-wrap: nowrap;
+
+    overflow-x: auto;
+
+    padding: 1px 0 3px;
+
+    scrollbar-width: none;
+}
+
+.cc-express-saved::-webkit-scrollbar {
+    display: none;
+}
+
+.cc-express-saved .cc-express-chip {
+    flex-shrink: 0;
+
+    max-width: 42%;
+}
+
+.cc-express-swap-row {
+    display: flex;
+    align-items: center;
+
+    gap: 8px;
+
+    margin: -4px 0;
+}
+
+.cc-express-swap-row > div {
+    flex: 1;
+
+    height: 1px;
+
+    background: var(--cc-border);
+}
+
+.cc-express-swap {
+    display: grid;
+    place-items: center;
+
+    width: 34px;
+    height: 34px;
+
+    padding: 0;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 50%;
+
+    cursor: pointer;
+}
+
+.cc-express-swap:disabled {
+    opacity: 0.35;
+}
+
+.cc-express-route-info {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 8px;
+
+    margin: 0;
+
+    padding: 6px 9px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border-radius: 12px;
+}
+
+.cc-express-route-info__status {
+    display: flex;
+    align-items: center;
+
+    gap: 7px;
+
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.cc-express-point .suggestions {
+    max-height: 150px;
+
+    margin: 0;
+    padding: 0;
+
+    overflow-y: auto;
+}
+
+.cc-express-point .suggestions li {
+    padding: 0;
+}
+
+.cc-express-point .suggestions li button {
+    width: 100%;
+
+    padding: 10px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 0;
+
+    text-align: left;
+    font-family: inherit;
+    font-size: 13px;
+
+    cursor: pointer;
+}
+
+/* Полный список сохранённых адресов */
+
+.cc-express-address-list {
+    display: flex;
+    flex-direction: column;
+
+    gap: 8px;
+}
+
+.cc-express-address-item {
+    display: flex;
+    align-items: center;
+
+    gap: 10px;
+
+    width: 100%;
+    min-width: 0;
+
+    padding: 12px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 14px;
+
+    font-family: inherit;
+    text-align: left;
+
+    cursor: pointer;
+}
+
+.cc-express-address-item > span {
+    display: flex;
+    flex-direction: column;
+
+    flex: 1;
+    min-width: 0;
+
+    gap: 4px;
+}
+
+.cc-express-address-item small {
+    color: var(--cc-muted);
+
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+/* Стоимость */
+
+.cc-express-price {
+    display: flex;
+    flex-direction: column;
+
+    gap: 6px;
+}
+
+.cc-express-price > label {
+    color: var(--cc-muted);
+
+    font-size: 12px;
+
+    text-align: center;
+}
+
+.cc-express-price__input {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    gap: 5px;
+
+    padding: 12px;
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 17px;
+}
+
+.cc-express-price__input input {
+    width: 100%;
+    max-width: 170px;
+    min-width: 0;
+
+    padding: 0;
+
+    color: var(--cc-text);
+    background: transparent;
+
+    border: none;
+
+    font-family: inherit;
+    font-size: 36px;
+    font-weight: 650;
+
+    text-align: center;
+
+    font-variant-numeric: tabular-nums;
+
+    outline: none;
+
+    appearance: textfield;
+    -moz-appearance: textfield;
+}
+
+.cc-express-price__input input::-webkit-inner-spin-button,
+.cc-express-price__input input::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.cc-express-price__input > span {
+    color: var(--cc-muted);
+
+    font-size: 24px;
+}
+
+.cc-express-recommended {
+    display: flex;
+    align-items: center;
+
+    gap: 8px;
+
+    width: 100%;
+
+    padding: 11px;
+
+    color: var(--cc-primary);
+    background: var(--cc-primary-soft);
+
+    border: 0;
+    border-radius: 12px;
+
+    font-family: inherit;
+    font-size: 12px;
+
+    text-align: left;
+
+    cursor: pointer;
+}
+
+.cc-express-recommended > span {
+    flex: 1;
+}
+
+.cc-express-recommended > strong {
+    font-size: 15px;
+    font-weight: 650;
+
+    white-space: nowrap;
+}
+
+.cc-express-price-warning {
+    padding: 9px 10px;
+
+    color: var(--cc-warning);
+    background: var(--cc-surface-soft);
+
+    border-radius: 10px;
+
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+html .cc-order-composer-content
+.cc-express-comment {
+    min-height: 66px;
+
+    resize: vertical;
+
+    line-height: 1.4;
+}
+
+.cc-express-payment-info {
+    display: flex;
+    align-items: center;
+
+    gap: 9px;
+
+    color: var(--cc-muted);
+
+    font-size: 13px;
+}
+
+/* Итоговая проверка */
+
+.cc-express-review {
+    display: flex;
+    flex-direction: column;
+
+    min-width: 0;
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 17px;
+}
+
+.cc-express-review__row {
+    display: flex;
+    align-items: center;
+
+    gap: 11px;
+
+    width: 100%;
+    min-width: 0;
+
+    padding: 11px 12px;
+
+    color: var(--cc-text);
+    background: transparent;
+
+    border: 0;
+
+    text-align: left;
+    font-family: inherit;
+
+    cursor: pointer;
+}
+
+.cc-express-review__row
++ .cc-express-review__row {
+    border-top: 1px solid var(--cc-border);
+}
+
+.cc-express-review__row > svg {
+    flex-shrink: 0;
+}
+
+.cc-express-review__row > svg:last-child {
+    color: var(--cc-muted);
+}
+
+.cc-express-review__text,
+.cc-express-review__route {
+    display: flex;
+    flex-direction: column;
+
+    flex: 1;
+    min-width: 0;
+
+    gap: 5px;
+
+    overflow-wrap: anywhere;
+}
+
+.cc-express-review__text strong {
+    font-size: 15px;
+    font-weight: 650;
+}
+
+.cc-express-review__text small,
+.cc-express-review__route small {
+    font-size: 12px;
+
+    color: var(--cc-muted);
+}
+
+.cc-express-review__route > div {
+    display: flex;
+    align-items: center;
+
+    gap: 8px;
+
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.cc-express-review__route > div > span:last-child {
+    min-width: 0;
+
+    overflow-wrap: anywhere;
+}
+
+.cc-express-review__text
+.cc-express-review__price {
+    font-size: 25px;
+
+    font-variant-numeric: tabular-nums;
+}
+
+.cc-express-review__comment {
+    font-size: 13px;
+    line-height: 1.4;
+
+    white-space: pre-wrap;
+}
+
+.cc-express-free {
+    color: var(--cc-muted);
+
+    font-size: 12px;
+
+    text-align: center;
+}
+
+/* Компактный прогресс только для экспресс-заказов */
+
+.cc-order-wizard:has(.cc-express-composer)
+.cc-order-wizard__progress {
+    margin: 2px 0 10px;
+}
+
+.cc-order-wizard:has(.cc-express-composer)
+.cc-order-wizard__progress-item {
+    gap: 4px;
+
+    padding: 6px 2px;
+
+    font-size: 10px;
+}
+
+.cc-order-wizard:has(.cc-express-composer)
+.cc-order-wizard__number {
+    width: 22px;
+    height: 22px;
+}
+
+.cc-order-wizard:has(.cc-express-composer)
+.cc-order-wizard__heading {
+    margin-bottom: 10px;
+    font-size: 19px;
+}
+
+@media (max-height: 700px) {
+    .cc-express-step {
+        gap: 9px;
+    }
+
+    html .cc-order-composer-content
+    .cc-express-type {
+        min-height: 90px;
+
+        padding: 9px 7px;
+    }
+
+    .cc-express-point {
+        gap: 5px;
+    }
+
+    .cc-express-review__row {
+        padding: 9px 10px;
+    }
+
+    .cc-express-price__input {
+        padding: 8px;
+    }
+}

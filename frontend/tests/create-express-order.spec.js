@@ -47,6 +47,7 @@ async function setFakeAuth(page) {
 
 async function setupExpressMocks(page, options = {}) {
     const {
+        profileBody = testUser,
         savedItems = savedAddresses,
         createOrderBody = {
             success: true,
@@ -151,7 +152,7 @@ async function setupExpressMocks(page, options = {}) {
         await route.fulfill({
             status: 200,
             contentType: "application/json",
-            body: JSON.stringify(testUser),
+            body: JSON.stringify(profileBody),
         });
     });
 
@@ -854,4 +855,231 @@ test.describe("CreateExpressOrder", () => {
             }
         );
     });
+
+    test(
+        "подставляет точку А из сохранённого местоположения профиля",
+        async ({ page }) => {
+            await openExpressPage(page, {
+                profileBody: {
+                    ...testUser,
+
+                    locationAddress:
+                        "Симферополь, улица Пушкина, 1",
+
+                    locationLat:
+                        44.9521,
+
+                    locationLng:
+                        34.1024,
+                },
+            });
+
+            await goToExpressStep(page, 2);
+
+            await expect(
+                page.locator("#express-from")
+            ).toHaveValue(
+                "Симферополь, улица Пушкина, 1"
+            );
+
+            await expect(
+                page.locator("#express-to")
+            ).toHaveValue("");
+
+            await expect(
+                page.getByText(
+                    "Местоположение из профиля"
+                )
+            ).toBeVisible();
+        }
+    );
+
+    test(
+        "позволяет использовать сохранённые адреса для обеих точек",
+        async ({ page }) => {
+            await goToExpressStep(page, 2);
+
+            await page.getByRole("button", {
+                name: "Откуда: Дом",
+                exact: true,
+            }).click();
+
+            await page.getByRole("button", {
+                name: "Куда: Работа",
+                exact: true,
+            }).click();
+
+            await expect(
+                page.locator("#express-from")
+            ).toHaveValue(
+                savedAddresses[0].address
+            );
+
+            await expect(
+                page.locator("#express-to")
+            ).toHaveValue(
+                savedAddresses[1].address
+            );
+
+            await expect(
+                page.locator(".exo-note")
+            ).toContainText(
+                /7[.,]8 км/
+            );
+        }
+    );
+
+    test(
+        "меняет местами адреса А и Б",
+        async ({ page }) => {
+            await goToExpressStep(page, 2);
+
+            await page.getByRole("button", {
+                name: "Откуда: Дом",
+            }).click();
+
+            await page.getByRole("button", {
+                name: "Куда: Работа",
+            }).click();
+
+            await page.getByRole("button", {
+                name: "Поменять точки А и Б местами",
+            }).click();
+
+            await expect(
+                page.locator("#express-from")
+            ).toHaveValue(
+                savedAddresses[1].address
+            );
+
+            await expect(
+                page.locator("#express-to")
+            ).toHaveValue(
+                savedAddresses[0].address
+            );
+        }
+    );
+
+    test(
+        "сохраняет выбранную опцию при переходах между шагами",
+        async ({ page }) => {
+            await clickCourierType(page);
+
+            await page.getByRole("button", {
+                name: "Документы",
+                exact: true,
+            }).click();
+
+            await goToExpressStep(page, 2);
+
+            await goToExpressStep(page, 1);
+
+            await expect(
+                page.getByRole("button", {
+                    name: "Документы",
+                    exact: true,
+                })
+            ).toHaveAttribute(
+                "aria-pressed",
+                "true"
+            );
+        }
+    );
+
+    test(
+        "сохраняет комментарий на третьем шаге",
+        async ({ page }) => {
+            await goToExpressStep(page, 3);
+
+            await page.getByRole("textbox", {
+                name: "Комментарий к экспресс-заказу",
+            }).fill("Позвонить заранее");
+
+            await goToExpressStep(page, 4);
+
+            await expect(
+                page.getByText(
+                    "Позвонить заранее",
+                    {
+                        exact: true,
+                    }
+                )
+            ).toBeVisible();
+
+            await page.getByRole("button", {
+                name: "Изменить комментарий",
+                exact: true,
+            }).click();
+
+            await expect(
+                page.getByRole("textbox", {
+                    name: "Комментарий к экспресс-заказу",
+                })
+            ).toHaveValue(
+                "Позвонить заранее"
+            );
+        }
+    );
+
+    test(
+        "компактный мастер не требует вертикальной прокрутки на обычном смартфоне",
+        async ({ page }) => {
+            await page.setViewportSize({
+                width: 390,
+                height: 844,
+            });
+
+            await goToExpressStep(page, 2);
+
+            await page.getByRole("button", {
+                name: "Откуда: Дом",
+            }).click();
+
+            await page.getByRole("button", {
+                name: "Куда: Работа",
+            }).click();
+
+            await goToExpressStep(page, 3);
+
+            await page.locator("#express-price")
+                .fill("700");
+
+            await page.getByRole("textbox", {
+                name: "Комментарий к экспресс-заказу",
+            }).fill("Подъезд 2");
+
+            for (const step of [1, 2, 3, 4]) {
+                const dialog =
+                    await goToExpressStep(
+                        page,
+                        step
+                    );
+
+                const body =
+                    dialog.locator(
+                        ".cc-sheet__body"
+                    );
+
+                await expect.poll(
+                    async () =>
+                        body.evaluate(
+                            (element) =>
+                                element.scrollHeight -
+                                element.clientHeight
+                        )
+                ).toBeLessThanOrEqual(4);
+
+                await expect(
+                    dialog.getByRole("button", {
+                        name:
+                            step === 4
+                                ? "Создать заказ"
+                                : "Далее",
+
+                        exact: true,
+                    })
+                ).toBeInViewport();
+            }
+        }
+    );
 });
