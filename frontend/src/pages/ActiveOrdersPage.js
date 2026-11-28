@@ -477,12 +477,7 @@ const ActiveOrdersPage = () => {
     const [correctionSubmitting, setCorrectionSubmitting] =
         useState(false);
 
-    const [pendingSigningActs, setPendingSigningActs] = useState([]);
-    const [missingCompletionActs, setMissingCompletionActs] =
-        useState([]);
     const [signingAct, setSigningAct] = useState(null);
-    const [documentsSheetOpen, setDocumentsSheetOpen] =
-        useState(false);
 
 
     const [photoUploading, setPhotoUploading] = useState({});
@@ -1347,50 +1342,7 @@ const ActiveOrdersPage = () => {
     };
 
 
-    const fetchPendingSigningActs = async () => {
-        try {
-            const response = await axiosInstance.get(
-                "/orders/pending-act-signatures"
-            );
 
-            setPendingSigningActs(
-                Array.isArray(response.data?.acts)
-                    ? response.data.acts
-                    : []
-            );
-
-            setMissingCompletionActs(
-                Array.isArray(response.data?.missingOrderIds)
-                    ? response.data.missingOrderIds
-                    : []
-            );
-        } catch (error) {
-            console.error(
-                "Не удалось загрузить неподписанные акты:",
-                error
-            );
-        }
-    };
-
-    const retryCompletionAct = async (orderId) => {
-        try {
-            const response = await axiosInstance.post(
-                `/orders/${orderId}/ensure-completion-act`,
-                {}
-            );
-
-            await fetchPendingSigningActs();
-
-            if (response.data?.act) {
-                setSigningAct(response.data.act);
-            }
-        } catch (error) {
-            alert(
-                error.response?.data?.message ||
-                "Не удалось сформировать акт"
-            );
-        }
-    };
 
 
     const fetchActiveOrders = async () => {
@@ -1456,7 +1408,6 @@ const ActiveOrdersPage = () => {
 
             setOrders(filteredOrders);
 
-            await fetchPendingSigningActs();
 
             // подгрузим данные по спорам
             const disputeEntries =
@@ -3172,7 +3123,10 @@ const ActiveOrdersPage = () => {
                                     key={signingAct.id}
                                     assignment={signingAct}
                                     defaultOpened
-                                    onSigned={fetchPendingSigningActs}
+                                    onSigned={async () => {
+                                        setSigningAct(null);
+                                        await fetchActiveOrders();
+                                    }}
                                 />
 
                                 <button
@@ -3244,81 +3198,7 @@ const ActiveOrdersPage = () => {
                     </BottomSheet>
 
 
-<BottomSheet
-    open={documentsSheetOpen}
-    onClose={() => setDocumentsSheetOpen(false)}
-    title="Документы заказов"
-    className="cc-active-documents-sheet"
-    footer={
-        <Button
-            fullWidth
-            variant="secondary"
-            onClick={() => setDocumentsSheetOpen(false)}
-        >
-            Закрыть
-        </Button>
-    }
->
-    <div className="cc-active-documents-list">
 
-        <p>
-            Здесь находятся документы завершённых
-            заказов, которые необходимо сформировать
-            или подписать.
-        </p>
-
-{pendingSigningActs.map((act) => (
-                                        <div
-                                            key={act.id}
-                                            className="completion-signing-queue__item"
-                                        >
-                                            <div>
-                                                <strong>
-                                                    Акт по заказу №{act.orderId}
-                                                </strong>
-
-                                                <small>
-                                                    {act.documentNumber}
-                                                </small>
-                                            </div>
-
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-        setDocumentsSheetOpen(false);
-        setSigningAct(act);
-    }}
-                                            >
-                                                Открыть акт
-                                            </button>
-                                        </div>
-                                    ))}
-
-                                    {missingCompletionActs.map((orderId) => (
-                                        <div
-                                            key={`missing-${orderId}`}
-                                            className="completion-signing-queue__item"
-                                        >
-                <span>
-                    Документ по заказу №{orderId}
-                    ещё не сформирован
-                </span>
-
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-        setDocumentsSheetOpen(false);
-        retryCompletionAct(orderId);
-    }}
-                                            >
-                                                Сформировать акт
-                                            </button>
-                                        </div>
-                                    ))}
-
-
-    </div>
-</BottomSheet>
 
 {/* Images Modal */}
                     <Modal

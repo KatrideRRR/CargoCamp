@@ -782,3 +782,41 @@ html .cc-history-review-sheet
         transition: none;
     }
 }
+/* Recovery of missing completion documents */
+
+.cc-history-ensure-act {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+
+    padding: 14px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 14px;
+}
+
+.cc-history-ensure-act > svg {
+    color: var(--cc-muted);
+}
+
+.cc-history-ensure-act > strong {
+    font-size: 15px;
+    font-weight: 650;
+}
+
+.cc-history-ensure-act > p {
+    margin: 0;
+    color: var(--cc-muted);
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+.cc-history-ensure-act .cc-history-act-error {
+    padding: 12px;
+    color: var(--cc-danger);
+    background: var(--cc-danger-soft);
+    border-radius: 10px;
+}
