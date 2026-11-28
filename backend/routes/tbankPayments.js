@@ -980,15 +980,17 @@ router.post("/webhook", async (req, res) => {
              * идемпотентность BusinessCash должна
              * обеспечиваться по provider + paymentId.
              */
-            void sendBusinessCashPayment({
-                provider: "tbank",
-                paymentId,
-                kind: type,
-                amountKopecks,
-                userId,
-                orderId: null,
-                occurredAt: new Date().toISOString(),
-            });
+            if (!isDebtPaymentIntent) {
+                void sendBusinessCashPayment({
+                    provider: "tbank",
+                    paymentId,
+                    kind: type,
+                    amountKopecks,
+                    userId,
+                    orderId: null,
+                    occurredAt: new Date().toISOString(),
+                });
+            }
 
 
             if (!result.duplicate) {

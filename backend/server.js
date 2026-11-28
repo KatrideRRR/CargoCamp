@@ -523,7 +523,63 @@ const debtPaymentRecoveryTimer =
     );
 
 debtPaymentRecoveryTimer.unref();
+
+const {
+    recoverDebtBusinessCashExports,
+} = require("./services/debtBusinessCashExportService");
+
+async function runDebtBusinessCashRecovery() {
+    try {
+        const result =
+            await recoverDebtBusinessCashExports({
+                limit: 10,
+            });
+
+        if (
+            result.exported > 0 ||
+            result.errors > 0
+        ) {
+            console.info(
+                "[DebtBusinessCash]",
+                {
+                    exported:
+                    result.exported,
+
+                    errors:
+                    result.errors,
+                }
+            );
+        }
+
+    } catch (error) {
+        console.error(
+            "[DebtBusinessCash] Recovery failed:",
+            {
+                code:
+                    error?.code ||
+                    error?.name ||
+                    "Error",
+            }
+        );
+    }
+}
+
+const debtBusinessCashTimer =
+    setInterval(
+        () => {
+            void runDebtBusinessCashRecovery();
+        },
+        60 * 1000
+    );
+
+debtBusinessCashTimer.unref();
+
 server.listen(PORT, "0.0.0.0", () => {
     void runDebtPaymentRecovery();
-    console.log(`Server running on http://0.0.0.0:${PORT}`);
+
+    void runDebtBusinessCashRecovery();
+
+    console.log(
+        `Server running on http://0.0.0.0:${PORT}`
+    );
 });

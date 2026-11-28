@@ -1590,8 +1590,8 @@ router.post("/yookassa/webhook", async (req, res) => {
             }
 
             if (
-                meta.type ===
-                "debt"
+                meta.type === "debt" &&
+                !meta.debtIntentId
             ) {
                 businessCashKind =
                     "debt";
