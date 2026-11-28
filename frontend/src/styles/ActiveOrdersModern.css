@@ -815,3 +815,137 @@ html .cc-active-dispute-sheet
         font-size: 11px;
     }
 }
+
+/* Документы, ожидающие оформления */
+
+html .cc-active-modern
+.cc-active-documents-button {
+    display: flex;
+    align-items: center;
+
+    gap: 12px;
+
+    width: 100%;
+
+    padding: 12px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 15px;
+
+    text-align: left;
+
+    cursor: pointer;
+}
+
+.cc-active-documents-icon {
+    display: grid;
+    place-items: center;
+
+    width: 44px;
+    height: 44px;
+
+    flex-shrink: 0;
+
+    color: var(--cc-info);
+    background: var(--cc-info-soft);
+
+    border-radius: 12px;
+}
+
+.cc-active-documents-text {
+    display: flex;
+    flex-direction: column;
+
+    flex: 1;
+    min-width: 0;
+
+    gap: 5px;
+}
+
+.cc-active-documents-text strong {
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.cc-active-documents-text small {
+    color: var(--cc-muted);
+
+    font-size: 12px;
+}
+
+.cc-active-documents-button > svg {
+    flex-shrink: 0;
+
+    color: var(--cc-muted);
+}
+
+/* Список документов внутри шторки */
+
+.cc-active-documents-list {
+    display: flex;
+    flex-direction: column;
+
+    gap: 10px;
+}
+
+.cc-active-documents-list > p {
+    margin: 0 0 5px;
+
+    color: var(--cc-muted);
+
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+html .cc-active-documents-sheet
+.completion-signing-queue__item {
+    display: flex;
+    flex-direction: column;
+
+    align-items: stretch;
+
+    gap: 10px;
+
+    min-width: 0;
+
+    padding: 13px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 14px;
+
+    overflow-wrap: anywhere;
+}
+
+.cc-active-documents-sheet
+.completion-signing-queue__item small {
+    display: block;
+
+    margin-top: 5px;
+
+    color: var(--cc-muted);
+}
+
+html .cc-active-documents-sheet
+.completion-signing-queue__item button {
+    width: 100%;
+    min-height: 44px;
+
+    padding: 10px;
+
+    color: var(--cc-on-primary);
+    background: var(--cc-primary);
+
+    border: 0;
+    border-radius: 11px;
+
+    font-size: 13px;
+    font-weight: 600;
+
+    cursor: pointer;
+}

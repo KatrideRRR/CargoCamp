@@ -481,6 +481,9 @@ const ActiveOrdersPage = () => {
     const [missingCompletionActs, setMissingCompletionActs] =
         useState([]);
     const [signingAct, setSigningAct] = useState(null);
+    const [documentsSheetOpen, setDocumentsSheetOpen] =
+        useState(false);
+
 
     const [photoUploading, setPhotoUploading] = useState({});
     const [startingWork, setStartingWork] = useState({});
@@ -1810,60 +1813,37 @@ const ActiveOrdersPage = () => {
                             )}
 
 
-                            {(pendingSigningActs.length > 0 ||
-                                missingCompletionActs.length > 0) && (
-                                <section className="completion-signing-queue">
-                                    <h3>Оформление завершённых заказов</h3>
 
-                                    <p>
-                                        Эти действия доступны здесь.
-                                        Переходить в историю заказов не требуется.
-                                    </p>
+{(pendingSigningActs.length > 0 ||
+    missingCompletionActs.length > 0) && (
 
-                                    {pendingSigningActs.map((act) => (
-                                        <div
-                                            key={act.id}
-                                            className="completion-signing-queue__item"
-                                        >
-                                            <div>
-                                                <strong>
-                                                    Акт по заказу №{act.orderId}
-                                                </strong>
+    <button
+        type="button"
+        className="cc-active-documents-button"
+        onClick={() => setDocumentsSheetOpen(true)}
+    >
+        <span className="cc-active-documents-icon">
+            <FileText size={23} strokeWidth={1.8} />
+        </span>
 
-                                                <small>
-                                                    {act.documentNumber}
-                                                </small>
-                                            </div>
+        <span className="cc-active-documents-text">
+            <strong>Документы требуют внимания</strong>
 
-                                            <button
-                                                type="button"
-                                                onClick={() => setSigningAct(act)}
-                                            >
-                                                Открыть акт
-                                            </button>
-                                        </div>
-                                    ))}
+            <small>
+                Ожидают оформления: {
+                    pendingSigningActs.length +
+                    missingCompletionActs.length
+                }
+            </small>
+        </span>
 
-                                    {missingCompletionActs.map((orderId) => (
-                                        <div
-                                            key={`missing-${orderId}`}
-                                            className="completion-signing-queue__item"
-                                        >
-                <span>
-                    Документ по заказу №{orderId}
-                    ещё не сформирован
-                </span>
+        <ChevronRight
+            size={20}
+            aria-hidden="true"
+        />
+    </button>
+)}
 
-                                            <button
-                                                type="button"
-                                                onClick={() => retryCompletionAct(orderId)}
-                                            >
-                                                Сформировать акт
-                                            </button>
-                                        </div>
-                                    ))}
-                                </section>
-                            )}
 
 
                             <div className="active-orders-topbar">
@@ -3294,6 +3274,83 @@ const ActiveOrdersPage = () => {
                             {activeConfirmation?.message}
                         </p>
                     </BottomSheet>
+
+
+<BottomSheet
+    open={documentsSheetOpen}
+    onClose={() => setDocumentsSheetOpen(false)}
+    title="Документы заказов"
+    className="cc-active-documents-sheet"
+    footer={
+        <Button
+            fullWidth
+            variant="secondary"
+            onClick={() => setDocumentsSheetOpen(false)}
+        >
+            Закрыть
+        </Button>
+    }
+>
+    <div className="cc-active-documents-list">
+
+        <p>
+            Здесь находятся документы завершённых
+            заказов, которые необходимо сформировать
+            или подписать.
+        </p>
+
+{pendingSigningActs.map((act) => (
+                                        <div
+                                            key={act.id}
+                                            className="completion-signing-queue__item"
+                                        >
+                                            <div>
+                                                <strong>
+                                                    Акт по заказу №{act.orderId}
+                                                </strong>
+
+                                                <small>
+                                                    {act.documentNumber}
+                                                </small>
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+        setDocumentsSheetOpen(false);
+        setSigningAct(act);
+    }}
+                                            >
+                                                Открыть акт
+                                            </button>
+                                        </div>
+                                    ))}
+
+                                    {missingCompletionActs.map((orderId) => (
+                                        <div
+                                            key={`missing-${orderId}`}
+                                            className="completion-signing-queue__item"
+                                        >
+                <span>
+                    Документ по заказу №{orderId}
+                    ещё не сформирован
+                </span>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+        setDocumentsSheetOpen(false);
+        retryCompletionAct(orderId);
+    }}
+                                            >
+                                                Сформировать акт
+                                            </button>
+                                        </div>
+                                    ))}
+
+
+    </div>
+</BottomSheet>
 
 {/* Images Modal */}
                     <Modal
