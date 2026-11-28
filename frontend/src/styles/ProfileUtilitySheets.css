@@ -1,140 +1,382 @@
-/* CargoCamp — profile utility sheets */
+/* CargoCamp — information screens */
 
-.cc-information-embedded {
+html .cc-information-embedded {
     width: 100%;
     min-width: 0;
     color: var(--cc-text);
+    font-family: var(--cc-font-family);
+    box-sizing: border-box;
 }
 
-.cc-information-menu {
+html .cc-information-embedded .cc-information-menu {
     overflow: hidden;
+    background: var(--cc-surface-soft);
     border: 1px solid var(--cc-border);
     border-radius: 17px;
-    background: var(--cc-surface-soft);
 }
 
-.cc-information-menu > * {
-    min-width: 0;
-}
-
-html .cc-information-embedded
-:is(
-    .info-page-container,
-    .info-page-card,
-    .info-card,
-    .info-footer-card,
-    .info-section
-) {
+html .cc-information-menu .cc-settings-row {
     width: 100%;
-    max-width: 100%;
     min-width: 0;
-    min-height: 0;
-    margin: 0;
-    padding: 12px;
+    min-height: 66px;
+
+    padding: 11px 12px;
+    gap: 11px;
+
+    background: transparent;
     color: var(--cc-text);
-    background: var(--cc-surface-soft);
-    border-color: var(--cc-border);
-    border-radius: 14px;
+
+    border: 0;
+    border-radius: 0;
     box-shadow: none;
-    box-sizing: border-box;
+
+    text-align: left;
+}
+
+html .cc-information-menu .cc-settings-row + .cc-settings-row {
+    border-top: 1px solid var(--cc-border);
+}
+
+html .cc-information-menu .cc-settings-row__icon {
+    display: grid;
+    place-items: center;
+
+    width: 36px;
+    height: 36px;
+
+    flex-shrink: 0;
+
+    color: var(--cc-info);
+    background: var(--cc-info-soft);
+
+    border-radius: 11px;
+}
+
+html .cc-information-menu .cc-settings-row__icon svg {
+    width: 19px;
+    height: 19px;
+}
+
+html .cc-information-menu .cc-settings-row__main {
+    min-width: 0;
+    flex: 1;
+}
+
+html .cc-information-menu .cc-settings-row__title {
+    color: var(--cc-text);
+    font-size: 14px;
+    font-weight: 600;
+    white-space: normal;
     overflow-wrap: anywhere;
 }
 
-html .cc-information-embedded .info-page-container {
-    background: transparent;
-    padding: 0;
-    border: 0;
-}
-
-html .cc-information-embedded .info-page-card {
-    padding: 4px;
-    background: transparent;
-    border: 0;
-}
-
-html .cc-information-embedded .info-section {
-    margin-bottom: 10px;
-}
-
-html .cc-information-embedded
-:is(
-    .info-title,
-    .info-card-title,
-    .info-section-title,
-    .info-subhead,
-    .tariff-name,
-    .tariff-price
-) {
-    color: var(--cc-text);
-}
-
-html .cc-information-embedded
-:is(
-    .info-subtitle,
-    .info-card-text,
-    .info-text,
-    .info-list,
-    .tariff-desc,
-    .info-note
-) {
-    color: var(--cc-text-secondary);
-    font-size: 13px;
-    line-height: 1.55;
-}
-
-html .cc-information-embedded .info-title {
-    font-size: 20px;
-}
-
-html .cc-information-embedded .info-section-title {
-    font-size: 16px;
-}
-
-html .cc-information-embedded .tariff-item {
-    margin: 8px 0;
-    padding: 11px;
-    color: var(--cc-text);
-    background: var(--cc-surface);
-    border: 1px solid var(--cc-border);
-    border-radius: 12px;
-    box-shadow: none;
-}
-
-html .cc-information-embedded .tariff-price {
-    font-size: 17px;
-    font-weight: 650;
-}
-
-html .cc-information-embedded .info-footer-row {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    padding: 10px 0;
-    border-color: var(--cc-border);
-}
-
-html .cc-information-embedded .info-footer-row .k {
+html .cc-information-menu .cc-settings-row__description {
+    color: var(--cc-muted);
     font-size: 11px;
+    line-height: 1.4;
+}
+
+html .cc-information-menu .cc-settings-row__chevron {
+    flex-shrink: 0;
     color: var(--cc-muted);
 }
 
-html .cc-information-embedded .info-footer-row .v {
+/* Услуги и цены — без оболочки отдельной страницы */
+
+html .cc-information-embedded .info-page-container,
+html .cc-information-embedded .info-page-container .info-page-card {
+    display: block;
+
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+
+    height: auto;
+    min-height: 0;
+
+    padding: 0;
+    margin: 0;
+
+    background: transparent;
     color: var(--cc-text);
+
+    border: 0;
+    border-radius: 0;
+
+    box-shadow: none;
+
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+
+    overflow: visible;
+    box-sizing: border-box;
+}
+
+html .cc-information-embedded
+:is(.info-page-card, .info-card, .tariff-item)::after {
+    content: none;
+    display: none;
+}
+
+html .cc-information-embedded .info-title {
+    margin: 6px 0 10px;
+    color: var(--cc-text);
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -.025em;
+}
+
+html .cc-information-embedded
+:is(.info-subtitle, .info-text, .info-list, .tariff-desc, .info-note) {
+    color: var(--cc-text-secondary);
     font-size: 13px;
+    line-height: 1.6;
+}
+
+html .cc-information-embedded .info-section {
+    min-width: 0;
+
+    margin: 12px 0;
+    padding: 13px;
+
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 15px;
+}
+
+html .cc-information-embedded .info-section:first-of-type {
+    margin-top: 12px;
+    padding-top: 13px;
+    border-top: 1px solid var(--cc-border);
+}
+
+html .cc-information-embedded
+:is(.info-section-title, .info-subhead, .info-card-title) {
+    margin: 0 0 9px;
+    color: var(--cc-text);
+    font-size: 15px;
+    font-weight: 650;
+}
+
+html .cc-information-embedded .info-subhead {
+    margin-top: 14px;
+}
+
+html .cc-information-embedded .tariff-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+}
+
+html .cc-information-embedded .info-page-container .tariff-item,
+html .cc-information-embedded .info-page-container .tariff-item:hover {
+    display: block;
+    min-width: 0;
+
+    padding: 12px;
+    margin: 0;
+
+    color: var(--cc-text);
+    background: var(--cc-surface);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+
+    box-shadow: none;
+    transform: none;
+
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+html .cc-information-embedded .tariff-name {
+    color: var(--cc-text);
+    font-size: 14px;
+    font-weight: 650;
     overflow-wrap: anywhere;
+}
+
+html .cc-information-embedded .info-page-container .tariff-price {
+    display: inline-block;
+
+    width: auto;
+    max-width: 100%;
+
+    margin: 8px 0;
+    padding: 0;
+
+    color: var(--cc-text);
+    background: transparent;
+
+    border: 0;
+    box-shadow: none;
+
+    font-size: 20px;
+    font-weight: 700;
+
+    overflow-wrap: anywhere;
+}
+
+html .cc-information-embedded .info-page-container code {
+    color: var(--cc-text);
+    background: var(--cc-surface);
+    border-color: var(--cc-border);
+}
+
+html .cc-information-embedded
+:is(.info-text, .info-list) :is(strong, b) {
+    color: var(--cc-text);
+}
+
+/* Контакты и реквизиты */
+
+html .cc-information-contacts .info-footer-card {
+    width: 100%;
+    min-width: 0;
+
+    padding: 4px 13px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 16px;
+
+    box-shadow: none;
+
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+html .cc-information-contacts .info-footer-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+
+    gap: 5px;
+
+    padding: 13px 0;
+    border-bottom: 1px solid var(--cc-border);
+}
+
+html .cc-information-contacts .info-footer-row:last-child {
+    border-bottom: 0;
+}
+
+html .cc-information-contacts .info-footer-row .k {
+    color: var(--cc-muted);
+    font-size: 11px;
+    font-weight: 500;
+}
+
+html .cc-information-contacts .info-footer-row .v {
+    max-width: 100%;
+    color: var(--cc-text);
+    font-size: 14px;
+    font-weight: 550;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+html .cc-information-contacts a {
+    color: var(--cc-info);
+}
+
+/* Как работает CargoCamp */
+
+html .cc-information-about .info-card,
+html .cc-information-about .info-card:hover {
+    padding: 14px;
+
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 16px;
+
+    box-shadow: none;
+    transform: none;
+
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+html .cc-information-about .info-pill {
+    color: var(--cc-muted);
+    background: var(--cc-surface);
+    border: 1px solid var(--cc-border);
+    box-shadow: none;
+    font-size: 11px;
+}
+
+/* Юридические документы */
+
+html .cc-information-embedded .cc-profile-legal-document {
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    color: var(--cc-text);
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+}
+
+html .cc-information-embedded
+:is(.cc-public-offer, .cc-privacy-policy, .info-offer-archive-content) {
+    min-width: 0;
+    color: var(--cc-text-secondary);
+    font-size: 13px;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+}
+
+html .cc-information-embedded
+:is(.cc-public-offer, .cc-privacy-policy, .info-offer-archive-content) h4 {
+    margin: 18px 0 8px;
+    color: var(--cc-text);
+    font-size: 15px;
+    font-weight: 650;
+}
+
+html .cc-information-embedded
+:is(.cc-public-offer, .cc-privacy-policy, .info-offer-archive-content) p {
+    margin: 0 0 10px;
+    color: var(--cc-text-secondary);
+}
+
+html .cc-information-embedded .cc-offer-version {
+    padding: 12px;
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
 }
 
 html .cc-information-embedded .info-offer-archive {
     padding: 12px;
+    margin-top: 16px;
+
+    background: var(--cc-surface-soft);
     border: 1px solid var(--cc-border);
     border-radius: 12px;
-    color: var(--cc-text);
-    background: var(--cc-surface-soft);
 }
 
-.cc-information-embedded .info-safe-area {
+html .cc-information-embedded .info-offer-archive summary {
+    color: var(--cc-info);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+html .cc-information-embedded a {
+    color: var(--cc-info);
+}
+
+html .cc-information-embedded .info-safe-area {
     display: none;
 }
+
 
 /* Чат поддержки внутри BottomSheet */
 
