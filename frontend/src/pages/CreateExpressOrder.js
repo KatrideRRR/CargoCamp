@@ -333,43 +333,117 @@ const CreateExpressOrder = () => {
     };
 
     const fetchSuggest = (kind, query) => {
-        if (!apiKey) return; // REACT_APP_YANDEX_API_KEY
+        if (!apiKey) return;
+
         const q = String(query || "").trim();
+
+        clearTimeout(suggestTimerRef.current[kind]);
+
+        suggestAbortRef.current[kind]?.abort();
+
         if (q.length < 3) {
             clearSuggest(kind);
             return;
         }
 
-        // debounce
-        const t = suggestTimerRef.current[kind];
-        if (t) clearTimeout(t);
+        // Для пункта B предпочтительна окрестность
+        // уже выбранного пункта A.
+        const lat = toNum(form.fromLat);
+        const lng = toNum(form.fromLng);
+
+        const hasCenter =
+            lat !== null &&
+            lng !== null &&
+            Math.abs(lat) <= 90 &&
+            Math.abs(lng) <= 180;
 
         suggestTimerRef.current[kind] = setTimeout(async () => {
+            const ctrl = new AbortController();
+            suggestAbortRef.current[kind] = ctrl;
+
             try {
-                // abort previous request for this field
-                const prevCtrl = suggestAbortRef.current[kind];
-                if (prevCtrl) prevCtrl.abort();
+                const params = new URLSearchParams({
+                    apikey: apiKey,
+                    geocode: q,
+                    format: "json",
+                    results: "8",
+                    lang: "ru_RU",
+                });
 
-                const ctrl = new AbortController();
-                suggestAbortRef.current[kind] = ctrl;
+                if (hasCenter) {
+                    params.set("ll", `${lng},${lat}`);
+                    params.set("spn", "0.8,0.6");
+                    params.set("rspn", "1");
+                }
 
-                const url =
-                    `https://geocode-maps.yandex.ru/1.x/?apikey=${apiKey}` +
-                    `&geocode=${encodeURIComponent(q)}` +
-                    `&format=json&results=8&kind=house`;
+                const request = async () => {
+                    const response = await fetch(
+                        `https://geocode-maps.yandex.ru/1.x/?${params}`,
+                        { signal: ctrl.signal }
+                    );
 
-                const r = await fetch(url, { signal: ctrl.signal });
-                const data = await r.json();
+                    if (!response.ok) {
+                        throw new Error(
+                            `Geocoder HTTP ${response.status}`
+                        );
+                    }
 
-                const items = parseYandexGeocoderSuggestions(data);
+                    return parseYandexGeocoderSuggestions(
+                        await response.json()
+                    );
+                };
 
-                // уберем дубли
-                const uniq = Array.from(new Map(items.map((x) => [x.label, x])).values());
+                let items = await request();
 
-                setAddrSug((p) => ({ ...p, [kind]: uniq }));
-            } catch (e) {
-                if (e?.name === "AbortError") return;
-                console.error("suggest error:", e);
+                // Если поблизости нет совпадений,
+                // разрешаем поиск дальних адресов.
+                if (hasCenter && items.length === 0) {
+                    params.delete("rspn");
+                    items = await request();
+                }
+
+                if (
+                    ctrl.signal.aborted ||
+                    suggestAbortRef.current[kind] !== ctrl
+                ) {
+                    return;
+                }
+
+                const unique = Array.from(
+                    new Map(
+                        items.map(item => [item.label, item])
+                    ).values()
+                );
+
+                if (hasCenter) {
+                    const distance = item => {
+                        const dy = item.lat - lat;
+                        const dx =
+                            (item.lon - lng) *
+                            Math.cos(lat * Math.PI / 180);
+
+                        return dx * dx + dy * dy;
+                    };
+
+                    unique.sort(
+                        (a, b) => distance(a) - distance(b)
+                    );
+                }
+
+                setAddrSug(previous => ({
+                    ...previous,
+                    [kind]: unique,
+                }));
+
+            } catch (error) {
+                if (
+                    ctrl.signal.aborted ||
+                    error?.name === "AbortError"
+                ) {
+                    return;
+                }
+
+                console.error("suggest error:", error);
                 clearSuggest(kind);
             }
         }, 250);
@@ -1277,7 +1351,7 @@ const CreateExpressOrder = () => {
                 type={type}
                 pointA={{ address: form.fromAddress, lat: form.fromLat, lng: form.fromLng }}
                 pointB={{ address: form.toAddress, lat: form.toLat, lng: form.toLng }}
-                
+
             />
                             ),
                         }

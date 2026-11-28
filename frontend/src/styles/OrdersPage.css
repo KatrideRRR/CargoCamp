@@ -3908,3 +3908,175 @@
     position: relative;
     z-index: 2;
 }
+
+/* CargoCamp — compact filters */
+
+html .cc-orders-sheet .drawer-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    padding: 0;
+}
+
+.cc-filter-professions {
+    padding: 13px;
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+    border: 1px solid var(--cc-border);
+    border-radius: 15px;
+}
+
+.cc-filter-switch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.cc-filter-switch > span {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+}
+
+.cc-filter-switch strong {
+    color: var(--cc-text);
+    font-size: 15px;
+    font-weight: 650;
+}
+
+.cc-filter-switch small,
+.cc-filter-hint {
+    color: var(--cc-muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.cc-filter-switch input {
+    position: relative;
+    appearance: none;
+    -webkit-appearance: none;
+    width: 44px;
+    height: 26px;
+    flex-shrink: 0;
+    border: 0;
+    border-radius: 20px;
+    background: var(--cc-border-strong);
+    cursor: pointer;
+}
+
+.cc-filter-switch input::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    background: #fff;
+    border-radius: 50%;
+    transition: transform 160ms ease;
+}
+
+.cc-filter-switch input:checked {
+    background: var(--cc-success);
+}
+
+.cc-filter-switch input:checked::after {
+    transform: translateX(18px);
+}
+
+.cc-filter-switch input:disabled {
+    opacity: .4;
+    cursor: not-allowed;
+}
+
+.cc-filter-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 12px;
+}
+
+.cc-filter-chips span {
+    padding: 6px 9px;
+    color: var(--cc-text-secondary);
+    background: var(--cc-surface);
+    border: 1px solid var(--cc-border);
+    border-radius: 9px;
+    font-size: 11px;
+}
+
+.cc-filter-heading {
+    color: var(--cc-text);
+    font-size: 14px;
+    font-weight: 650;
+    margin-top: 4px;
+}
+
+html .cc-orders-sheet .field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+}
+
+html .cc-orders-sheet .field label {
+    color: var(--cc-muted);
+    font-size: 12px;
+}
+
+html .cc-orders-sheet .field select {
+    width: 100%;
+    min-height: 48px;
+    padding: 11px 13px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+
+    font-size: 16px;
+    appearance: auto;
+    box-shadow: none;
+}
+
+html .cc-orders-sheet .field select:disabled {
+    opacity: .5;
+}
+
+html .cc-orders-sheet select option {
+    color: var(--cc-text);
+    background: var(--cc-surface-raised);
+}
+
+html .cc-orders-sheet .drawer-foot {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 8px;
+    background: transparent;
+    border: 0;
+    padding: 0;
+}
+
+html .cc-orders-sheet .drawer-foot .btn {
+    width: 100%;
+    min-height: 47px;
+    border-radius: 13px;
+    box-shadow: none;
+}
+
+html .cc-orders-sheet .drawer-foot .btn-primary {
+    color: var(--cc-on-primary);
+    background: var(--cc-primary);
+    border-color: var(--cc-primary);
+}
+
+html .cc-orders-sheet .drawer-foot .btn-ghost {
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+    border-color: var(--cc-border);
+}

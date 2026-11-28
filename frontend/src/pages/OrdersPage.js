@@ -1526,6 +1526,7 @@ const OrdersPage = () => {
                                     "glass",
                                     canTakeOrder ? "can-take" : "",
                                     isCreator ? "my-order" : "",
+                                    isSocialDiscountOrder ? "cc-social-order" : "",
                                     order.is_highlighted ? "highlighted" : "",
                                     order.is_recommended ? "recommended" : "",
                                     order.taxi_courier ? "courier" : "",
@@ -2011,6 +2012,12 @@ const OrdersPage = () => {
                         }
                         aria-pressed={useProfileProfessions}
                         onClick={() => {
+                            if (!useProfileProfessions) {
+                                setSelectedCategory("");
+                                setSelectedSubcategory("");
+                                setSubcategories([]);
+                            }
+
                             setUseProfileProfessions(
                                 previous => !previous
                             );
@@ -2049,6 +2056,7 @@ const OrdersPage = () => {
                                         const next =
                                             active ? "" : id;
 
+                                        setUseProfileProfessions(false);
                                         setSelectedCategory(next);
                                         setSelectedSubcategory("");
                                         setSubcategories([]);
@@ -2198,105 +2206,68 @@ const OrdersPage = () => {
             <div className="cc-orders-sheet">
                 <div className="drawer-body">
 
-                                {profile && (
-                                    <div className="drawer-section drawer-section-professions">
-                                        <div className="drawer-section-head">
-                                            <div>
-                                                <div className="drawer-section-title">
-                                                    Профессии из профиля
-                                                </div>
 
-                                                <div className="drawer-section-sub">
-                                                    {preferredCategoryIds.length > 0
-                                                        ? "Показываем заказы по выбранным направлениям. Такси и курьер остаются видимыми."
-                                                        : "Выберите направления в профиле, чтобы видеть более подходящие заказы."}
-                                                </div>
-                                            </div>
+                    {profile && (
+                        <section className="cc-filter-professions">
 
-                                            {preferredCategoryIds.length > 0 && (
-                                                <span className={`drawer-status-pill ${useProfileProfessions ? "active" : ""}`}>
-                    {useProfileProfessions ? "Включено" : "Отключено"}
-                </span>
-                                            )}
-                                        </div>
+                            <label className="cc-filter-switch">
 
-                                        {preferredCategoryIds.length > 0 ? (
-                                            <>
-                                                <div className="pref-bar__chips drawer-profession-chips">
-                                                    {preferredCategoryIds.map((id) => {
-                                                        const found = preferredCategories.find(
-                                                            (c) => Number(c.id) === Number(id)
-                                                        );
+                                <span>
+                                    <strong>Мои профессии</strong>
 
-                                                        return (
-                                                            <span key={id} className="pref-chip" title={found?.name || ""}>
-                                {found?.name || `Категория #${id}`}
-                            </span>
-                                                        );
-                                                    })}
-                                                </div>
+                                    <small>
+                                        Показывать заказы по профессиям,
+                                        выбранным в профиле.
+                                    </small>
+                                </span>
 
-                                                <div className="drawer-profession-actions">
-                                                    <button
-                                                        className="btn btn-ghost"
-                                                        onClick={() => navigate("/profile")}
-                                                    >
-                                                        Изменить
-                                                    </button>
+                                <input
+                                    type="checkbox"
+                                    role="switch"
+                                    aria-label="Мои профессии"
+                                    checked={
+                                        useProfileProfessions &&
+                                        preferredCategoryIds.length > 0
+                                    }
+                                    disabled={
+                                        preferredCategoryIds.length === 0
+                                    }
+                                    onChange={(event) => {
+                                        const enabled = event.target.checked;
 
-                                                    <button
-                                                        className="btn btn-ghost"
-                                                        onClick={() => {
-                                                            setUseProfileProfessions(false);
-                                                            toast.info("Профессии из профиля временно отключены.");
-                                                        }}
-                                                    >
-                                                        Сбросить профессии
-                                                    </button>
+                                        setUseProfileProfessions(enabled);
 
-                                                    <button
-                                                        className="btn btn-ghost"
-                                                        onClick={() => {
-                                                            setSelectedCategory("");
-                                                            setSelectedSubcategory("");
-                                                            setSubcategories([]);
-                                                            setActiveTab("all");
-                                                            setUseProfileProfessions(false);
-                                                            toast.info("Все фильтры сброшены.");
-                                                        }}
-                                                    >
-                                                        Показать всё
-                                                    </button>
+                                        if (enabled) {
+                                            setSelectedCategory("");
+                                            setSelectedSubcategory("");
+                                            setSubcategories([]);
+                                        }
+                                    }}
+                                />
 
-                                                    {!useProfileProfessions && (
-                                                        <button
-                                                            className="btn btn-primary"
-                                                            onClick={() => {
-                                                                setUseProfileProfessions(true);
-                                                                toast.info("Фильтр по профессиям из профиля включен.");
-                                                            }}
-                                                        >
-                                                            Включить профессии
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            </>
-                                        ) : (
-                                            <div className="drawer-profession-empty">
-                                                <div className="drawer-profession-empty-text">
-                                                    Пока профессии не выбраны. Сейчас отображаются все категории.
-                                                </div>
+                            </label>
 
-                                                <button
-                                                    className="btn btn-primary"
-                                                    onClick={() => navigate("/profile")}
-                                                >
-                                                    Выбрать в профиле
-                                                </button>
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
+                            {preferredCategories.length > 0 ? (
+                                <div className="cc-filter-chips">
+                                    {preferredCategories.map(category => (
+                                        <span key={category.id}>
+                                            {category.name}
+                                        </span>
+                                    ))}
+                                </div>
+                            ) : (
+                                <p className="cc-filter-hint">
+                                    Профессии не выбраны.
+                                    Вы можете выбрать категорию ниже.
+                                </p>
+                            )}
+
+                        </section>
+                    )}
+
+                    <div className="cc-filter-heading">
+                        Выбрать категории вручную
+                    </div>
 
                                 <div className="field">
                                     <label>Категория</label>
@@ -2304,6 +2275,7 @@ const OrdersPage = () => {
                                         value={selectedCategory}
                                         onChange={(e) => {
                                             const v = e.target.value;
+                                            setUseProfileProfessions(false);
                                             setSelectedCategory(v);
                                             setSelectedSubcategory("");
                                             fetchSubcategories(v);
@@ -2344,16 +2316,23 @@ const OrdersPage = () => {
                                 </div>
                             </div>
 
-                            <div className="drawer-foot">
+                            <p className="cc-filter-hint">
+        Сброс покажет все доступные заказы
+        в установленном радиусе.
+    </p>
+
+    <div className="drawer-foot">
                                 <button
                                     className="btn btn-ghost"
                                     onClick={() => {
+                                        setUseProfileProfessions(false);
+                                        setActiveTab("all");
                                         setSelectedCategory("");
                                         setSelectedSubcategory("");
                                         setSubcategories([]);
                                     }}
                                 >
-                                    Сбросить
+                                    Сбросить фильтры
                                 </button>
 
                                 <button className="btn btn-primary" onClick={() => setDrawerOpen(false)}>
@@ -2372,6 +2351,7 @@ const OrdersPage = () => {
                 setLocationMenuOpen(false);
             }}
             title="Заказы на карте"
+            className="cc-marketplace-map-sheet"
             fullHeight
             closeOnSwipe={false}
         >

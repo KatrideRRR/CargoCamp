@@ -1481,6 +1481,9 @@ function CreateOrderForm({ draftUserId }) {
                 }
             }
 
+        }
+
+        if (step === 3) {
             const amount =
                 Number(formData.proposedSum);
 
@@ -1497,9 +1500,7 @@ function CreateOrderForm({ draftUserId }) {
                     "Максимум 300 000 ₽."
                 );
             }
-        }
 
-        if (step === 3) {
             if (paymentType === "guarantee") {
                 return (
                     "Гарантийная оплата пока не подключена. " +
@@ -2645,6 +2646,9 @@ function CreateOrderForm({ draftUserId }) {
                         </div>
                     </div>
 
+</OrderWizardStep>
+
+            <OrderWizardStep number={3}>
 <div className="cc-task-budget">
 <div className="glass field">
 
@@ -2915,9 +2919,7 @@ function CreateOrderForm({ draftUserId }) {
 
 
 </div>
-</OrderWizardStep>
 
-            <OrderWizardStep number={3}>
                 {/* Payment + promotion */}
                     <div className="glass section-card">
                         <div className="section-head">
@@ -2925,7 +2927,7 @@ function CreateOrderForm({ draftUserId }) {
                                 <div className="section-title">
                                     Публикация заказа
                                 </div>
-                                <div className="section-sub">Сумма за работу + способ оплаты + опции продвижения</div>
+                                <div className="section-sub">Способ оплаты и дополнительные возможности</div>
                             </div>
                         </div>
 

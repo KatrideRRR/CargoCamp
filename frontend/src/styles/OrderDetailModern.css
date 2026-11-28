@@ -653,3 +653,48 @@ html .cc-order-request .request-order-field label {
         padding: 12px;
     }
 }
+/* CargoCamp — detail palette consistency */
+
+html .order-detail-page
+:is(
+    .order-card,
+    .order-service-details,
+    .order-service-detail,
+    .order-pricing-details,
+    .order-pricing-details__total,
+    .cc-detail-customer,
+    .cc-detail-route
+) {
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+    border-color: var(--cc-border);
+    box-shadow: none;
+}
+
+html .order-detail-page .order-card::before,
+html .order-detail-page .order-card::after {
+    display: none;
+}
+
+html .order-detail-page
+:is(.pay-box, .pay-icon, .kv, .order-desc) {
+    background: transparent;
+    color: var(--cc-text);
+    border-color: var(--cc-border);
+    box-shadow: none;
+}
+
+html .order-detail-page .cc-detail-amount {
+    color: var(--cc-text);
+}
+
+html .order-detail-page .cc-detail-footer {
+    background: var(--cc-surface-raised);
+    border-color: var(--cc-border);
+    box-shadow: none;
+}
+
+html .order-detail-page .cc-detail-customer__avatar {
+    background: var(--cc-surface-raised);
+    color: var(--cc-text-secondary);
+}

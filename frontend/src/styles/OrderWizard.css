@@ -662,3 +662,90 @@ html .cc-order-composer-content
 
     overflow-wrap: anywhere;
 }
+
+/* CargoCamp — compact composer viewport */
+
+html .cc-order-composer-content.create-page,
+html .cc-order-composer-content.exo-page {
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    padding: 0;
+    margin: 0;
+    overflow: visible;
+}
+
+html .cc-order-composer-content
+:is(.create-shell, .exo-shell, .create-container) {
+    height: auto;
+    min-height: 0;
+    padding-bottom: 0;
+    margin-bottom: 0;
+}
+
+html .cc-order-composer-content
+:is(.section-card, .glass.field, .exo-glass) {
+    min-height: 0;
+    background: var(--cc-surface-soft);
+    border-color: var(--cc-border);
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+html .cc-order-composer-content
+:is(input, select, textarea) {
+    color: var(--cc-text);
+    border-color: var(--cc-border);
+}
+
+html .cc-order-composer-content
+:is(select.control, select.exo-input) {
+    min-height: 46px;
+    padding: 10px 12px;
+    background: var(--cc-surface);
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+    font-size: 16px;
+    box-sizing: border-box;
+    appearance: auto;
+}
+
+html .cc-order-composer-content select option {
+    color: var(--cc-text);
+    background: var(--cc-surface-raised);
+}
+
+html .cc-order-composer-content
+:is(.recommendedPriceCard, .miniCard, .timeChip) {
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+    border-color: var(--cc-border);
+    box-shadow: none;
+}
+
+html .cc-order-composer-content
+:is(.recommendedPriceTitle, .recommendedPriceRange) {
+    color: var(--cc-text);
+}
+
+html .cc-order-composer-content
+.recommendedPriceHint {
+    color: var(--cc-muted);
+}
+
+html .cc-order-composer-content
+.recommendedPriceApply {
+    color: var(--cc-info);
+    background: var(--cc-surface);
+    border-color: var(--cc-border);
+    box-shadow: none;
+}
+
+html .cc-order-composer-content
+.action-btn.subtle {
+    color: var(--cc-text);
+    background: var(--cc-surface);
+    border-color: var(--cc-border);
+    box-shadow: none;
+}

@@ -415,3 +415,79 @@
         padding: 12px;
     }
 }
+/* CargoCamp — larger marketplace map */
+
+html .cc-marketplace-map-sheet .cc-sheet__body {
+    padding: 8px;
+}
+
+html .cc-marketplace-map-sheet .cc-embedded-map {
+    width: 100%;
+    min-width: 0;
+    gap: 8px;
+}
+
+html .cc-marketplace-map-sheet .cc-embedded-map__container {
+    width: 100%;
+    border: 1px solid var(--cc-border);
+    border-radius: 16px;
+    overflow: hidden;
+}
+
+html .cc-marketplace-map-sheet .cc-embedded-map__canvas {
+    height: 58vh;
+    height: clamp(240px, 60dvh, 640px);
+}
+
+html .cc-marketplace-map-sheet .cc-embedded-map__hint {
+    color: var(--cc-muted);
+    font-size: 11px;
+    margin: 0;
+}
+
+html .cc-marketplace-map-sheet .cc-embedded-map__address {
+    padding: 10px;
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+    border-color: var(--cc-border);
+    box-shadow: none;
+}
+
+/* Содержимое карточки заказа на карте */
+
+.cc-map-balloon {
+    color: var(--cc-text);
+    background: var(--cc-surface);
+    padding: 10px;
+    border-radius: 12px;
+    font-family: var(--cc-font-family);
+}
+
+.cc-map-balloon__header,
+.cc-map-balloon__address {
+    color: var(--cc-text);
+    font-size: 14px;
+    font-weight: 650;
+}
+
+.cc-map-balloon__service,
+.cc-map-balloon__meta {
+    color: var(--cc-text-secondary);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.cc-map-balloon__btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 42px;
+    margin-top: 10px;
+    padding: 10px;
+    color: var(--cc-on-primary);
+    background: var(--cc-primary);
+    border-radius: 11px;
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 650;
+}

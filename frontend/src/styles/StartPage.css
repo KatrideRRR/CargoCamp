@@ -888,3 +888,87 @@ body {
         animation: none;
     }
 }
+/* CargoCamp — compact mobile start page */
+
+html .start-page-container .start-page-content {
+    gap: 16px;
+}
+
+html .start-page-container .start-page-heading {
+    margin-bottom: 4px;
+}
+
+html .start-page-container .start-page-button-group {
+    gap: 9px;
+}
+
+html .start-page-container .start-page-role-button {
+    min-height: 72px;
+    padding: 12px;
+    gap: 12px;
+    border-radius: 16px;
+    box-shadow: none;
+}
+
+html .start-page-container .start-page-icon {
+    width: 43px;
+    height: 43px;
+    flex-shrink: 0;
+    border-radius: 12px;
+}
+
+html .start-page-container .start-page-role-title {
+    font-size: 16px;
+    font-weight: 650;
+}
+
+html .start-page-container .start-page-role-subtitle {
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+html .start-page-container .start-page-download-section {
+    margin-top: 4px;
+    padding: 12px;
+    gap: 9px;
+    border-radius: 15px;
+}
+
+html .start-page-container .start-page-download-heading {
+    gap: 4px;
+}
+
+html .start-page-container .start-page-download-title {
+    font-size: 15px;
+}
+
+html .start-page-container .start-page-download-description,
+html .start-page-container .start-page-download-note {
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+html .start-page-container .start-page-store-button {
+    min-height: 48px;
+    padding: 9px 10px;
+    border-radius: 12px;
+}
+
+@media (max-width: 480px) {
+
+    html .start-page-container .start-page-content {
+        gap: 12px;
+    }
+
+    html .start-page-container .start-page-title {
+        font-size: 30px;
+    }
+
+    html .start-page-container .start-page-subtitle {
+        font-size: 13px;
+    }
+
+    html .start-page-container .start-page-role-button {
+        min-height: 68px;
+    }
+}

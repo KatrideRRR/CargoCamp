@@ -581,3 +581,148 @@
         color: #ffffff;
     }
 }
+/* CargoCamp — graphite marketplace */
+
+@media (prefers-color-scheme: dark) {
+
+    html .orders-page,
+    html .orders-page.orders-page--android {
+        background: var(--cc-bg);
+        color: var(--cc-text);
+    }
+
+    html .orders-page
+    :is(.orders-top, .orders-actions-bar, .orders-tabs-row, .pref-bar) {
+        color: var(--cc-text);
+        background: var(--cc-surface);
+        border-color: var(--cc-border);
+        box-shadow: none;
+    }
+
+    html .orders-page .order-card,
+    html .orders-page .order-card:hover,
+    html .orders-page .order-card.can-take,
+    html .orders-page .order-card.my-order,
+    html .orders-page .order-card.courier {
+        color: var(--cc-text);
+        background: var(--cc-surface-soft);
+        border: 1px solid var(--cc-border);
+        border-radius: 18px;
+        box-shadow: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        transform: none;
+    }
+
+    html .orders-page .order-card::before,
+    html .orders-page .order-card::after {
+        display: none;
+    }
+
+    html .orders-page
+    :is(.order-number, .pay-price, .orders-title, .v) {
+        color: var(--cc-text);
+    }
+
+    html .orders-page
+    :is(.k, .muted, .pay-type, .orders-subtitle) {
+        color: var(--cc-muted);
+    }
+
+    html .orders-page
+    :is(.pay-box, .pay-icon, .kv, .order-desc) {
+        color: var(--cc-text);
+        background: var(--cc-surface);
+        border-color: var(--cc-border);
+        box-shadow: none;
+    }
+
+    html .orders-page .order-service-details,
+    html .orders-page .order-service-detail,
+    html .orders-page .order-pricing-details,
+    html .orders-page .order-pricing-details__total {
+        color: var(--cc-text);
+        background: var(--cc-surface);
+        border-color: var(--cc-border);
+        box-shadow: none;
+    }
+
+    html .orders-page .order-card.cc-social-order {
+        border-color: var(--cc-success);
+        background: #29332f;
+    }
+
+    html .orders-page .order-card.highlighted {
+        border: 2px solid #d6ae5b;
+        background: #332e25;
+    }
+
+    html .orders-page .order-card.recommended {
+        border: 2px solid #eacb86;
+        background: #332e25;
+        box-shadow: 0 0 12px rgba(234, 203, 134, .10);
+    }
+
+    html .orders-page .badge-priority {
+        background: #eacb86;
+        color: #382908;
+        border-color: #eacb86;
+        font-weight: 700;
+    }
+
+    html .orders-page .badge-pensioner-order {
+        background: var(--cc-success-soft);
+        color: var(--cc-success);
+        border-color: var(--cc-success);
+    }
+
+    html .orders-page .badge-can-take {
+        background: var(--cc-success-soft);
+        color: var(--cc-success);
+    }
+
+    html .orders-page
+    :is(.badge-my-order, .badge-distance, .badge-courier) {
+        background: var(--cc-surface);
+        color: var(--cc-text-secondary);
+        border-color: var(--cc-border);
+    }
+
+    html .orders-page .btn.btn-primary {
+        color: var(--cc-on-primary);
+        background: var(--cc-primary);
+        border-color: var(--cc-primary);
+        box-shadow: none;
+    }
+
+    html .orders-page .btn.btn-ghost {
+        color: var(--cc-text);
+        background: var(--cc-surface-raised);
+        border-color: var(--cc-border);
+        box-shadow: none;
+    }
+
+    html .orders-page .tab-pill.active {
+        color: var(--cc-on-primary);
+        background: var(--cc-primary);
+        border-color: var(--cc-primary);
+        box-shadow: none;
+    }
+
+    html .orders-page .cc-orders-category-chip {
+        color: var(--cc-text-secondary);
+        background: var(--cc-surface-soft);
+        border-color: var(--cc-border);
+    }
+
+    html .orders-page .cc-orders-category-chip.is-active {
+        color: var(--cc-on-primary);
+        background: var(--cc-primary);
+        border-color: var(--cc-primary);
+    }
+
+    html .orders-page .pensioner-order-notice {
+        background: var(--cc-success-soft);
+        border-color: var(--cc-success);
+    }
+}
