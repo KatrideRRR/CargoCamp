@@ -565,3 +565,179 @@ input.cc-benefit-file-input[type="file"] {
     white-space: nowrap;
     border: 0;
 }
+/* CargoCamp — compact social benefits sheet */
+
+html .cc-sheet .cc-benefits-content {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    color: var(--cc-text);
+    box-sizing: border-box;
+}
+
+html .cc-sheet .cc-benefits-summary {
+    gap: 6px;
+    margin: 0 0 10px;
+}
+
+html .cc-sheet .cc-benefits-summary span {
+    padding: 6px 9px;
+    background: var(--cc-surface-soft);
+    color: var(--cc-muted);
+    border-radius: 9px;
+    font-size: 11px;
+}
+
+html .cc-sheet .cc-benefits-summary strong,
+html .cc-sheet .cc-benefit-details strong {
+    color: var(--cc-text);
+}
+
+html .cc-sheet .cc-benefits-intro {
+    margin: 8px 0 12px;
+    color: var(--cc-muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+html .cc-sheet .cc-benefits-list {
+    gap: 8px;
+}
+
+html .cc-sheet .cc-benefit-item {
+    width: 100%;
+    min-width: 0;
+    padding: 12px;
+    margin: 0;
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+    border: 1px solid var(--cc-border);
+    border-radius: 15px;
+    box-sizing: border-box;
+    box-shadow: none;
+}
+
+html .cc-sheet .cc-benefit-top {
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+html .cc-sheet .cc-benefit-icon {
+    flex-basis: 38px;
+    height: 38px;
+    color: var(--cc-info);
+    background: var(--cc-info-soft);
+    border-radius: 11px;
+    font-size: 19px;
+}
+
+html .cc-sheet .cc-benefit-details small,
+html .cc-sheet .cc-benefit-description,
+html .cc-sheet .cc-benefit-date {
+    color: var(--cc-muted);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+html .cc-sheet .cc-benefit-description,
+html .cc-sheet .cc-benefit-date {
+    margin-top: 7px;
+}
+
+html .cc-sheet .cc-benefit-status {
+    padding: 5px 8px;
+    font-size: 11px;
+    background: var(--cc-surface);
+    color: var(--cc-muted);
+}
+
+html .cc-sheet .cc-benefit-status--verified {
+    color: var(--cc-success);
+    background: var(--cc-success-soft);
+}
+
+html .cc-sheet .cc-benefit-status--pending,
+html .cc-sheet .cc-benefit-status--expired {
+    color: var(--cc-warning);
+    background: var(--cc-warning-soft);
+}
+
+html .cc-sheet .cc-benefit-status--rejected,
+html .cc-sheet .cc-benefit-status--revoked {
+    color: var(--cc-danger);
+    background: var(--cc-danger-soft);
+}
+
+html .cc-sheet .cc-benefit-upload {
+    margin-top: 10px;
+    padding-top: 10px;
+    gap: 8px;
+    border-color: var(--cc-border);
+}
+
+html .cc-sheet .cc-benefit-file-label,
+html .cc-sheet .cc-benefit-filename {
+    color: var(--cc-text);
+    font-size: 12px;
+}
+
+html .cc-sheet .cc-benefit-file-hint {
+    color: var(--cc-muted);
+    font-size: 11px;
+}
+
+html .cc-sheet .cc-benefit-file-picker {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 9px;
+    color: var(--cc-info);
+    background: var(--cc-surface);
+    border: 1px dashed var(--cc-border-strong);
+    border-radius: 12px;
+    font-size: 13px;
+    box-sizing: border-box;
+}
+
+html .cc-sheet .cc-benefit-submit {
+    min-height: 46px;
+    color: var(--cc-on-primary);
+    background: var(--cc-primary);
+    border: 0;
+    border-radius: 12px;
+    box-shadow: none;
+}
+
+html .cc-sheet .cc-benefit-submit:disabled {
+    opacity: 0.5;
+}
+
+html .cc-sheet .cc-benefits-footer {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-color: var(--cc-border);
+}
+
+html .cc-sheet .cc-benefits-footer p {
+    color: var(--cc-muted);
+    font-size: 11px;
+}
+
+html .cc-sheet .cc-benefits-footer button {
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+    border-color: var(--cc-border);
+}
+
+html .cc-sheet .cc-benefits-error {
+    color: var(--cc-danger);
+    background: var(--cc-danger-soft);
+}
+
+html .cc-sheet .cc-benefits-success {
+    color: var(--cc-success);
+    background: var(--cc-success-soft);
+}

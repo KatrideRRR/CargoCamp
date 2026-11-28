@@ -247,3 +247,86 @@
         gap: 8px;
     }
 }
+/* CargoCamp — shared graphite service details */
+
+html .order-service-details {
+    color: var(--cc-text);
+    background: var(--cc-surface);
+    border: 1px solid var(--cc-border);
+    border-radius: 14px;
+    box-shadow: none;
+    min-width: 0;
+}
+
+html .order-service-details__title,
+html .order-service-detail__value {
+    color: var(--cc-text);
+}
+
+html .order-service-details__subtitle,
+html .order-service-detail__label,
+html .order-service-details__more {
+    color: var(--cc-muted);
+}
+
+html .order-service-detail {
+    background: var(--cc-surface-soft);
+    border-color: var(--cc-border);
+    box-shadow: none;
+    min-width: 0;
+}
+
+html .order-service-details__range {
+    color: var(--cc-text);
+    background: var(--cc-info-soft);
+    border-color: var(--cc-border);
+}
+
+html .order-service-details__range span {
+    color: var(--cc-muted);
+}
+
+html .order-service-details__range strong {
+    color: var(--cc-text);
+}
+
+html .order-pricing-details,
+html .order-pricing-details__total {
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+    border-color: var(--cc-border);
+    box-shadow: none;
+}
+
+html .order-pricing-details__title,
+html .order-pricing-details__row strong {
+    color: var(--cc-text);
+}
+
+html .order-pricing-details__row span,
+html .order-pricing-details__notice {
+    color: var(--cc-muted);
+}
+
+@media (prefers-color-scheme: dark) {
+    html body .order-service-details {
+        background: var(--cc-surface);
+        color: var(--cc-text);
+        border-color: var(--cc-border);
+    }
+
+    html body .order-service-detail {
+        background: var(--cc-surface-soft);
+        border-color: var(--cc-border);
+    }
+
+    html body .order-service-detail__value,
+    html body .order-service-details__title {
+        color: var(--cc-text);
+    }
+
+    html body .order-service-detail__label,
+    html body .order-service-details__subtitle {
+        color: var(--cc-muted);
+    }
+}
