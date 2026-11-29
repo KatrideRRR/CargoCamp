@@ -2863,10 +2863,8 @@ const ActiveOrdersPage = () => {
 
                                     </div>
 
-                                    <div
-                                        className="completion-confirmation-fields"
-                                        hidden={agreedHourly && !frozenHourly}
-                                    >
+                                    {(!agreedHourly || frozenHourly) && (
+                                    <div className="completion-confirmation-fields">
                                         {Number(completionModalOrder.creatorId) === Number(user?.id) && (
                                             <fieldset>
                                                 <legend>Результат приёмки работ</legend>
@@ -2970,6 +2968,7 @@ const ActiveOrdersPage = () => {
                                             </p>
                                         )}
                                     </div>
+                                    )}
 
 
                                     {agreedHourly ? (
