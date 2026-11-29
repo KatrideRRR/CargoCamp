@@ -134,6 +134,16 @@ function buildSnapshot(
         priceRub:
             (evidence.finalPriceKopecks / 100).toFixed(2),
 
+        ...(evidence.hourlySettlement
+            ? {
+                agreedPriceKopecks:
+                    evidence.agreedPriceKopecks,
+
+                hourlySettlement:
+                    evidence.hourlySettlement,
+            }
+            : {}),
+
         addenda: evidence.addenda,
 
         disputes: evidence.disputes,

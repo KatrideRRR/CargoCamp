@@ -1,3 +1,7 @@
+const {
+    isOrderPriceLocked,
+} = require("../services/orderPriceLockService");
+
 
 const express = require("express");
 const crypto = require("crypto");
@@ -293,8 +297,7 @@ async function assertDocumentReadyForSigning(
         }
 
         if (
-            Array.isArray(order.completedBy) &&
-            order.completedBy.length > 0
+            isOrderPriceLocked(order)
         ) {
             throw fail(
                 409,
@@ -2025,10 +2028,7 @@ router.post("/:contractId/confirm-code", async (req, res) => {
                         !orderForUpdate ||
                         orderForUpdate.status !== "active" ||
                         orderForUpdate.paymentType !== "cash" ||
-                        (
-                            Array.isArray(orderForUpdate.completedBy) &&
-                            orderForUpdate.completedBy.length > 0
-                        ) ||
+                        isOrderPriceLocked(orderForUpdate) ||
                         Number(orderForUpdate.finalPriceKopecks) !==
                         Number(change.basePriceKopecks)
                     ) {
@@ -2420,10 +2420,7 @@ router.post("/:contractId/click-sign", async (req, res) => {
                         !updatedOrder ||
                         updatedOrder.status !== "active" ||
                         updatedOrder.paymentType !== "cash" ||
-                        (
-                            Array.isArray(updatedOrder.completedBy) &&
-                            updatedOrder.completedBy.length > 0
-                        ) ||
+                        isOrderPriceLocked(updatedOrder) ||
                         Number(updatedOrder.finalPriceKopecks) !==
                         Number(change.basePriceKopecks)
                     ) {

@@ -2,8 +2,19 @@
 const { Op } = require("sequelize");
 
 const {
+    getAgreedPriceKopecks,
+    buildHourlyPayablePrice,
+    getOrderPayablePriceKopecks,
+} = require("./orderPayablePriceService");
+
+const {
+    assertHourlyContractAgreement,
+} = require("./hourlyContractEvidenceService");
+
+const {
     sequelize,
     Order,
+    Contract,
     Dispute,
     OrderChangeRequest,
     OrderCompletionDecision,
@@ -135,10 +146,14 @@ function parseCash(order, completion) {
         throw fail(400, "Укажите состояние оплаты");
     }
 
-    const fullAmount =
-        Number(order.finalPriceKopecks) > 0
-            ? Number(order.finalPriceKopecks)
-            : Math.round(Number(order.proposedSum || 0) * 100);
+    let fullAmount;
+
+    try {
+        fullAmount =
+            getOrderPayablePriceKopecks(order);
+    } catch (error) {
+        throw fail(409, error.message);
+    }
 
     if (
         !Number.isSafeInteger(fullAmount) ||
@@ -305,8 +320,85 @@ async function submitInitialCompletion({
             await assertNoActiveDispute(orderId, transaction);
         }
 
-        const cash = parseCash(order, completion);
         const now = new Date();
+
+        if (order.hourlyAgreement != null) {
+            const assignment = await Contract.findOne({
+                where: {
+                    orderId: order.id,
+                    type: "verified_assignment",
+                },
+
+                order: [
+                    ["version", "DESC"],
+                    ["id", "DESC"],
+                ],
+
+                transaction,
+            });
+
+            try {
+                const agreement =
+                    assertHourlyContractAgreement(
+                        order,
+                        assignment
+                    );
+
+                if (role === "executor") {
+                    if (
+                        !order.workStartedAt ||
+                        order.workEndedAt ||
+                        order.hourlySettlement != null ||
+                        order.settledPriceKopecks != null
+                    ) {
+                        throw new Error(
+                            "Некорректное состояние " +
+                            "почасового завершения"
+                        );
+                    }
+
+                    const settlement =
+                        buildHourlyPayablePrice({
+                            agreement,
+
+                            agreedPriceKopecks:
+                                getAgreedPriceKopecks(order),
+
+                            workStartedAt:
+                                order.workStartedAt,
+
+                            workEndedAt: now,
+                        });
+
+                    order.workEndedAt = now;
+                    order.workEndedBy = userId;
+
+                    order.hourlySettlement =
+                        settlement;
+
+                    order.settledPriceKopecks =
+                        settlement.payablePriceKopecks;
+                } else {
+                    if (
+                        !order.workEndedAt ||
+                        order.hourlySettlement == null ||
+                        order.settledPriceKopecks == null
+                    ) {
+                        throw new Error(
+                            "Исполнитель ещё не зафиксировал " +
+                            "окончательную стоимость"
+                        );
+                    }
+                }
+
+                getOrderPayablePriceKopecks(order);
+
+            } catch (error) {
+                throw fail(409, error.message);
+            }
+        }
+
+        const cash = parseCash(order, completion);
 
         // Гарантийные выплаты отключены.
         // Завершение заказа не разрешает и не

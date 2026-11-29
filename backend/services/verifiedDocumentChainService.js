@@ -1,3 +1,7 @@
+const {
+    buildHourlyPayablePrice,
+} = require("./orderPayablePriceService");
+
 function sameId(a, b) {
     return /^[1-9]\d*$/.test(String(a ?? "")) &&
         String(a) === String(b);
@@ -234,14 +238,73 @@ function verifyDocumentChain({
         calculatedPrice = after;
     }
 
+    const hourlyAgreement =
+        assignment.metadata?.snapshot?.terms?.hourlyAgreement;
+
+    let expectedFinalPrice =
+        calculatedPrice;
+
+    if (hourlyAgreement != null) {
+        try {
+            if (
+                !snapshot.hourlySettlement ||
+                Number(snapshot.agreedPriceKopecks) !==
+                    calculatedPrice ||
+                hourlyAgreement.agreedMinimumPriceKopecks !==
+                    Number(snapshot.originalPriceKopecks)
+            ) {
+                throw new Error(
+                    "Отсутствуют согласованные данные расчёта"
+                );
+            }
+
+            const expected = buildHourlyPayablePrice({
+                agreement: hourlyAgreement,
+
+                agreedPriceKopecks:
+                    calculatedPrice,
+
+                workStartedAt:
+                    snapshot.workStartedAt,
+
+                workEndedAt:
+                    snapshot.workEndedAt,
+            });
+
+            for (const [key, value] of Object.entries(expected)) {
+                if (
+                    snapshot.hourlySettlement[key] !== value
+                ) {
+                    throw new Error(
+                        "Несоответствие поля " + key
+                    );
+                }
+            }
+
+            expectedFinalPrice =
+                expected.payablePriceKopecks;
+
+        } catch {
+            warnings.push(
+                "Почасовой расчёт акта не соответствует " +
+                "условиям подписанного договора."
+            );
+        }
+    } else if (snapshot.hourlySettlement != null) {
+        warnings.push(
+            "В акте присутствует несогласованный " +
+            "почасовой расчёт."
+        );
+    }
+
     if (
         !validPrice(snapshot.finalPriceKopecks) ||
-        calculatedPrice !==
-        Number(snapshot.finalPriceKopecks)
+        expectedFinalPrice !==
+            Number(snapshot.finalPriceKopecks)
     ) {
         warnings.push(
             "Итоговая стоимость акта не совпадает " +
-            "с историей дополнительных соглашений."
+            "с историей согласованной стоимости и расчётом."
         );
     }
 

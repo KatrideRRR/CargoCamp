@@ -128,6 +128,8 @@ function createHarness({
     const workflow = loadIsolatedService(
         "orderCompletionWorkflowService.js",
         {
+                "./orderPayablePriceService": require("../services/orderPayablePriceService"),
+                "./hourlyContractEvidenceService": require("../services/hourlyContractEvidenceService"),
             sequelize: { Op },
             "../models": models,
         }

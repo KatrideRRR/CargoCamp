@@ -1,6 +1,10 @@
 const fs = require("fs/promises");
 const path = require("path");
 const crypto = require("crypto");
+
+const {
+    validateHourlyAgreement,
+} = require("./hourlySettlementService");
 const {
     getCurrentVerifiedIdentity,
 } = require("./identityStatusService");
@@ -79,6 +83,27 @@ function createSnapshot(
         );
     }
 
+    const hourlyAgreement =
+        order.hourlyAgreement == null
+            ? null
+            : validateHourlyAgreement(
+                order.hourlyAgreement
+            );
+
+    if (
+        hourlyAgreement &&
+        (
+            order.paymentType !== "cash" ||
+            hourlyAgreement.agreedMinimumPriceKopecks !==
+                priceKopecks
+        )
+    ) {
+        throw new Error(
+            "Почасовые условия не совпадают " +
+            "с согласованной стоимостью договора"
+        );
+    }
+
     const detailSnapshot = buildOrderContractDetails(order);
 
     return {
@@ -145,6 +170,15 @@ function createSnapshot(
                 order.workTime || null,
 
             priceKopecks,
+
+            ...(hourlyAgreement
+                ? {
+                    hourlyAgreement:
+                        JSON.parse(
+                            JSON.stringify(hourlyAgreement)
+                        ),
+                }
+                : {}),
 
             paymentType:
                 order.paymentType || "—",

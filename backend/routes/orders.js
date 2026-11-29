@@ -3420,7 +3420,8 @@ module.exports = (io) => {
 
                 const blockReason =
                     getVerifiedWorkStartBlockReason(
-                        verifiedAssignment
+                        verifiedAssignment,
+                        order
                     );
 
                 if (blockReason) {

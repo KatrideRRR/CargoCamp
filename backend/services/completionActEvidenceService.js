@@ -5,6 +5,14 @@ const {
     OrderChangeRequest,
 } = require("../models");
 
+const {
+    getOrderPayablePriceKopecks,
+} = require("./orderPayablePriceService");
+
+const {
+    assertHourlyContractAgreement,
+} = require("./hourlyContractEvidenceService");
+
 function validPrice(value) {
     const number = Number(value);
 
@@ -147,9 +155,48 @@ async function buildCompletionActEvidence(order, assignment) {
         );
     }
 
+    const hourlyAgreement =
+        assertHourlyContractAgreement(
+            order,
+            assignment
+        );
+
+    let payablePrice = finalPrice;
+
+    let hourlyEvidence = {};
+
+    if (hourlyAgreement) {
+        if (
+            !order.hourlySettlement ||
+            order.settledPriceKopecks == null
+        ) {
+            throw new Error(
+                "Окончательный почасовой расчёт отсутствует"
+            );
+        }
+
+        payablePrice =
+            getOrderPayablePriceKopecks(order);
+
+        hourlyEvidence = {
+            agreedPriceKopecks:
+                finalPrice,
+
+            hourlySettlement:
+                JSON.parse(
+                    JSON.stringify(order.hourlySettlement)
+                ),
+        };
+    } else {
+        getOrderPayablePriceKopecks(order);
+    }
+
     return {
         originalPriceKopecks: initialPrice,
-        finalPriceKopecks: finalPrice,
+        finalPriceKopecks: payablePrice,
+
+        ...hourlyEvidence,
+
         addenda,
         disputesCapturedAt: new Date().toISOString(),
         disputes: await readDisputesSnapshot(order.id),

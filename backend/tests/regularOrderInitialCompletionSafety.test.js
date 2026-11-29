@@ -10,6 +10,7 @@ const {
 } = require("./helpers/loadIsolatedService");
 
 function createHarness() {
+    let hourlyAssignment = null;
     const decisions = [];
 
     let activeDispute = false;
@@ -65,6 +66,15 @@ function createHarness() {
                     completedAt: order.completedAt,
                     workEndedAt: order.workEndedAt,
                     workEndedBy: order.workEndedBy,
+
+                    hourlyAgreement:
+                        order.hourlyAgreement,
+
+                    hourlySettlement:
+                        order.hourlySettlement,
+
+                    settledPriceKopecks:
+                        order.settledPriceKopecks,
                 };
 
                 const decisionCount = decisions.length;
@@ -96,6 +106,24 @@ function createHarness() {
                 return Number(id) === 101
                     ? order
                     : null;
+            },
+        },
+
+        Contract: {
+            async findOne({ where, transaction }) {
+                assert.ok(transaction);
+
+                assert.equal(
+                    Number(where.orderId),
+                    Number(order.id)
+                );
+
+                assert.equal(
+                    where.type,
+                    "verified_assignment"
+                );
+
+                return hourlyAssignment;
             },
         },
 
@@ -153,6 +181,8 @@ function createHarness() {
     const workflow = loadIsolatedService(
         "orderCompletionWorkflowService.js",
         {
+                "./orderPayablePriceService": require("../services/orderPayablePriceService"),
+                "./hourlyContractEvidenceService": require("../services/hourlyContractEvidenceService"),
             sequelize: { Op },
             "../models": models,
         }
@@ -178,6 +208,10 @@ function createHarness() {
     return {
         order,
         decisions,
+
+        setHourlyAssignment(value) {
+            hourlyAssignment = value;
+        },
         submit,
 
         setDispute(value) {
@@ -532,6 +566,280 @@ test(
         assert.deepEqual(
             h.order.completedBy,
             [10, 20]
+        );
+    }
+);
+
+
+function createHourlyHarness({
+    durationMinutes = 145,
+    agreedPriceKopecks = 380000,
+} = {}) {
+    const {
+        buildHourlyAgreement,
+    } = require("../services/hourlyAgreementService");
+
+    const h = createHarness();
+
+    const agreement = buildHourlyAgreement({
+        agreedPriceKopecks: 300000,
+
+        serviceDetails: {
+            pricingCalculator: "cargo_hourly",
+            pricingMinimumHours: 2,
+            pricingFirstHourPrice: 1500,
+            pricingNextHourPrice: 1000,
+        },
+    });
+
+    Object.assign(h.order, {
+        finalPriceKopecks: agreedPriceKopecks,
+
+        proposedSum:
+            Math.round(agreedPriceKopecks / 100),
+
+        hourlyAgreement: agreement,
+
+        hourlySettlement: null,
+
+        settledPriceKopecks: null,
+
+        workStartedAt: new Date(
+            Date.now() -
+            durationMinutes * 60000
+        ),
+    });
+
+    const assignment = {
+        id: 501,
+        orderId: h.order.id,
+        type: "verified_assignment",
+        status: "fully_signed",
+        fullySignedAt: new Date(),
+        documentHash: "a".repeat(64),
+        supersededAt: null,
+
+        metadata: {
+            snapshot: {
+                customer: {
+                    userId: h.order.creatorId,
+                },
+
+                executor: {
+                    userId: h.order.executorId,
+                },
+
+                terms: {
+                    orderId: h.order.id,
+                    paymentType: "cash",
+                    priceKopecks: 300000,
+
+                    hourlyAgreement:
+                        JSON.parse(
+                            JSON.stringify(agreement)
+                        ),
+                },
+            },
+        },
+    };
+
+    h.setHourlyAssignment(assignment);
+
+    return { h, assignment };
+}
+
+test(
+    "Hourly completion fixes one payable amount for both parties",
+    async () => {
+        const { h } = createHourlyHarness({
+            durationMinutes: 175,
+        });
+
+        await h.submit(20);
+
+        assert.equal(
+            h.order.finalPriceKopecks,
+            380000
+        );
+
+        assert.equal(
+            h.order.settledPriceKopecks,
+            500000
+        );
+
+        assert.equal(
+            h.order.hourlySettlement.billedHours,
+            3
+        );
+
+        assert.equal(
+            h.decisions[0].cashAmountKopecks,
+            500000
+        );
+
+        const originalSettlement =
+            JSON.stringify(h.order.hourlySettlement);
+
+        const originalEnd =
+            h.order.workEndedAt.getTime();
+
+        await h.submit(20);
+
+        assert.equal(h.decisions.length, 1);
+
+        await h.submit(10);
+
+        assert.equal(h.order.status, "completed");
+
+        assert.equal(
+            h.decisions[1].cashAmountKopecks,
+            500000
+        );
+
+        assert.equal(
+            JSON.stringify(h.order.hourlySettlement),
+            originalSettlement
+        );
+
+        assert.equal(
+            h.order.workEndedAt.getTime(),
+            originalEnd
+        );
+    }
+);
+
+test(
+    "Hourly completion cannot use an unsigned assignment",
+    async () => {
+        const { h, assignment } =
+            createHourlyHarness();
+
+        assignment.status = "draft";
+
+        await assert.rejects(
+            h.submit(20),
+            { httpStatus: 409 }
+        );
+
+        assert.equal(h.decisions.length, 0);
+        assert.equal(h.order.workEndedAt, null);
+        assert.equal(h.order.hourlySettlement, null);
+        assert.equal(h.order.settledPriceKopecks, null);
+    }
+);
+
+test(
+    "Hourly completion rejects changed agreed tariff",
+    async () => {
+        const { h } = createHourlyHarness();
+
+        h.order.hourlyAgreement = {
+            ...h.order.hourlyAgreement,
+
+            nextHourPriceKopecks: 150000,
+        };
+
+        await assert.rejects(
+            h.submit(20),
+            { httpStatus: 409 }
+        );
+
+        assert.equal(h.decisions.length, 0);
+        assert.equal(h.order.settledPriceKopecks, null);
+    }
+);
+
+test(
+    "Hourly completion rolls back price and time on save failure",
+    async () => {
+        const { h } = createHourlyHarness();
+
+        h.setFailSave(true);
+
+        await assert.rejects(
+            h.submit(20),
+            /ISOLATED_ORDER_SAVE_FAILURE/
+        );
+
+        assert.equal(h.decisions.length, 0);
+        assert.equal(h.order.workEndedAt, null);
+        assert.equal(h.order.hourlySettlement, null);
+        assert.equal(h.order.settledPriceKopecks, null);
+
+        h.setFailSave(false);
+
+        await h.submit(20);
+
+        assert.equal(h.decisions.length, 1);
+        assert.ok(h.order.hourlySettlement);
+        assert.ok(h.order.settledPriceKopecks > 0);
+    }
+);
+
+test(
+    "Hourly customer acceptance rejects tampered settlement",
+    async () => {
+        const { h } = createHourlyHarness();
+
+        await h.submit(20);
+
+        h.order.settledPriceKopecks += 1;
+
+        await assert.rejects(
+            h.submit(10),
+            { httpStatus: 409 }
+        );
+
+        assert.equal(h.decisions.length, 1);
+        assert.equal(h.order.status, "active");
+    }
+);
+
+test(
+    "Hourly completion validates partial payment against final amount",
+    async () => {
+        const { h } = createHourlyHarness({
+            durationMinutes: 175,
+        });
+
+        await h.submit(20, {
+            workConfirmed: true,
+            cashStatus: "partial",
+            cashAmountKopecks: 400000,
+        });
+
+        assert.equal(
+            h.order.settledPriceKopecks,
+            500000
+        );
+
+        assert.equal(
+            h.decisions[0].cashAmountKopecks,
+            400000
+        );
+
+        await assert.rejects(
+            h.submit(10, {
+                workConfirmed: true,
+                qualityDecision: "accepted",
+                cashStatus: "partial",
+                cashAmountKopecks: 500000,
+            }),
+            { httpStatus: 400 }
+        );
+
+        await h.submit(10, {
+            workConfirmed: true,
+            qualityDecision: "accepted",
+            cashStatus: "partial",
+            cashAmountKopecks: 400000,
+        });
+
+        assert.equal(h.order.status, "completed");
+
+        assert.equal(
+            h.decisions[1].cashAmountKopecks,
+            400000
         );
     }
 );
