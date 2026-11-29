@@ -1,6 +1,10 @@
 const { Op } = require("sequelize");
 
 const {
+    buildHourlyAgreement,
+} = require("./hourlyAgreementService");
+
+const {
     sequelize,
     Order,
     ExpressOrder,
@@ -44,6 +48,7 @@ async function createRegularOrderRequest({
                                              proposedSum,
                                              comment,
                                              availableAt,
+                                             acceptHourlyTerms = false,
                                              transaction: existingTransaction = null,
                                          }) {
     const id = Number(orderId);
@@ -241,10 +246,44 @@ async function createRegularOrderRequest({
             order.requestedExecutors
         );
 
+        let hourlyAgreement = null;
+
+        if (acceptHourlyTerms === true) {
+            if (order.paymentType !== "cash") {
+                throw fail(
+                    409,
+                    "Почасовая оплата доступна только для прямых расчётов"
+                );
+            }
+
+            try {
+                hourlyAgreement = buildHourlyAgreement({
+                    serviceDetails: order.serviceDetails,
+                    agreedPriceKopecks: safePrice * 100,
+                });
+            } catch (error) {
+                throw fail(
+                    409,
+                    error.message
+                );
+            }
+
+            if (!hourlyAgreement) {
+                throw fail(
+                    409,
+                    "Для заказа не предусмотрена почасовая оплата"
+                );
+            }
+        }
+
         requests.push({
             executorId: workerId,
             proposedSum: safePrice,
             comment: safeComment,
+
+            ...(hourlyAgreement
+                ? { hourlyAgreement }
+                : {}),
 
             availableAt: parsedAvailableAt
                 ? parsedAvailableAt.toISOString()
@@ -273,6 +312,7 @@ async function createRegularOrderRequest({
             order,
             proposedSum: safePrice,
             comment: safeComment,
+            hourlyAgreement,
             sourceOrderId: activeRegular?.id || null,
         };
     };
