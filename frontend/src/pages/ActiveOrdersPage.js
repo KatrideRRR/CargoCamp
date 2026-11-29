@@ -578,7 +578,18 @@ const ActiveOrdersPage = () => {
             return;
         }
 
-        window.location.href = `tel:${encodeURIComponent(phoneForTel)}`;
+        const link = document.createElement("a");
+
+        link.href =
+            `tel:${encodeURIComponent(phoneForTel)}`;
+
+        document.body.appendChild(link);
+
+        try {
+            link.click();
+        } finally {
+            link.remove();
+        }
     };
 
     const buildCompletionPayload = ({ order, orderType }) => {

@@ -427,34 +427,99 @@ test.describe("ActiveOrdersPage", () => {
     test(
         "кнопка Позвонить получает телефон и нормализует номер",
         async ({ page }) => {
-            /*
-             * Приложение открывает системную
-             * ссылку tel:, а не пишет телефон
-             * в console.log.
-             */
-            const phoneRequestPromise =
-                page.waitForEvent(
-                    "request",
-                    (request) =>
-                        request.url().startsWith("tel:"),
-                    {
-                        timeout: 10000,
-                    }
-                );
+            let phoneRequests = 0;
 
-            await page.getByRole(
+            let rawPhone =
+                "8 (978) 003-29-78";
+
+            await page.route(
+                "**/api/auth/user/2",
+                async (route) => {
+                    expect(
+                        route.request().method()
+                    ).toBe("GET");
+
+                    phoneRequests++;
+
+                    await route.fulfill({
+                        status: 200,
+
+                        json: {
+                            ...customerUser,
+                            phone: rawPhone,
+                        },
+                    });
+                }
+            );
+
+            // Перехватываем только открытие
+            // внешнего протокола tel:.
+            //
+            // Получение телефона и нормализация
+            // выполняются настоящим кодом приложения.
+
+            await page.evaluate(() => {
+                window.__phoneLinks = [];
+
+                document.addEventListener(
+                    "click",
+                    (event) => {
+                        const link = event.target.closest("a");
+
+                        if (
+                            link &&
+                            link.getAttribute("href")
+                                ?.startsWith("tel:")
+                        ) {
+                            event.preventDefault();
+
+                            window.__phoneLinks.push(
+                                decodeURIComponent(
+                                    link.getAttribute("href")
+                                )
+                            );
+                        }
+                    },
+                    true
+                );
+            });
+
+            const button = page.getByRole(
                 "button",
                 {
-                    name: /Позвонить/i,
+                    name: /^Позвонить$/,
                 }
-            ).click();
+            );
 
-            const request =
-                await phoneRequestPromise;
+            await expect(button).toBeVisible();
 
-            expect(
-                decodeURIComponent(request.url())
-            ).toBe("tel:+79780032978");
+            for (const [index, phone] of [
+                "8 (978) 003-29-78",
+                "9780032978",
+                "+7 978 003-29-78",
+            ].entries()) {
+                rawPhone = phone;
+
+                await button.click();
+
+                await expect.poll(
+                    () => page.evaluate(
+                        () => window.__phoneLinks.length
+                    )
+                ).toBe(index + 1);
+
+                const links = await page.evaluate(
+                    () => window.__phoneLinks
+                );
+
+                expect(links[index]).toBe(
+                    "tel:+79780032978"
+                );
+
+                expect(phoneRequests).toBe(
+                    index + 1
+                );
+            }
         }
     );
 
