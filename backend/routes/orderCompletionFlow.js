@@ -18,6 +18,7 @@ const {
 } = require("../models");
 
 const {
+    freezeHourlySettlement,
     submitInitialCompletion,
     submitCorrectionAction,
 } = require("../services/orderCompletionWorkflowService");
@@ -225,6 +226,59 @@ async function safeLog(req, actionType, orderId, meta = {}) {
 }
 
 function registerOrderCompletionFlow(io) {
+
+    router.post(
+        "/:id/hourly-settlement/freeze",
+        authenticateToken,
+        async (req, res) => {
+            try {
+                const orderId =
+                    Number(req.params.id);
+
+                if (
+                    !Number.isSafeInteger(orderId) ||
+                    orderId <= 0
+                ) {
+                    return res.status(400).json({
+                        message: "Некорректный заказ",
+                    });
+                }
+
+                const result =
+                    await freezeHourlySettlement({
+                        orderId,
+                        userId: Number(req.user.id),
+                    });
+
+                if (result.changed) {
+                    await safeLog(
+                        req,
+                        "order_hourly_settlement_frozen",
+                        orderId,
+                        {
+                            workEndedAt:
+                                result.workEndedAt,
+
+                            settledPriceKopecks:
+                                result.settledPriceKopecks,
+                        }
+                    );
+
+                    io?.emit("orderUpdated");
+                    io?.emit("activeOrdersUpdated");
+                }
+
+                return res.json({
+                    success: true,
+                    ...result,
+                });
+            } catch (error) {
+                return sendError(res, error);
+            }
+        }
+    );
+
+
     // Первое или второе подтверждение завершения.
     router.post("/complete/:id", authenticateToken, async (req, res) => {
         try {

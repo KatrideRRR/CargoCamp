@@ -70,7 +70,11 @@ async function readDisputesSnapshot(orderId) {
     }));
 }
 
-async function buildCompletionActEvidence(order, assignment) {
+async function buildAgreedPriceEvidence(
+    order,
+    assignment,
+    transaction = null
+) {
     const initialPrice = validPrice(
         assignment.metadata?.snapshot?.terms?.priceKopecks
     );
@@ -88,6 +92,7 @@ async function buildCompletionActEvidence(order, assignment) {
             ["appliedAt", "ASC"],
             ["id", "ASC"],
         ],
+        transaction,
     });
 
     const addenda = [];
@@ -95,7 +100,10 @@ async function buildCompletionActEvidence(order, assignment) {
 
     for (const change of changes) {
         const contract = change.agreementContractId
-            ? await Contract.findByPk(change.agreementContractId)
+            ? await Contract.findByPk(
+                change.agreementContractId,
+                { transaction }
+            )
             : null;
 
         if (
@@ -155,6 +163,23 @@ async function buildCompletionActEvidence(order, assignment) {
         );
     }
 
+    return {
+        initialPrice,
+        finalPrice,
+        addenda,
+    };
+}
+
+async function buildCompletionActEvidence(order, assignment) {
+    const {
+        initialPrice,
+        finalPrice,
+        addenda,
+    } = await buildAgreedPriceEvidence(
+        order,
+        assignment
+    );
+
     const hourlyAgreement =
         assertHourlyContractAgreement(
             order,
@@ -204,6 +229,7 @@ async function buildCompletionActEvidence(order, assignment) {
 }
 
 module.exports = {
+    buildAgreedPriceEvidence,
     buildCompletionActEvidence,
     readDisputesSnapshot,
 };

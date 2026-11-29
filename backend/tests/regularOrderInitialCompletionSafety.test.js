@@ -181,6 +181,21 @@ function createHarness() {
     const workflow = loadIsolatedService(
         "orderCompletionWorkflowService.js",
         {
+
+                "./completionActEvidenceService": {
+                    buildAgreedPriceEvidence:
+                        async (order, assignment) => {
+                            const initialPrice = Number(
+                                assignment.metadata.snapshot.terms.priceKopecks
+                            );
+
+                            return {
+                                initialPrice,
+                                finalPrice: initialPrice,
+                                addenda: [],
+                            };
+                        },
+                },
                 "./orderPayablePriceService": require("../services/orderPayablePriceService"),
                 "./hourlyContractEvidenceService": require("../services/hourlyContractEvidenceService"),
             sequelize: { Op },
@@ -213,6 +228,13 @@ function createHarness() {
             hourlyAssignment = value;
         },
         submit,
+
+        freeze(userId = 20) {
+            return workflow.freezeHourlySettlement({
+                orderId: 101,
+                userId,
+            });
+        },
 
         setDispute(value) {
             activeDispute = value;
@@ -573,7 +595,7 @@ test(
 
 function createHourlyHarness({
     durationMinutes = 145,
-    agreedPriceKopecks = 380000,
+    agreedPriceKopecks = 300000,
 } = {}) {
     const {
         buildHourlyAgreement,
@@ -645,6 +667,30 @@ function createHourlyHarness({
 
     h.setHourlyAssignment(assignment);
 
+    const submit = h.submit;
+
+    h.submit = async (userId, completion) => {
+        if (
+            userId === 20 &&
+            h.order.hourlySettlement == null
+        ) {
+            await h.freeze(userId);
+        }
+
+        return submit(userId, {
+            workConfirmed: true,
+            cashStatus: "full",
+            qualityDecision: "accepted",
+
+            ...completion,
+
+            acceptedPriceKopecks:
+                h.order.settledPriceKopecks,
+        });
+    };
+
+    h.submitRaw = submit;
+
     return { h, assignment };
 }
 
@@ -659,12 +705,12 @@ test(
 
         assert.equal(
             h.order.finalPriceKopecks,
-            380000
+            300000
         );
 
         assert.equal(
             h.order.settledPriceKopecks,
-            500000
+            420000
         );
 
         assert.equal(
@@ -674,7 +720,7 @@ test(
 
         assert.equal(
             h.decisions[0].cashAmountKopecks,
-            500000
+            420000
         );
 
         const originalSettlement =
@@ -693,7 +739,7 @@ test(
 
         assert.equal(
             h.decisions[1].cashAmountKopecks,
-            500000
+            420000
         );
 
         assert.equal(
@@ -810,7 +856,7 @@ test(
 
         assert.equal(
             h.order.settledPriceKopecks,
-            500000
+            420000
         );
 
         assert.equal(
@@ -823,7 +869,7 @@ test(
                 workConfirmed: true,
                 qualityDecision: "accepted",
                 cashStatus: "partial",
-                cashAmountKopecks: 500000,
+                cashAmountKopecks: 420000,
             }),
             { httpStatus: 400 }
         );
@@ -843,3 +889,125 @@ test(
         );
     }
 );
+
+
+test("Hourly settlement is frozen before payment confirmation", async () => {
+    const { h } = createHourlyHarness({
+        durationMinutes: 175,
+    });
+
+    const result = await h.freeze();
+
+    assert.equal(result.changed, true);
+    assert.equal(result.settledPriceKopecks, 420000);
+
+    assert.equal(h.decisions.length, 0);
+    assert.equal(h.order.status, "active");
+    assert.deepEqual(h.order.completedBy, []);
+
+    const repeated = await h.freeze();
+
+    assert.equal(repeated.changed, false);
+
+    assert.equal(
+        repeated.settledPriceKopecks,
+        result.settledPriceKopecks
+    );
+
+    assert.equal(
+        new Date(repeated.workEndedAt).getTime(),
+        new Date(result.workEndedAt).getTime()
+    );
+});
+
+test("Hourly payment cannot be confirmed before freeze", async () => {
+    const { h } = createHourlyHarness();
+
+    await assert.rejects(
+        h.submitRaw(20, {
+            workConfirmed: true,
+            cashStatus: "full",
+        }),
+        { httpStatus: 409 }
+    );
+
+    assert.equal(h.decisions.length, 0);
+    assert.equal(h.order.workEndedAt, null);
+});
+
+test("Hourly payment requires explicit final price acceptance", async () => {
+    const { h } = createHourlyHarness();
+
+    await h.freeze();
+
+    for (const price of [
+        undefined,
+        h.order.settledPriceKopecks - 1,
+        h.order.settledPriceKopecks + 1,
+    ]) {
+        await assert.rejects(
+            h.submitRaw(20, {
+                workConfirmed: true,
+                cashStatus: "full",
+                acceptedPriceKopecks: price,
+            }),
+            { httpStatus: 409 }
+        );
+    }
+
+    assert.equal(h.decisions.length, 0);
+
+    await h.submit(20);
+
+    assert.equal(h.decisions.length, 1);
+});
+
+test("Customer cannot freeze executor work time", async () => {
+    const { h } = createHourlyHarness();
+
+    await assert.rejects(
+        h.freeze(10),
+        { httpStatus: 403 }
+    );
+
+    assert.equal(h.order.workEndedAt, null);
+});
+
+test("Pending addendum blocks hourly settlement", async () => {
+    const { h } = createHourlyHarness();
+
+    h.setPendingChange(true);
+
+    await assert.rejects(
+        h.freeze(),
+        { httpStatus: 409 }
+    );
+
+    assert.equal(h.order.hourlySettlement, null);
+});
+
+test("Concurrent freeze requests preserve one settlement", async () => {
+    const { h } = createHourlyHarness();
+
+    const results = await Promise.all([
+        h.freeze(),
+        h.freeze(),
+    ]);
+
+    assert.equal(
+        results.filter(item => item.changed).length,
+        1
+    );
+
+    assert.equal(
+        results[0].settledPriceKopecks,
+        results[1].settledPriceKopecks
+    );
+
+    assert.equal(
+        new Date(results[0].workEndedAt).getTime(),
+        new Date(results[1].workEndedAt).getTime()
+    );
+
+    assert.equal(h.decisions.length, 0);
+});

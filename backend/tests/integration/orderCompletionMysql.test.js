@@ -344,6 +344,21 @@ test(
             const workflow = loadIsolatedService(
                 "orderCompletionWorkflowService.js",
                 {
+
+                "./completionActEvidenceService": {
+                    buildAgreedPriceEvidence:
+                        async (order, assignment) => {
+                            const initialPrice = Number(
+                                assignment.metadata.snapshot.terms.priceKopecks
+                            );
+
+                            return {
+                                initialPrice,
+                                finalPrice: initialPrice,
+                                addenda: [],
+                            };
+                        },
+                },
                 "./orderPayablePriceService": require("../../services/orderPayablePriceService"),
                 "./hourlyContractEvidenceService": require("../../services/hourlyContractEvidenceService"),
                     sequelize: { Op },
