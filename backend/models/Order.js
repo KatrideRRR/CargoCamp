@@ -187,6 +187,30 @@ module.exports = (sequelize) => {
                 allowNull: false,
                 defaultValue: 0,
             },
+
+            // Неизменяемые условия почасового расчёта,
+            // согласованные при назначении исполнителя.
+            hourlyAgreement: {
+                type: DataTypes.JSON,
+                allowNull: true,
+                defaultValue: null,
+            },
+
+            // Результат серверного расчёта по фактическому
+            // времени начала и окончания работы.
+            hourlySettlement: {
+                type: DataTypes.JSON,
+                allowNull: true,
+                defaultValue: null,
+            },
+
+            // Окончательная стоимость с учётом времени
+            // и согласованных дополнительных работ.
+            settledPriceKopecks: {
+                type: DataTypes.INTEGER,
+                allowNull: true,
+                defaultValue: null,
+            },
             executorBeforePhotos: {
                 type: DataTypes.TEXT,
                 allowNull: true,
