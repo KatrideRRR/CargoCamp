@@ -310,3 +310,65 @@ test("валидирует корректное соглашение", () => {
         terms
     );
 });
+
+
+test(
+    "не отклоняет допустимую согласованную стоимость из-за промежуточного расчёта",
+    () => {
+        const terms = agreement(
+            2147483647,
+            {
+                pricingMinimumHours: 2,
+                pricingFirstHourPrice: 1,
+                pricingNextHourPrice: 1,
+            }
+        );
+
+        const result = settle(60, terms);
+
+        assert.equal(
+            result.totalPriceKopecks,
+            2147483647
+        );
+
+        assert.equal(
+            result.excessPriceKopecks,
+            0
+        );
+    }
+);
+
+test(
+    "отклоняет реальное переполнение согласованной стоимости",
+    () => {
+        const terms = agreement(
+            2147483647
+        );
+
+        assert.throws(
+            () => settle(121, terms)
+        );
+    }
+);
+
+test(
+    "согласованная минимальная цена не зависит от округления первого часа",
+    () => {
+        const terms = agreement(
+            250001
+        );
+
+        assert.equal(
+            settle(120, terms).totalPriceKopecks,
+            250001
+        );
+
+        assert.equal(
+            settle(121, terms).totalPriceKopecks,
+            250001 +
+                Math.round(
+                    terms.nextHourPriceKopecks / 2
+                )
+        );
+    }
+);

@@ -1,5 +1,5 @@
 const {
-    calculateHourlyCompletionPrice,
+    calculateHourlyDuration,
     isHourlyCalculator,
     MAX_PRICE_KOPECKS,
 } = require("./hourlyCompletionPriceService");
@@ -79,18 +79,10 @@ function calculateHourlySettlement({
      */
 
     const calculation =
-        calculateHourlyCompletionPrice({
-            calculator: terms.calculator,
-
+        calculateHourlyDuration({
             workStartedAt,
 
             workEndedAt,
-
-            firstHourPriceKopecks:
-                terms.firstHourPriceKopecks,
-
-            nextHourPriceKopecks:
-                terms.nextHourPriceKopecks,
 
             minimumHalfHourBlocks:
                 terms.minimumHalfHourBlocks,

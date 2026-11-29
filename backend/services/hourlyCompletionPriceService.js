@@ -48,20 +48,11 @@ function parseTimestamp(value, name) {
     return timestamp;
 }
 
-function calculateHourlyCompletionPrice({
-    calculator,
+function calculateHourlyDuration({
     workStartedAt,
     workEndedAt,
-    firstHourPriceKopecks,
-    nextHourPriceKopecks,
     minimumHalfHourBlocks = 2,
 }) {
-    if (!isHourlyCalculator(calculator)) {
-        throw new Error(
-            "Заказ не поддерживает почасовой расчёт"
-        );
-    }
-
     const start = parseTimestamp(
         workStartedAt,
         "начало работы"
@@ -78,6 +69,77 @@ function calculateHourlyCompletionPrice({
         );
     }
 
+    const minimum = requirePositiveInteger(
+        minimumHalfHourBlocks,
+        "минимальное оплачиваемое время"
+    );
+
+    if (minimum < 2) {
+        throw new Error(
+            "Минимальное время не может быть меньше часа"
+        );
+    }
+
+    const durationMs = end - start;
+
+    if (!Number.isSafeInteger(durationMs)) {
+        throw new Error(
+            "Продолжительность выходит за допустимые пределы"
+        );
+    }
+
+    const actualHalfHourBlocks = Math.ceil(
+        durationMs / HALF_HOUR_MS
+    );
+
+    const billedHalfHourBlocks = Math.max(
+        minimum,
+        actualHalfHourBlocks
+    );
+
+    return {
+        workStartedAt:
+            new Date(start).toISOString(),
+
+        workEndedAt:
+            new Date(end).toISOString(),
+
+        durationMs,
+
+        actualMinutes:
+            Math.ceil(durationMs / 60000),
+
+        minimumHalfHourBlocks:
+            minimum,
+
+        billedHalfHourBlocks,
+
+        billedHours:
+            billedHalfHourBlocks / 2,
+    };
+}
+
+
+function calculateHourlyCompletionPrice({
+    calculator,
+    workStartedAt,
+    workEndedAt,
+    firstHourPriceKopecks,
+    nextHourPriceKopecks,
+    minimumHalfHourBlocks = 2,
+}) {
+    if (!isHourlyCalculator(calculator)) {
+        throw new Error(
+            "Заказ не поддерживает почасовой расчёт"
+        );
+    }
+
+    const duration = calculateHourlyDuration({
+        workStartedAt,
+        workEndedAt,
+        minimumHalfHourBlocks,
+    });
+
     const first = requirePositiveInteger(
         firstHourPriceKopecks,
         "тариф первого часа"
@@ -86,11 +148,6 @@ function calculateHourlyCompletionPrice({
     const next = requirePositiveInteger(
         nextHourPriceKopecks,
         "тариф последующих часов"
-    );
-
-    const minimum = requirePositiveInteger(
-        minimumHalfHourBlocks,
-        "минимальное оплачиваемое время"
     );
 
     if (
@@ -102,22 +159,9 @@ function calculateHourlyCompletionPrice({
         );
     }
 
-    if (minimum < 2) {
-        throw new Error(
-            "Минимальное время не может быть меньше часа"
-        );
-    }
-
-    const durationMs = end - start;
-
-    const actualHalfHourBlocks = Math.ceil(
-        durationMs / HALF_HOUR_MS
-    );
-
-    const billedHalfHourBlocks = Math.max(
-        minimum,
-        actualHalfHourBlocks
-    );
+    const {
+        billedHalfHourBlocks,
+    } = duration;
 
     const extraHalfHourBlocks = Math.max(
         0,
@@ -152,24 +196,7 @@ function calculateHourlyCompletionPrice({
 
         calculator,
 
-        workStartedAt:
-            new Date(start).toISOString(),
-
-        workEndedAt:
-            new Date(end).toISOString(),
-
-        durationMs,
-
-        actualMinutes:
-            Math.ceil(durationMs / 60000),
-
-        minimumHalfHourBlocks:
-            minimum,
-
-        billedHalfHourBlocks,
-
-        billedHours:
-            billedHalfHourBlocks / 2,
+        ...duration,
 
         extraHalfHourBlocks,
 
@@ -192,5 +219,6 @@ module.exports = {
     MAX_PRICE_KOPECKS,
     HOURLY_CALCULATORS,
     isHourlyCalculator,
+    calculateHourlyDuration,
     calculateHourlyCompletionPrice,
 };
