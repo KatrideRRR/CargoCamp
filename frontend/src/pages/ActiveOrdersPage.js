@@ -96,6 +96,28 @@ const isHourlyOrder = (order) => {
     ].includes(calculator);
 };
 
+const hasHourlyAgreement = (order) =>
+    order?.hourlyAgreement != null;
+
+const hasFrozenHourlySettlement = (order) =>
+    hasHourlyAgreement(order) &&
+    Boolean(order.workEndedAt) &&
+    order.hourlySettlement != null &&
+    Number.isSafeInteger(order.settledPriceKopecks) &&
+    order.settledPriceKopecks > 0;
+
+const getDisplayedPriceKopecks = (order) => {
+    if (hasFrozenHourlySettlement(order)) {
+        return order.settledPriceKopecks;
+    }
+
+    return Number(order?.finalPriceKopecks) > 0
+        ? Number(order.finalPriceKopecks)
+        : Math.round(
+            Number(order?.proposedSum || 0) * 100
+        );
+};
+
 const getWorkEndTime = (order) => {
     return (
         order?.workEndedAt ||
@@ -1071,6 +1093,103 @@ const ActiveOrdersPage = () => {
         setCompletionModalOrder(order);
     };
 
+    const freezeCompletionPrice = async () => {
+        const order = completionModalOrder;
+
+        if (
+            completionSubmitting ||
+            !order?.id ||
+            !hasHourlyAgreement(order)
+        ) {
+            return;
+        }
+
+        if (
+            Number(order.executorId) !==
+            Number(user?.id)
+        ) {
+            return;
+        }
+
+        setCompletionSubmitting(true);
+
+        try {
+            const response = await axiosInstance.post(
+                `/orders/${order.id}/hourly-settlement/freeze`
+            );
+
+            const result = response.data;
+
+            if (
+                !result?.success ||
+                Number(result.orderId) !== Number(order.id) ||
+                !result.workEndedAt ||
+                !result.hourlySettlement ||
+                !Number.isSafeInteger(
+                    result.settledPriceKopecks
+                ) ||
+                result.settledPriceKopecks <= 0 ||
+                result.hourlySettlement.payablePriceKopecks !==
+                    result.settledPriceKopecks
+            ) {
+                throw new Error(
+                    "Сервер не подтвердил окончательную стоимость"
+                );
+            }
+
+            const frozenFields = {
+                workStartedAt:
+                    result.workStartedAt,
+
+                workEndedAt:
+                    result.workEndedAt,
+
+                workEndedBy:
+                    Number(user.id),
+
+                hourlySettlement:
+                    result.hourlySettlement,
+
+                settledPriceKopecks:
+                    result.settledPriceKopecks,
+            };
+
+            setCompletionModalOrder(previous =>
+                Number(previous?.id) === Number(order.id)
+                    ? {
+                        ...previous,
+                        ...frozenFields,
+                    }
+                    : previous
+            );
+
+            setOrders(previous =>
+                previous.map(item =>
+                    Number(item.id) === Number(order.id)
+                        ? {
+                            ...item,
+                            ...frozenFields,
+                        }
+                        : item
+                )
+            );
+
+            setCompletionCashStatus("");
+            setCompletionCashAmount("");
+
+        } catch (error) {
+            alert(
+                error.response?.data?.message ||
+                error.message ||
+                "Не удалось зафиксировать стоимость"
+            );
+
+        } finally {
+            setCompletionSubmitting(false);
+        }
+    };
+
+
     const completeOrderRequest =
         async () => {
             const order =
@@ -1121,6 +1240,17 @@ const ActiveOrdersPage = () => {
                     cashAmountKopecks: null,
                 };
 
+                if (hasHourlyAgreement(order)) {
+                    if (!hasFrozenHourlySettlement(order)) {
+                        throw new Error(
+                            "Сначала зафиксируйте окончательную стоимость"
+                        );
+                    }
+
+                    completion.acceptedPriceKopecks =
+                        order.settledPriceKopecks;
+                }
+
                 if (
                     isCreator &&
                     !["accepted", "remarks"].includes(completionQuality)
@@ -1157,6 +1287,23 @@ const ActiveOrdersPage = () => {
 
                     completion.cashAmountKopecks =
                         Math.round(Number(amount) * 100);
+
+                    if (
+                        hasHourlyAgreement(order) &&
+                        (
+                            !Number.isSafeInteger(
+                                completion.cashAmountKopecks
+                            ) ||
+                            completion.cashAmountKopecks <= 0 ||
+                            completion.cashAmountKopecks >=
+                                order.settledPriceKopecks
+                        )
+                    ) {
+                        throw new Error(
+                            "Частичная оплата должна быть больше нуля " +
+                            "и меньше окончательной стоимости"
+                        );
+                    }
                 }
 
 
@@ -1957,9 +2104,7 @@ const ActiveOrdersPage = () => {
                                                             <div className="pay-right">
                                                                 <div className="pay-price">
                                                                     {(
-                                                                        Number(order.finalPriceKopecks) > 0
-                                                                            ? Number(order.finalPriceKopecks) / 100
-                                                                            : Number(order.proposedSum ?? 0)
+                                                                        getDisplayedPriceKopecks(order) / 100
                                                                     ).toLocaleString("ru-RU", {
                                                                         maximumFractionDigits: 2,
                                                                     })} ₽                                                                </div>
@@ -2596,8 +2741,23 @@ const ActiveOrdersPage = () => {
                                 Number(completionModalOrder.creatorId) ===
                                 Number(user?.id);
 
+                            const agreedHourly =
+                                hasHourlyAgreement(completionModalOrder);
+
+                            const frozenHourly =
+                                hasFrozenHourlySettlement(
+                                    completionModalOrder
+                                );
+
+                            const needsHourlyFreeze =
+                                agreedHourly &&
+                                !frozenHourly &&
+                                !isCreator;
+
                             const savedPriceKopecks =
-                                Number(completionModalOrder.finalPriceKopecks);
+                                getDisplayedPriceKopecks(
+                                    completionModalOrder
+                                );
 
                             const agreedPrice =
                                 Number.isFinite(savedPriceKopecks) &&
@@ -2677,7 +2837,9 @@ const ActiveOrdersPage = () => {
                                         <div className="cc-completion-total">
 
                                             <span>
-                                                Согласованная стоимость
+                                                {frozenHourly
+                                                    ? "Окончательная стоимость"
+                                                    : "Согласованная стоимость"}
                                             </span>
 
                                             <strong>
@@ -2690,14 +2852,21 @@ const ActiveOrdersPage = () => {
                                         </div>
 
                                         <p>
-                                            {isCreator
-                                                ? "Проверьте результат работы и укажите состояние оплаты."
-                                                : "Подтвердите выполнение работы и получение оплаты."}
+                                            {needsHourlyFreeze
+                                                ? "Завершите работу, чтобы сервер зафиксировал время и окончательную стоимость."
+                                                : frozenHourly
+                                                    ? "Стоимость зафиксирована. Укажите состояние оплаты."
+                                                    : isCreator
+                                                        ? "Проверьте результат работы и укажите состояние оплаты."
+                                                        : "Подтвердите выполнение работы и получение оплаты."}
                                         </p>
 
                                     </div>
 
-                                    <div className="completion-confirmation-fields">
+                                    <div
+                                        className="completion-confirmation-fields"
+                                        hidden={agreedHourly && !frozenHourly}
+                                    >
                                         {Number(completionModalOrder.creatorId) === Number(user?.id) && (
                                             <fieldset>
                                                 <legend>Результат приёмки работ</legend>
@@ -2803,7 +2972,82 @@ const ActiveOrdersPage = () => {
                                     </div>
 
 
-                                    {hourly &&
+                                    {agreedHourly ? (
+                                        <div className="completion-work-summary">
+
+                                            {completionModalOrder.workStartedAt && (
+                                                <div className="completion-work-summary__row">
+                                                    <span>Продолжительность</span>
+
+                                                    <strong>
+                                                        {formatWorkDurationText(
+                                                            durationMs
+                                                        )}
+                                                    </strong>
+                                                </div>
+                                            )}
+
+                                            {frozenHourly ? (
+                                                <>
+                                                    <div className="completion-work-summary__row">
+                                                        <span>Оплачиваемое время</span>
+
+                                                        <strong>
+                                                            {completionModalOrder
+                                                                .hourlySettlement
+                                                                .billedHours} ч
+                                                        </strong>
+                                                    </div>
+
+                                                    <div className="completion-work-summary__row">
+                                                        <span>Базовая стоимость</span>
+
+                                                        <strong>
+                                                            {(completionModalOrder
+                                                                .hourlySettlement
+                                                                .agreedPriceKopecks / 100)
+                                                                .toLocaleString("ru-RU")} ₽
+                                                        </strong>
+                                                    </div>
+
+                                                    <div className="completion-work-summary__row">
+                                                        <span>Дополнительное время</span>
+
+                                                        <strong>
+                                                            {completionModalOrder
+                                                                .hourlySettlement
+                                                                .excessHours} ч
+                                                        </strong>
+                                                    </div>
+
+                                                    <div className="completion-work-summary__row">
+                                                        <span>Доплата за время</span>
+
+                                                        <strong>
+                                                            {(completionModalOrder
+                                                                .hourlySettlement
+                                                                .excessPriceKopecks / 100)
+                                                                .toLocaleString("ru-RU")} ₽
+                                                        </strong>
+                                                    </div>
+
+                                                    <div
+                                                        className="completion-work-summary__notice"
+                                                        role="status"
+                                                    >
+                                                        Стоимость зафиксирована.
+                                                        Время больше не начисляется.
+                                                    </div>
+                                                </>
+                                            ) : (
+                                                <div className="completion-work-summary__notice">
+                                                    Окончательная стоимость
+                                                    будет рассчитана сервером
+                                                    при завершении работы.
+                                                </div>
+                                            )}
+                                        </div>
+                                    ) : hourly &&
                                     completionModalOrder
                                         .workStartedAt ? (
                                         <div className="completion-work-summary">
@@ -2993,23 +3237,38 @@ const ActiveOrdersPage = () => {
                                             loading={completionSubmitting}
                                             disabled={
                                                 completionSubmitting ||
-                                                (isCreator &&
+                                                (agreedHourly && !frozenHourly &&
+                                                    (
+                                                        isCreator ||
+                                                        !completionModalOrder.workStartedAt
+                                                    )) ||
+                                                (!needsHourlyFreeze && isCreator &&
                                                     !completionQuality) ||
                                                 (isCreator &&
                                                     completionQuality === "remarks" &&
                                                     completionRemarks.trim().length < 10) ||
-                                                (completionModalOrder.paymentType === "cash" &&
+                                                (!needsHourlyFreeze &&
+                                                    completionModalOrder.paymentType === "cash" &&
                                                     !completionCashStatus) ||
-                                                (completionCashStatus === "partial" &&
+                                                (!needsHourlyFreeze &&
+                                                    completionCashStatus === "partial" &&
                                                     !completionCashAmount.trim())
                                             }
-                                            onClick={completeOrderRequest}
+                                            onClick={
+                                                needsHourlyFreeze
+                                                    ? freezeCompletionPrice
+                                                    : completeOrderRequest
+                                            }
                                         >
-                                            {isCreator
-                                                ? completionQuality === "remarks"
-                                                    ? "Отправить замечания"
-                                                    : "Подтвердить приёмку"
-                                                : "Работа выполнена"}
+                                            {needsHourlyFreeze
+                                                ? "Завершить работу"
+                                                : isCreator
+                                                    ? completionQuality === "remarks"
+                                                        ? "Отправить замечания"
+                                                        : "Подтвердить приёмку"
+                                                    : frozenHourly
+                                                        ? "Подтвердить оплату"
+                                                        : "Работа выполнена"}
                                         </Button>
 
                                         <Button
