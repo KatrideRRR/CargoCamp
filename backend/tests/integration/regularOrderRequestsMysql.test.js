@@ -189,6 +189,8 @@ test("Обычные заказы: конкурентные отклики MySQL
         const service = loadIsolatedService(
             "regularOrderRequestService.js",
             {
+                "./hourlyAgreementService": require("../../services/hourlyAgreementService"),
+
                 sequelize: { Op },
 
                 "../models": {

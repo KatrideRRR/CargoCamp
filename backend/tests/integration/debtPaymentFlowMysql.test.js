@@ -398,6 +398,8 @@ test(
                 loadIsolatedService(
                     "regularOrderRequestService.js",
                     {
+                        "./hourlyAgreementService": require("../../services/hourlyAgreementService"),
+
                         sequelize: {
                             Op,
                         },
