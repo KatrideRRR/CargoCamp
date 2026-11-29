@@ -171,8 +171,46 @@ function resolveHourlyRequestAgreement({
     });
 }
 
+function resolveReservedHourlyAgreement({
+    orderId,
+    request,
+    storedAgreement,
+}) {
+    const requestedHash =
+        getHourlyConsentHash(orderId, request);
+
+    if (!requestedHash && storedAgreement == null) {
+        return null;
+    }
+
+    if (!requestedHash || storedAgreement == null) {
+        throw fail(
+            "Условия почасового бронирования не совпадают"
+        );
+    }
+
+    const storedHash = getHourlyConsentHash(
+        orderId,
+        {
+            ...request,
+            hourlyAgreement: storedAgreement,
+        }
+    );
+
+    if (requestedHash !== storedHash) {
+        throw fail(
+            "Почасовой тариф изменился после бронирования"
+        );
+    }
+
+    return Object.freeze({
+        ...storedAgreement,
+    });
+}
+
 module.exports = {
     buildConsentPayload,
     getHourlyConsentHash,
     resolveHourlyRequestAgreement,
+    resolveReservedHourlyAgreement,
 };

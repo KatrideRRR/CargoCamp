@@ -8,6 +8,7 @@ const {
 const {
     getHourlyConsentHash,
     resolveHourlyRequestAgreement,
+    resolveReservedHourlyAgreement,
 } = require("../services/hourlyRequestConsentService");
 
 const ORDER_ID = 101;
@@ -315,5 +316,111 @@ test("проверка согласия не изменяет отклик", () 
     assert.equal(
         JSON.stringify(request),
         before
+    );
+});
+
+
+test("фиксированная бронь активируется без почасового соглашения", () => {
+    const result = resolveReservedHourlyAgreement({
+        orderId: ORDER_ID,
+
+        request: {
+            executorId: 20,
+            proposedSum: 3000,
+        },
+
+        storedAgreement: null,
+    });
+
+    assert.equal(result, null);
+});
+
+test("активирует ранее согласованный почасовой тариф", () => {
+    const request = createRequest();
+
+    const saved = resolve(
+        request,
+        getHourlyConsentHash(ORDER_ID, request)
+    );
+
+    const result = resolveReservedHourlyAgreement({
+        orderId: ORDER_ID,
+        request,
+        storedAgreement: saved,
+    });
+
+    assert.deepEqual(result, saved);
+    assert.equal(Object.isFrozen(result), true);
+});
+
+test("не активирует почасовую бронь без соглашения", () => {
+    assert.throws(
+        () => resolveReservedHourlyAgreement({
+            orderId: ORDER_ID,
+            request: createRequest(),
+            storedAgreement: null,
+        }),
+        { httpStatus: 409 }
+    );
+});
+
+test("не активирует бронь с изменённым тарифом", () => {
+    const request = createRequest();
+
+    const saved = {
+        ...request.hourlyAgreement,
+    };
+
+    request.hourlyAgreement = {
+        ...request.hourlyAgreement,
+        nextHourPriceKopecks: 150000,
+    };
+
+    assert.throws(
+        () => resolveReservedHourlyAgreement({
+            orderId: ORDER_ID,
+            request,
+            storedAgreement: saved,
+        }),
+        { httpStatus: 409 }
+    );
+});
+
+test("не переводит почасовую бронь в фиксированный режим", () => {
+    const request = createRequest();
+
+    const saved = request.hourlyAgreement;
+
+    delete request.hourlyAgreement;
+
+    assert.throws(
+        () => resolveReservedHourlyAgreement({
+            orderId: ORDER_ID,
+            request,
+            storedAgreement: saved,
+        }),
+        { httpStatus: 409 }
+    );
+});
+
+test("отклоняет подмену минимальной стоимости бронирования", () => {
+    const request = createRequest();
+
+    const saved = request.hourlyAgreement;
+
+    request.proposedSum = 3500;
+
+    request.hourlyAgreement = {
+        ...request.hourlyAgreement,
+        agreedMinimumPriceKopecks: 350000,
+    };
+
+    assert.throws(
+        () => resolveReservedHourlyAgreement({
+            orderId: ORDER_ID,
+            request,
+            storedAgreement: saved,
+        }),
+        { httpStatus: 409 }
     );
 });

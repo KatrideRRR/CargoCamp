@@ -111,6 +111,7 @@ function createHarness({
     const service = loadIsolatedService(
         "regularOrderAssignmentService.js",
         {
+            "./hourlyRequestConsentService": require("../services/hourlyRequestConsentService"),
             sequelize: { Op },
 
             "../models": models,

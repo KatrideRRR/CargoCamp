@@ -53,6 +53,10 @@ const {
 const {
     createRegularOrderRequest,
 } = require("../services/regularOrderRequestService");
+
+const {
+    getHourlyConsentHash,
+} = require("../services/hourlyRequestConsentService");
 const uploadExecutorAfter = buildOrderPhotoUploader("executor_after");
 const { sendNotifications } = require("../socket");
 const { calculateRecommendedPrice } = require("../services/recommendedPriceService");
@@ -2224,6 +2228,16 @@ module.exports = (io) => {
                         ...executor.toJSON(),
                         ...badges[index],
                         proposedSum: request?.proposedSum ?? null,
+
+                        hourlyAgreement:
+                            request?.hourlyAgreement || null,
+
+                        hourlyTermsHash:
+                            getHourlyConsentHash(
+                                order.id,
+                                request
+                            ),
+
                         comment: request?.comment || "",
                         availableAt: request?.availableAt || null,
                         sourceOrderId: request?.sourceOrderId || null,
@@ -2245,6 +2259,9 @@ module.exports = (io) => {
                 orderId: Number(req.params.id),
                 creatorId: Number(req.user.id),
                 executorId: Number(req.body.executorId),
+
+                acceptedHourlyTermsHash:
+                    req.body?.acceptedHourlyTermsHash,
             });
 
             io.emit("orderUpdated");
@@ -2497,6 +2514,19 @@ module.exports = (io) => {
                 }
             }
 
+            if (
+                order.paymentType !== "cash" &&
+                (
+                    matchedRequest.hourlyAgreement != null ||
+                    req.body?.acceptedHourlyTermsHash != null
+                )
+            ) {
+                return res.status(409).json({
+                    message:
+                        "Почасовая оплата доступна только для прямых расчётов",
+                });
+            }
+
             let cashAssignment = null;
 
             if (order.paymentType === "cash") {
@@ -2507,6 +2537,9 @@ module.exports = (io) => {
                     actorUserId: Number(req.user.id),
                     executorId: normalizedExecutorId,
                     activation: isReservationActivation,
+
+                    acceptedHourlyTermsHash:
+                        req.body?.acceptedHourlyTermsHash,
                 });
 
                 // Обновляем экземпляр Sequelize, поскольку
