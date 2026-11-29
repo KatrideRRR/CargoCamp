@@ -334,7 +334,7 @@ async function openExpressOrderPage(page, options = {}) {
 async function openRequestModal(page) {
     await page.getByRole("button", { name: "Запросить выполнение" }).click();
 
-    await expect(page.locator(".request-order-content")).toBeVisible({
+    await expect(page.locator(".cc-order-request")).toBeVisible({
         timeout: 10000,
     });
 }
@@ -347,18 +347,18 @@ test.describe("OrderPage — обычный заказ", () => {
     test("отображает обычный заказ", async ({ page }) => {
         await expect(page.locator(".orders-page")).toBeVisible();
 
-        await expect(page.locator(".orders-title")).toHaveText("Заказ №101");
+        await expect(page.locator(".cc-detail-header__text h1")).toHaveText("Заказ №101");
 
         await expect(page.getByText("Привезти груз аккуратно и быстро")).toBeVisible();
         await expect(page.getByText("Симферополь, улица Пушкина, 1")).toBeVisible();
 
         await expect(page.getByText("Грузы • Мебель • Перевозка")).toBeVisible();
 
-        await expect(page.getByText("500 ₽")).toBeVisible();
-        await expect(page.locator(".pay-type")).toHaveText("Наличные");
+        await expect(page.locator(".cc-detail-amount")).toHaveText(/500\s*₽/);
+        await expect(page.locator(".cc-detail-payment > span")).toHaveText("Наличные");
 
-        await expect(page.locator(".orders-subtitle")).toContainText("от Иван");
-        await expect(page.locator(".order-title-row")).toContainText("рейтинг 4.7");
+        await expect(page.locator(".cc-detail-customer__text")).toContainText("Иван");
+        await expect(page.locator(".cc-detail-customer__rating")).toContainText("4.7");
     });
 
     test("ставит web-класс при platform=web", async ({ page }) => {
@@ -435,9 +435,7 @@ test.describe("OrderPage — обычный заказ", () => {
     });
 
     test("переходит на страницу жалоб создателя", async ({ page }) => {
-        const link = page.getByRole("link", {
-            name: /Жалобы/i,
-        });
+        const link = page.locator(".cc-detail-customer__complaints");
 
         await expect(link).toHaveAttribute("href", "/complaints/1");
 
@@ -466,26 +464,32 @@ test.describe("OrderPage — обычный заказ", () => {
         ).toBeVisible();
 
         await expect(
-            page.locator(".request-order-overlay")
+            page.getByRole("dialog", { name: "Запросить выполнение", exact: true })
         ).toBeVisible();
 
         await expect(
             page.locator(".order-photo-modal")
         ).toHaveCount(0);
 
-        await expect(page.locator(".request-order-title")).toHaveText("Запросить выполнение");
-        await expect(page.getByPlaceholder("Например: 2500")).toBeVisible();
-        await expect(page.getByPlaceholder("Например: могу приехать сегодня после 18:00")).toBeVisible();
+        await expect(page.locator(".cc-order-request-sheet .cc-sheet__title")).toHaveText("Запросить выполнение");
+        await expect(page.locator("#detail-request-sum")).toBeVisible();
+        await expect(page.getByLabel("Комментарий заказчику", { exact: true })).toBeVisible();
 
-        await page.getByRole("button", { name: "Отмена" }).click();
+        await page.getByRole("dialog", {
+            name: "Запросить выполнение",
+            exact: true,
+        }).getByRole("button", {
+            name: "Закрыть",
+            exact: true,
+        }).click();
 
-        await expect(page.locator(".request-order-content")).not.toBeVisible();
+        await expect(page.locator(".cc-order-request")).not.toBeVisible();
     });
 
     test("в поле суммы пропускает только цифры", async ({ page }) => {
         await openRequestModal(page);
 
-        const input = page.getByPlaceholder("Например: 2500");
+        const input = page.locator("#detail-request-sum");
 
         await input.fill("25abc00");
 
@@ -497,9 +501,7 @@ test.describe("OrderPage — обычный заказ", () => {
         async ({ page }) => {
             await openRequestModal(page);
 
-            const amount = page.getByPlaceholder(
-                "Например: 2500"
-            );
+            const amount = page.locator("#detail-request-sum");
 
             // Цена подставляется автоматически.
             await expect(amount).not.toBeEmpty();
@@ -545,9 +547,9 @@ test.describe("OrderPage — обычный заказ", () => {
 
         await openRequestModal(page);
 
-        await page.getByPlaceholder("Например: 2500").fill("2500");
+        await page.locator("#detail-request-sum").fill("2500");
         await page
-            .getByPlaceholder("Например: могу приехать сегодня после 18:00")
+            .getByLabel("Комментарий заказчику", { exact: true })
             .fill("Могу приехать сегодня");
 
         await page.getByRole("button", { name: "Отправить запрос" }).click();
@@ -568,7 +570,7 @@ test.describe("OrderPage — обычный заказ", () => {
                 availableAt: null,
             });
 
-        await expect(page.locator(".request-order-content")).not.toBeVisible();
+        await expect(page.locator(".cc-order-request")).not.toBeVisible();
     });
 
     test("при ошибке отправки запроса модалка остаётся открытой", async ({ page }) => {
@@ -584,11 +586,11 @@ test.describe("OrderPage — обычный заказ", () => {
 
         await openRequestModal(page);
 
-        await page.getByPlaceholder("Например: 2500").fill("2500");
+        await page.locator("#detail-request-sum").fill("2500");
 
         await page.getByRole("button", { name: "Отправить запрос" }).click();
 
-        await expect(page.locator(".request-order-content")).toBeVisible({
+        await expect(page.locator(".cc-order-request")).toBeVisible({
             timeout: 10000,
         });
     });
@@ -719,7 +721,7 @@ test.describe("OrderPage — обычный заказ", () => {
 
         });
 
-        await expect(page.locator(".orders-title")).toHaveText("Заказ №101", {
+        await expect(page.locator(".cc-detail-header__text h1")).toHaveText("Заказ №101", {
             timeout: 15000,
         });
 
@@ -772,16 +774,16 @@ test.describe("OrderPage — экспресс-заказ", () => {
     });
 
     test("отображает экспресс-заказ", async ({ page }) => {
-        await expect(page.locator(".orders-title")).toHaveText("Экспресс №201");
+        await expect(page.locator(".cc-detail-header__text h1")).toHaveText("Экспресс №201");
 
         await expect(page.locator(".order-card")).toContainText("Такси");
         await expect(page.getByText("Можно принять")).toBeVisible();
 
-        await expect(page.locator(".express-detail-route")).toContainText("Симферополь, улица Пушкина, 1");
-        await expect(page.locator(".express-detail-route")).toContainText("Симферополь, проспект Кирова, 10");
+        await expect(page.locator(".cc-detail-route")).toContainText("Симферополь, улица Пушкина, 1");
+        await expect(page.locator(".cc-detail-route")).toContainText("Симферополь, проспект Кирова, 10");
 
         await expect(page.getByText("Нужно доехать до центра")).toBeVisible();
-        await expect(page.getByText("700 ₽")).toBeVisible();
+        await expect(page.locator(".cc-detail-amount")).toHaveText(/^700\s*₽$/);
         await expect(page.getByRole("button", { name: "Принять" })).toBeVisible();
     });
 
@@ -789,9 +791,9 @@ test.describe("OrderPage — экспресс-заказ", () => {
         await expect(page.locator(".order-card")).toHaveClass(/express-detail-card/);
         await expect(page.locator(".order-card")).toHaveClass(/express-can-take/);
 
-        await expect(page.getByText("Маршрут")).toBeVisible();
-        await expect(page.getByText("Точка А")).toBeVisible();
-        await expect(page.getByText("Точка Б")).toBeVisible();
+        await expect(page.locator(".cc-detail-route")).toBeVisible();
+        await expect(page.locator(".cc-detail-route__point").nth(0)).toBeVisible();
+        await expect(page.locator(".cc-detail-route__point").nth(1)).toBeVisible();
         await expect(page.getByText("Ожидает исполнителя")).toBeVisible();
     });
 
@@ -958,7 +960,7 @@ test.describe(
                 await openRequestModal(page);
 
                 await page
-                    .getByPlaceholder("Например: 2500")
+                    .locator("#detail-request-sum")
                     .fill("2500");
 
                 await page.getByRole(
@@ -978,7 +980,7 @@ test.describe(
                 expect(requests).toBe(0);
 
                 await expect(
-                    page.locator(".request-order-content")
+                    page.locator(".cc-order-request")
                 ).toBeVisible();
             }
         );
@@ -1016,7 +1018,7 @@ test.describe(
                 await openRequestModal(page);
 
                 await page
-                    .getByPlaceholder("Например: 2500")
+                    .locator("#detail-request-sum")
                     .fill("2500");
 
                 await page
@@ -1082,7 +1084,7 @@ test.describe(
                 await openRequestModal(page);
 
                 await page
-                    .getByPlaceholder("Например: 2500")
+                    .locator("#detail-request-sum")
                     .fill("2500");
 
                 await page.getByRole(
@@ -1151,7 +1153,7 @@ test.describe(
                     /\/express-order\/201/
                 );
                 await expect(
-                    page.locator(".orders-title")
+                    page.locator(".cc-detail-header__text h1")
                 ).toHaveText("Экспресс №201");
             }
         );
@@ -1291,13 +1293,9 @@ test.describe("OrderPage — дополнительные сценарии", () 
 
             await openRequestModal(page);
 
-            await page.getByPlaceholder(
-                "Например: 2500"
-            ).fill("2500");
+            await page.locator("#detail-request-sum").fill("2500");
 
-            await page.getByPlaceholder(
-                "Например: могу приехать сегодня после 18:00"
-            ).fill("Приеду вечером");
+            await page.getByLabel("Комментарий заказчику", { exact: true }).fill("Приеду вечером");
 
             await page.getByRole("button", {
                 name: "Отправить запрос",

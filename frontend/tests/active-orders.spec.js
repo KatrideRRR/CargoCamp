@@ -524,7 +524,13 @@ test.describe("ActiveOrdersPage", () => {
 
         await expect(modal.getByRole("heading", { name: "Открыть спор" })).toBeVisible();
 
-        await modal.getByRole("button", { name: /Отмена/i }).click({ force: true });
+        await page.getByRole("dialog", {
+            name: "Открыть спор",
+            exact: true,
+        }).getByRole("button", {
+            name: "Закрыть",
+            exact: true,
+        }).click();
 
         await expect(modal.getByRole("heading", { name: "Открыть спор" })).not.toBeVisible();
     });
@@ -791,8 +797,9 @@ test.describe("ActiveOrdersPage", () => {
             await expect(modal).toBeVisible();
 
             await expect(
-                modal.getByRole("heading", {
-                    name: "Завершить заказ?",
+                page.getByRole("dialog", {
+                    name: "Завершение работы",
+                    exact: true,
                 })
             ).toBeVisible();
 
@@ -811,7 +818,7 @@ test.describe("ActiveOrdersPage", () => {
             await modal.getByRole(
                 "button",
                 {
-                    name: "Подтвердить завершение",
+                    name: "Работа выполнена",
                 }
             ).click();
 
@@ -1118,6 +1125,7 @@ test.describe("ActiveOrdersPage", () => {
                 ...regularOrder,
                 creatorId: 1,
                 executorId: 2,
+                completedBy: [2],
             };
 
             await page.route(
@@ -1145,7 +1153,7 @@ test.describe("ActiveOrdersPage", () => {
                         status: 200,
                         json: {
                             ...order,
-                            completedBy: [1],
+                            completedBy: [1, 2],
                             completionPhase: "awaiting_other",
                         },
                     });
@@ -1163,7 +1171,7 @@ test.describe("ActiveOrdersPage", () => {
             }).click();
 
             await page.getByRole("button", {
-                name: "Завершить",
+                name: "Подтвердить завершение",
                 exact: true,
             }).click();
 
@@ -1179,7 +1187,7 @@ test.describe("ActiveOrdersPage", () => {
             ).toHaveCount(0);
 
             await modal.getByLabel(
-                "Работа выполнена, претензий на момент приёмки нет"
+                "Принимаю работу без замечаний"
             ).check();
 
             await modal.getByLabel(
@@ -1187,7 +1195,8 @@ test.describe("ActiveOrdersPage", () => {
             ).check();
 
             await modal.getByRole("button", {
-                name: "Подтвердить завершение",
+                name: "Подтвердить приёмку",
+                exact: true,
             }).click();
 
             await expect.poll(
@@ -1275,7 +1284,7 @@ test.describe("ActiveOrdersPage", () => {
             );
 
             await modal.getByLabel(
-                "Работа завершена, но есть замечания"
+                "Есть замечания к выполненной работе"
             ).check();
 
             await modal.getByPlaceholder(
@@ -1285,20 +1294,15 @@ test.describe("ActiveOrdersPage", () => {
             await modal.getByLabel("Частично").check();
 
             await modal.getByPlaceholder(
-                "Полученная или оплаченная сумма, ₽"
+                "Оплаченная сумма, ₽"
             ).fill("150,25");
 
-            await modal.getByRole("button", {
-                name: "Подтвердить завершение",
-            }).click();
-
-            await expect.poll(
-                () => alerts.some((message) =>
-                    message.includes(
-                        "Опишите замечания: минимум 10 символов"
-                    )
-                )
-            ).toBe(true);
+            await expect(
+                modal.getByRole("button", {
+                    name: "Отправить замечания",
+                    exact: true,
+                })
+            ).toBeDisabled();
 
             expect(requests).toHaveLength(0);
 
@@ -1308,8 +1312,16 @@ test.describe("ActiveOrdersPage", () => {
                 "Исполнитель повредил корпус шкафа при перевозке."
             );
 
+            await expect(
+                modal.getByRole("button", {
+                    name: "Отправить замечания",
+                    exact: true,
+                })
+            ).toBeEnabled();
+
             await modal.getByRole("button", {
-                name: "Подтвердить завершение",
+                name: "Отправить замечания",
+                exact: true,
             }).click();
 
             await expect.poll(
@@ -1672,7 +1684,7 @@ test.describe("ActiveOrdersPage", () => {
             const signingModal = page.getByRole(
                 "dialog",
                 {
-                    name: "Подписание акта завершения",
+                    name: "Акт завершения заказа",
                 }
             );
 

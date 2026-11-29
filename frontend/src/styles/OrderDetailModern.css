@@ -698,3 +698,21 @@ html .order-detail-page .cc-detail-customer__avatar {
     background: var(--cc-surface-raised);
     color: var(--cc-text-secondary);
 }
+
+/* CargoCamp — order detail navigation clearance */
+
+html .order-detail-page {
+    padding-bottom:
+        calc(200px + env(safe-area-inset-bottom, 0px));
+}
+
+html .order-detail-page .cc-detail-footer {
+    bottom:
+        calc(92px + env(safe-area-inset-bottom, 0px));
+
+    padding: 12px 16px;
+
+    z-index: 20;
+
+    border-top: 1px solid var(--cc-border);
+}
