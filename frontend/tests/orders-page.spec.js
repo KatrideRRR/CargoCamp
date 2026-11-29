@@ -512,7 +512,7 @@ async function openOrdersPage(page, options = {}) {
 }
 
 function orderCard(page, text) {
-    return page.locator(".order-card").filter({
+    return page.locator(".orders-list > .cc-available-order").filter({
         hasText: text,
     });
 }
@@ -872,51 +872,54 @@ test.describe("OrdersPage", () => {
     );
 
     test(
-        "быстрые категории синхронизируются с фильтрами",
+        "выбранная категория сохраняется при повторном открытии фильтров",
         async ({ page }) => {
-            const categories = page.locator(
-                ".cc-orders-category-strip"
-            );
+            await openFilters(page);
 
-            await expect(categories)
-                .toBeVisible();
+            const dialog = page.getByRole("dialog", {
+                name: "Фильтры",
+                exact: true,
+            });
 
-            const category = categories.getByRole(
-                "button",
-                {
-                    name: "Грузы",
-                    exact: true,
-                }
-            );
+            const category = dialog.getByRole("button", {
+                name: "Грузы",
+                exact: true,
+            });
 
             await category.click();
 
-            await expect(category)
-                .toHaveAttribute(
-                    "aria-pressed",
-                    "true"
-                );
-
-            await page.getByRole("button", {
-                name: "Фильтры",
-                exact: true,
-            }).click();
-
-            const dialog = page.getByRole(
-                "dialog",
-                {
-                    name: "Фильтры",
-                    exact: true,
-                }
+            await expect(category).toHaveAttribute(
+                "aria-pressed",
+                "true"
             );
 
-            const selectedOption = dialog
-                .locator("select")
-                .first()
-                .locator("option:checked");
+            await expect(
+                dialog.getByRole("switch", {
+                    name: "Мои профессии",
+                    exact: true,
+                })
+            ).not.toBeChecked();
 
-            await expect(selectedOption)
-                .toHaveText("Грузы");
+            await dialog.getByRole("button", {
+                name: /^Показать \(\d+\)$/,
+            }).click();
+
+            await expect(dialog).not.toBeVisible();
+
+            await expect(
+                orderCard(page, "Заказ №101")
+            ).toBeVisible();
+
+            await expect(
+                orderCard(page, "Заказ №102")
+            ).toHaveCount(0);
+
+            await openFilters(page);
+
+            await expect(category).toHaveAttribute(
+                "aria-pressed",
+                "true"
+            );
         }
     );
 
@@ -1001,75 +1004,233 @@ test.describe("OrdersPage", () => {
     test("показывает профессии из профиля в фильтрах", async ({ page }) => {
         await openFilters(page);
 
-        await expect(page.locator(".drawer-section-professions")).toContainText("Профессии из профиля");
-        await expect(page.locator(".drawer-section-professions")).toContainText("Грузы");
-        await expect(page.locator(".drawer-status-pill")).toContainText("Включено");
+        await expect(page.locator(".cc-market-filter-professions")).toContainText("Профессии из профиля");
+        await expect(page.locator(".cc-market-filter-professions")).toContainText("Грузы");
+        await expect(
+            page.getByRole("switch", {
+                name: "Мои профессии",
+                exact: true,
+            })
+        ).toBeChecked();
     });
 
-    test("скрывает Такси и Курьер из select категорий", async ({ page }) => {
+    test("не дублирует Такси и Курьер в обычных категориях", async ({ page }) => {
         await openFilters(page);
 
-        const categorySelect = page.getByRole("dialog", { name: "Фильтры", exact: true }).locator("select").first();
+        const categories = page.getByRole("dialog", {
+            name: "Фильтры",
+            exact: true,
+        }).locator(".cc-market-filter-categories");
 
-        await expect(categorySelect).toContainText("Грузы");
-        await expect(categorySelect).toContainText("Ремонт");
-        await expect(categorySelect).not.toContainText("Такси");
-        await expect(categorySelect).not.toContainText("Курьер");
+        for (const name of ["Грузы", "Ремонт"]) {
+            await expect(
+                categories.getByRole("button", {
+                    name,
+                    exact: true,
+                })
+            ).toBeVisible();
+        }
+
+        for (const name of ["Такси", "Курьер"]) {
+            await expect(
+                categories.getByRole("button", {
+                    name,
+                    exact: true,
+                })
+            ).toHaveCount(0);
+        }
     });
 
-    test("фильтрует по категории и подкатегории", async ({ page }) => {
-        await openFilters(page);
+    test(
+        "фильтрует по категории и подкатегории",
+        async ({ page }) => {
+            await openFilters(page);
 
-        const selects = page.getByRole("dialog", { name: "Фильтры", exact: true }).locator("select");
+            const dialog = page.getByRole("dialog", {
+                name: "Фильтры",
+                exact: true,
+            });
 
-        await selects.first().selectOption("1");
+            const category = dialog.getByRole("button", {
+                name: "Грузы",
+                exact: true,
+            });
 
-        await expect(selects.nth(1)).toBeEnabled({
-            timeout: 10000,
-        });
+            await category.click();
 
-        await selects.nth(1).selectOption("10");
-
-        await page.locator(".drawer-foot").getByRole("button", { name: /Показать/i }).click();
-
-        await expect(page.getByText("Заказ №101")).toBeVisible();
-        await expect(page.getByText("Заказ №102")).not.toBeVisible();
-    });
-
-    test("кнопка Сбросить очищает фильтры", async ({ page }) => {
-        await openFilters(page);
-
-        const selects = page.getByRole("dialog", { name: "Фильтры", exact: true }).locator("select");
-
-        await selects.first().selectOption("1");
-        await expect(selects.nth(1)).toBeEnabled();
-
-        await page.evaluate(() => {
-            const buttons = Array.from(
-                document.querySelectorAll(".drawer-foot button")
+            await expect(category).toHaveAttribute(
+                "aria-pressed",
+                "true"
             );
 
-            const resetButton = buttons.find(
-                (button) => button.textContent?.trim() === "Сбросить"
+            const subcategories = dialog.locator(
+                '[aria-label="Выбор подкатегории"]'
             );
 
-            if (!resetButton) {
-                throw new Error("Кнопка Сбросить в drawer-foot не найдена");
-            }
+            await expect(subcategories).toBeVisible();
 
-            resetButton.click();
-        });
+            const furniture = subcategories.getByRole(
+                "button",
+                {
+                    name: "Мебель",
+                    exact: true,
+                }
+            );
 
-        await expect(selects.first()).toHaveValue("");
-        await expect(selects.nth(1)).toHaveValue("");
-    });
+            const garbage = subcategories.getByRole(
+                "button",
+                {
+                    name: "Вывоз мусора",
+                    exact: true,
+                }
+            );
+
+            await expect(furniture).toBeVisible();
+            await expect(garbage).toBeVisible();
+
+            await furniture.click();
+
+            await expect(furniture).toHaveAttribute(
+                "aria-pressed",
+                "true"
+            );
+
+            await expect(garbage).toHaveAttribute(
+                "aria-pressed",
+                "false"
+            );
+
+            await dialog.getByRole("button", {
+                name: /^Показать \(\d+\)$/,
+            }).click();
+
+            await expect(
+                orderCard(page, "Заказ №101")
+            ).toBeVisible();
+
+            await expect(
+                orderCard(page, "Заказ №102")
+            ).toHaveCount(0);
+
+            // Выбираем подкатегорию, в которой нет заказов.
+            // Это подтверждает работу именно подкатегории,
+            // а не только фильтра основной категории.
+
+            await openFilters(page);
+
+            await expect(furniture).toHaveAttribute(
+                "aria-pressed",
+                "true"
+            );
+
+            await garbage.click();
+
+            await expect(garbage).toHaveAttribute(
+                "aria-pressed",
+                "true"
+            );
+
+            await expect(furniture).toHaveAttribute(
+                "aria-pressed",
+                "false"
+            );
+
+            await dialog.getByRole("button", {
+                name: /^Показать \(\d+\)$/,
+            }).click();
+
+            await expect(
+                orderCard(page, "Заказ №101")
+            ).toHaveCount(0);
+
+            await expect(
+                orderCard(page, "Заказ №104")
+            ).toHaveCount(0);
+        }
+    );
+
+    test(
+        "кнопка Все заказы без фильтров очищает фильтры",
+        async ({ page }) => {
+            await openFilters(page);
+
+            const dialog = page.getByRole("dialog", {
+                name: "Фильтры",
+                exact: true,
+            });
+
+            await dialog.getByRole("button", {
+                name: "Грузы",
+                exact: true,
+            }).click();
+
+            const furniture = dialog.locator(
+                '[aria-label="Выбор подкатегории"]'
+            ).getByRole("button", {
+                name: "Мебель",
+                exact: true,
+            });
+
+            await furniture.click();
+
+            await expect(furniture).toHaveAttribute(
+                "aria-pressed",
+                "true"
+            );
+
+            await dialog.getByRole("button", {
+                name: "Все заказы без фильтров",
+                exact: true,
+            }).click();
+
+            await expect(dialog).not.toBeVisible();
+
+            await expect(
+                orderCard(page, "Заказ №101")
+            ).toBeVisible();
+
+            await expect(
+                orderCard(page, "Заказ №102")
+            ).toBeVisible();
+
+            await expect(
+                orderCard(page, "Экспресс №201")
+            ).toBeVisible();
+
+            await openFilters(page);
+
+            await expect(
+                dialog.locator(
+                    '.cc-market-category-option[aria-pressed="true"]'
+                )
+            ).toHaveCount(0);
+
+            await expect(
+                dialog.locator(
+                    '[aria-label="Выбор подкатегории"]'
+                )
+            ).toHaveCount(0);
+
+            await expect(
+                dialog.getByRole("switch", {
+                    name: "Мои профессии",
+                    exact: true,
+                })
+            ).not.toBeChecked();
+        }
+    );
 
     test("сброс профессий временно отключает фильтр по профессиям", async ({ page }) => {
         await openFilters(page);
 
-        await page.getByRole("button", { name: "Сбросить профессии" }).click();
+        const professions = page.getByRole("switch", {
+            name: "Мои профессии",
+            exact: true,
+        });
 
-        await expect(page.locator(".drawer-status-pill")).toContainText("Отключено");
+        await professions.uncheck();
+
+        await expect(professions).not.toBeChecked();
         await expect(page.locator(".orders-subtitle")).toContainText("все категории");
     });
 
@@ -1078,17 +1239,15 @@ test.describe("OrdersPage", () => {
 
         await openFilters(page);
 
-        await page.getByRole("button", { name: "Показать всё" }).click();
+        await page.getByRole("button", {
+            name: "Все заказы без фильтров",
+            exact: true,
+        }).click();
 
         const filters = page.getByRole("dialog", {
             name: "Фильтры",
             exact: true,
         });
-
-        await filters.getByRole("button", {
-            name: "Закрыть",
-            exact: true,
-        }).click();
 
         await expect(filters).not.toBeVisible();
 
@@ -1548,7 +1707,7 @@ test.describe("OrdersPage", () => {
             },
         });
 
-        await expect(page.locator(".empty-title")).toHaveText("Нужно местоположение");
+        await expect(page.locator(".cc-market-empty__title")).toHaveText("Нужно местоположение");
         await expect(page.getByPlaceholder("Введите адрес")).toBeVisible();
     });
 
@@ -1611,11 +1770,11 @@ test.describe("OrdersPage", () => {
     test("открывает меню местоположения и подтягивает адрес из профиля", async ({ page }) => {
         await page.getByLabel("Местоположение").click();
 
-        await expect(page.locator(".loc-menu-panel")).toBeVisible();
+        await expect(page.locator(".cc-market-location__options")).toBeVisible();
 
         await page.getByRole("button", { name: "Из профиля" }).click();
 
-        await expect(page.locator(".orders-location-text")).toContainText(
+        await expect(page.locator(".cc-market-location__text")).toContainText(
             "Симферополь, улица Пушкина, 1"
         );
     });
@@ -1670,8 +1829,8 @@ test.describe("OrdersPage", () => {
             express: [],
         });
 
-        await expect(page.locator(".empty-title")).toHaveText("Нет доступных заказов");
-        await expect(page.locator(".empty-sub")).toContainText("В радиусе 50 км");
+        await expect(page.locator(".cc-market-empty__title")).toHaveText("Нет доступных заказов");
+        await expect(page.locator(".cc-market-empty__description")).toContainText(/в радиусе 50 км/i);
     });
 
     test("promoReturn чистит URL после проверки платежа", async ({ page }) => {
@@ -1791,7 +1950,6 @@ test.describe("OrdersPage — фильтры, время и ограничени
         async ({ page }) => {
             await openOrdersPage(page);
 
-            // В профиле выбрана только категория «Грузы».
             await expect(
                 orderCard(page, "Заказ №101")
             ).toBeVisible();
@@ -1800,36 +1958,72 @@ test.describe("OrdersPage — фильтры, время и ограничени
                 orderCard(page, "Заказ №102")
             ).toHaveCount(0);
 
-            // Экспресс-заказы остаются доступными.
+            await expect(
+                orderCard(page, "Экспресс №201")
+            ).toBeVisible();
+
+            await expect(
+                orderCard(page, "Экспресс №202")
+            ).toBeVisible();
+
+            await openFilters(page);
+
+            const dialog = page.getByRole("dialog", {
+                name: "Фильтры",
+                exact: true,
+            });
+
+            const professions = dialog.getByRole(
+                "switch",
+                {
+                    name: "Мои профессии",
+                    exact: true,
+                }
+            );
+
+            await expect(professions).toBeChecked();
+
+            await professions.uncheck();
+
+            await expect(professions).not.toBeChecked();
+
+            await dialog.getByRole("button", {
+                name: /^Показать \(\d+\)$/,
+            }).click();
+
+            await expect(
+                orderCard(page, "Заказ №102")
+            ).toBeVisible();
+
             await expect(
                 orderCard(page, "Экспресс №201")
             ).toBeVisible();
 
             await openFilters(page);
 
-            await page.getByRole("button", {
-                name: "Сбросить профессии",
+            await professions.check();
+
+            await expect(professions).toBeChecked();
+
+            await dialog.getByRole("button", {
+                name: /^Показать \(\d+\)$/,
             }).click();
 
             await expect(
-                orderCard(page, "Заказ №102")
+                orderCard(page, "Заказ №101")
             ).toBeVisible();
-
-            await expect(
-                page.locator(".drawer-status-pill")
-            ).toContainText("Отключено");
-
-            await page.getByRole("button", {
-                name: "Включить профессии",
-            }).click();
 
             await expect(
                 orderCard(page, "Заказ №102")
             ).toHaveCount(0);
 
             await expect(
-                page.locator(".drawer-status-pill")
-            ).toContainText("Включено");
+                orderCard(page, "Экспресс №201")
+            ).toBeVisible();
+
+            await expect(
+                orderCard(page, "Экспресс №202")
+            ).toBeVisible();
         }
     );
 

@@ -849,10 +849,28 @@ test.describe("ProfilePage", () => {
         )).toHaveText("T");
     });
 
-    test("кнопка Поддержка ведёт на /support", async ({ page }) => {
-        await page.getByRole("button", { name: /Поддержка/i }).click();
+    test("открывает поддержку внутри профиля", async ({ page }) => {
+        await page.getByRole("button", {
+            name: /Поддержка/i,
+        }).click();
 
-        await expect(page).toHaveURL(/\/support/);
+        const dialog = page.getByRole("dialog", {
+            name: "Поддержка CargoCamp",
+            exact: true,
+        });
+
+        await expect(dialog).toBeVisible();
+
+        await expect(page).toHaveURL(/\/profile/);
+
+        await dialog.getByRole("button", {
+            name: "Закрыть",
+            exact: true,
+        }).click();
+
+        await expect(dialog).not.toBeVisible();
+
+        await expect(page).toHaveURL(/\/profile/);
     });
 
     test(
@@ -2939,32 +2957,84 @@ test.describe("ProfilePage", () => {
     test(
         "открывает информацию об электронной подписи",
         async ({ page }) => {
+            let statusCalls = 0;
+
+            await page.route(
+                "**/api/contracts/signing/pep-status",
+                async (route) => {
+                    expect(
+                        route.request().method()
+                    ).toBe("GET");
+
+                    statusCalls += 1;
+
+                    await route.fulfill({
+                        status: 200,
+                        json: {
+                            success: true,
+                            active: false,
+                            enabled: true,
+                            accepted: false,
+                            identityVerified: true,
+                            phoneAvailable: true,
+                            maskedPhone: "+7 *** *** 12 34",
+                            policyVersion: "1.1",
+                        },
+                    });
+                }
+            );
+
             const dialog = await openProfileSheet(
                 page,
                 /^Электронная подпись/,
                 "Электронная подпись"
             );
 
+            await expect.poll(
+                () => statusCalls
+            ).toBeGreaterThan(0);
+
             await expect(dialog).toContainText(
-                "Простая электронная подпись"
+                "ПЭП не активирована"
             );
 
             await expect(dialog).toContainText(
-                "Первое подписание"
+                "Проверка личности"
             );
 
             await expect(dialog).toContainText(
-                "Последующие подписания"
+                "Правила ПЭП"
             );
 
             await expect(dialog).toContainText(
-                "Документы по заказам"
+                "1.1"
+            );
+
+            await expect(dialog).toContainText(
+                "Ознакомьтесь и примите правила ПЭП."
+            );
+
+            await expect(dialog).toContainText(
+                "Правила использования электронной подписи"
             );
 
             await dialog.getByRole("button", {
-                name: "Понятно",
+                name: "Обновить статус",
                 exact: true,
             }).click();
+
+            await expect.poll(
+                () => statusCalls
+            ).toBeGreaterThan(1);
+
+            await expect(dialog).toContainText(
+                "ПЭП не активирована"
+            );
+
+            await dialog.getByRole("button", {
+                name: "Закрыть",
+                exact: true,
+            }).last().click();
 
             await expect(dialog)
                 .not.toBeVisible();
@@ -2983,10 +3053,27 @@ test.describe("ProfilePage", () => {
         await expect(page).toHaveURL(/\/orders-history\/123/);
     });
 
-    test("переходит на информацию и контакты", async ({ page }) => {
-        await page.getByRole("button", { name: "Информация и контакты" }).click();
+    test("открывает информацию и контакты внутри профиля", async ({ page }) => {
+        await page.getByRole("button", {
+            name: "Информация и контакты",
+            exact: true,
+        }).click();
 
-        await expect(page).toHaveURL(/\/info/);
+        const dialog = page.getByRole("dialog", {
+            name: "Информация и контакты",
+            exact: true,
+        });
+
+        await expect(dialog).toBeVisible();
+
+        await expect(page).toHaveURL(/\/profile/);
+
+        await dialog.getByRole("button", {
+            name: "Закрыть",
+            exact: true,
+        }).click();
+
+        await expect(dialog).not.toBeVisible();
     });
 
     test(

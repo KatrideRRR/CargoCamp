@@ -248,10 +248,6 @@ const InAppNotificationBanner = ({
                     accepted.push(
                         notification
                     );
-
-                    accepted.push(
-                        notification
-                    );
                 }
 
                 if (!accepted.length) {

@@ -477,12 +477,23 @@ test.describe("OrderHistoryPage", () => {
 
         await card.getByRole("button", { name: /Оставить отзыв/i }).click();
 
-        await expect(page.locator(".oh-modal-overlay")).toBeVisible();
-        await expect(page.locator(".oh-modal-title")).toHaveText("Отзыв по заказу №123");
+        await expect(page.getByRole("dialog", {
+            name: "Отзыв по заказу №123",
+            exact: true,
+        })).toBeVisible();
+        await expect(
+            page.getByRole("dialog", {
+                name: "Отзыв по заказу №123",
+                exact: true,
+            })
+        ).toBeVisible();
 
         await page.getByRole("button", { name: "Закрыть" }).click();
 
-        await expect(page.locator(".oh-modal-overlay")).not.toBeVisible();
+        await expect(page.getByRole("dialog", {
+            name: "Отзыв по заказу №123",
+            exact: true,
+        })).not.toBeVisible();
     });
 
     test("выбирает оценку в модалке", async ({ page }) => {
@@ -559,7 +570,10 @@ test.describe("OrderHistoryPage", () => {
                 orderType: "regular",
             });
 
-        await expect(page.locator(".oh-modal-overlay")).not.toBeVisible();
+        await expect(page.getByRole("dialog", {
+            name: "Отзыв по заказу №123",
+            exact: true,
+        })).not.toBeVisible();
 
         const updatedCard = historyCard(page, "Заказ №123");
 
@@ -599,7 +613,10 @@ test.describe("OrderHistoryPage", () => {
             })
             .toBe("Отзыв уже существует");
 
-        await expect(page.locator(".oh-modal-overlay")).toBeVisible();
+        await expect(page.getByRole("dialog", {
+            name: "Отзыв по заказу №123",
+            exact: true,
+        })).toBeVisible();
     });
 
     test("показывает пустое состояние, если заказов нет", async ({ page }) => {
@@ -735,18 +752,6 @@ test.describe("OrderHistoryPage", () => {
                 }
             });
 
-            const documents = page
-                .locator(".cc-history-documents")
-                .filter({
-                    has: page.locator(".cc-completion-act"),
-                });
-
-            await expect(documents).toHaveCount(1);
-
-            await documents.locator("summary").click();
-
-            await expect(documents).toHaveAttribute("open", "");
-
             const act = {
                 id: 601,
                 orderId: 123,
@@ -779,6 +784,18 @@ test.describe("OrderHistoryPage", () => {
             );
 
             await page.reload();
+
+            const documents = page
+                .locator(".cc-history-documents")
+                .filter({
+                    has: page.locator(".cc-completion-act"),
+                });
+
+            await expect(documents).toHaveCount(1);
+
+            await documents.locator("summary").click();
+
+            await expect(documents).toHaveAttribute("open", "");
 
             const card = historyCard(
                 page,

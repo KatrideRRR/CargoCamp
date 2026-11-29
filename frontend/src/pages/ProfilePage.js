@@ -2743,9 +2743,9 @@ const ProfilePage = () => {
                     "Для следующего входа потребуется " +
                     "снова авторизоваться."
                 }
-                confirmLabel="Выйти"
-                cancelLabel="Остаться"
-                danger
+                confirmText="Выйти"
+                cancelText="Остаться"
+                destructive
                 loading={logoutLoading}
                 onConfirm={handleLogout}
             />

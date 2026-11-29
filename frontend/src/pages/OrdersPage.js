@@ -1230,6 +1230,7 @@ const OrdersPage = () => {
         const professionFiltered =
             useProfileProfessions && preferredCategoryIds.length > 0
                 ? tabFiltered.filter(order =>
+                    order.express ||
                     preferredCategoryIds.some(
                         id => matchesCategory(order, id)
                     )
@@ -2337,7 +2338,13 @@ const OrdersPage = () => {
                         className="cc-market-filter-categories"
                         aria-label="Выбор категории"
                     >
-                        {categories.map(category => {
+                        {categories.filter(category =>
+                            !["такси", "курьер"].includes(
+                                String(category.name || "")
+                                    .trim()
+                                    .toLowerCase()
+                            )
+                        ).map(category => {
                             const id = String(category.id);
 
                             const active =
@@ -2378,6 +2385,55 @@ const OrdersPage = () => {
                             );
                         })}
                     </div>
+
+                
+
+                    {selectedCategory &&
+                        !useProfileProfessions &&
+                        subcategories.length > 0 && (
+                            <div className="cc-market-filter-subcategories">
+
+                                <h3>Уточнить категорию</h3>
+
+                                <div
+                                    className="cc-market-filter-categories"
+                                    aria-label="Выбор подкатегории"
+                                >
+                                    {subcategories.map(subcategory => {
+                                        const id = String(subcategory.id);
+
+                                        const active =
+                                            String(selectedSubcategory) === id;
+
+                                        return (
+                                            <button
+                                                key={id}
+                                                type="button"
+                                                className={
+                                                    "cc-market-category-option" +
+                                                    (active ? " is-active" : "")
+                                                }
+                                                aria-pressed={active}
+                                                onClick={() =>
+                                                    setSelectedSubcategory(
+                                                        active ? "" : id
+                                                    )
+                                                }
+                                            >
+                                                {active && (
+                                                    <span aria-hidden="true">
+                                                        ✓
+                                                    </span>
+                                                )}
+
+                                                {subcategory.name}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                            </div>
+                        )}
 
                 </section>
 
