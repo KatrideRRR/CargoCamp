@@ -375,7 +375,14 @@ async function freezeHourlySettlement({
             );
         }
 
-        const now = new Date();
+        // Sequelize DATE без указания точности
+        // сохраняет время с точностью до секунды.
+        //
+        // Используем одинаковое значение в колонке
+        // workEndedAt и неизменяемом JSON расчёта.
+        const now = new Date(
+            Math.floor(Date.now() / 1000) * 1000
+        );
 
         let settlement;
 

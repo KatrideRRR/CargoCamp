@@ -251,6 +251,12 @@ function makeHourlyChain() {
 
         metadata: {
             snapshot: {
+                changeId: "501",
+                parentHash: assignmentHash,
+
+                additionalWork:
+                    "Дополнительные погрузочные работы",
+
                 basePriceKopecks: 300000,
                 proposedPriceKopecks: 380000,
             },
@@ -289,8 +295,13 @@ function makeHourlyChain() {
 
         addenda: [
             {
+                changeId: "501",
                 contractId: "30",
                 documentHash: addendumHash,
+
+                additionalWork:
+                    "Дополнительные погрузочные работы",
+
                 beforePriceKopecks: 300000,
                 afterPriceKopecks: 380000,
             },
@@ -409,6 +420,61 @@ test("Обнаруживает изменение доплаты за время
 
     chain.contract.metadata.snapshot
         .hourlySettlement.excessPriceKopecks = 100000;
+
+    assert.ok(
+        verifyDocumentChain(chain).length > 0
+    );
+});
+
+
+test("Почасовой акт сверяет цену со снимком допсоглашения", () => {
+    const chain = makeHourlyChain();
+
+    chain.addenda[0].metadata.snapshot
+        .proposedPriceKopecks = 400000;
+
+    assert.ok(
+        verifyDocumentChain(chain).length > 0
+    );
+});
+
+test("Почасовой акт сверяет первоначальную цену допсоглашения", () => {
+    const chain = makeHourlyChain();
+
+    chain.addenda[0].metadata.snapshot
+        .basePriceKopecks = 200000;
+
+    assert.ok(
+        verifyDocumentChain(chain).length > 0
+    );
+});
+
+test("Почасовой акт обнаруживает подмену описания работ", () => {
+    const chain = makeHourlyChain();
+
+    chain.contract.metadata.snapshot.addenda[0]
+        .additionalWork = "Другие работы";
+
+    assert.ok(
+        verifyDocumentChain(chain).length > 0
+    );
+});
+
+test("Почасовой акт требует снимок дополнительного соглашения", () => {
+    const chain = makeHourlyChain();
+
+    delete chain.addenda[0].metadata;
+
+    assert.ok(
+        verifyDocumentChain(chain).length > 0
+    );
+});
+
+test("Почасовой акт проверяет связь допсоглашения с договором", () => {
+    const chain = makeHourlyChain();
+
+    chain.addenda[0].metadata.snapshot
+        .parentHash = "f".repeat(64);
 
     assert.ok(
         verifyDocumentChain(chain).length > 0

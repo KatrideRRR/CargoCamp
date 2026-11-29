@@ -235,6 +235,37 @@ function verifyDocumentChain({
             );
         }
 
+        if (
+            assignment.metadata?.snapshot
+                ?.terms?.hourlyAgreement != null
+        ) {
+            const documented =
+                document?.metadata?.snapshot;
+
+            if (
+                !documented ||
+                !validPrice(documented.basePriceKopecks) ||
+                !validPrice(documented.proposedPriceKopecks) ||
+                Number(documented.basePriceKopecks) !== before ||
+                Number(documented.proposedPriceKopecks) !== after ||
+                !sameHash(
+                    documented.parentHash,
+                    assignment.documentHash
+                ) ||
+                !sameId(
+                    documented.changeId,
+                    item.changeId
+                ) ||
+                String(documented.additionalWork) !==
+                    String(item.additionalWork)
+            ) {
+                warnings.push(
+                    `Стоимость или содержание соглашения №${id} ` +
+                    "не соответствует его подписанному снимку."
+                );
+            }
+        }
+
         calculatedPrice = after;
     }
 
