@@ -3288,7 +3288,7 @@ function CreateOrderForm({ draftUserId }) {
                         className="cc-task-review__row"
 
                         onClick={() =>
-                            goToWizardStep(2)
+                            goToWizardStep(3)
                         }
 
                         aria-label="Изменить: Стоимость"

@@ -417,6 +417,24 @@ async function openCreateOrderPage(page, options = {}) {
 }
 
 async function goToOrderStep(page, step) {
+    const parameters = page.getByRole("dialog", {
+        name: "Параметры заказа",
+        exact: true,
+    });
+
+    if (await parameters.isVisible()) {
+        await backToOrder(page);
+    }
+
+    const photos = page.getByRole("dialog", {
+        name: "Фотографии заказа",
+        exact: true,
+    });
+
+    if (await photos.isVisible()) {
+        await backToOrder(page);
+    }
+
     const dialog = page.getByRole("dialog", {
         name: "Создать заказ",
         exact: true,
@@ -482,14 +500,15 @@ async function clickAsapToggle(page) {
 
 async function selectTestService(
     page,
-    serviceName = "Перевозка мебели"
+    serviceName = "Перевозка мебели",
+    description = "мебель"
 ) {
     await goToOrderStep(page, 1);
     const search = page.getByRole("textbox", {
         name: "Поиск услуги",
     });
 
-    await search.fill("мебель");
+    await search.fill(description);
 
     const suggestion = page
         .locator(".serviceSuggestionItem")
@@ -508,14 +527,53 @@ async function selectTestService(
     ).toContainText(serviceName);
 }
 
-async function fillRequiredOrderFields(page) {
-    await selectTestService(page);
 
-    await page
-        .locator("#order-description")
-        .fill(
-            "Нужно перевезти мебель аккуратно"
-        );
+async function openOrderParameters(page) {
+    await page.getByRole("button", {
+        name: /^Параметры заказа/,
+    }).click();
+
+    await expect(
+        page.getByRole("dialog", {
+            name: "Параметры заказа",
+            exact: true,
+        })
+    ).toBeVisible();
+}
+
+async function openOrderPhotos(page) {
+    await page.getByRole("button", {
+        name: /^Фотографии/,
+    }).click();
+
+    await expect(
+        page.getByRole("dialog", {
+            name: "Фотографии заказа",
+            exact: true,
+        })
+    ).toBeVisible();
+}
+
+async function backToOrder(page) {
+    await page.getByRole("button", {
+        name: "Назад к заказу",
+        exact: true,
+    }).click();
+
+    await expect(
+        page.getByRole("dialog", {
+            name: "Создать заказ",
+            exact: true,
+        })
+    ).toBeVisible();
+}
+
+async function fillRequiredOrderFields(page) {
+    await selectTestService(
+        page,
+        "Перевозка мебели",
+        "Нужно перевезти мебель аккуратно"
+    );
 
     await goToOrderStep(page, 3);
 
@@ -540,7 +598,7 @@ test.describe("CreateOrderPage", () => {
             ).toBeVisible();
 
             await page.locator(
-                "#order-description"
+                "#order-service-search"
             ).fill(
                 "Проверка формы на мобильном экране"
             );
@@ -561,7 +619,7 @@ test.describe("CreateOrderPage", () => {
 
             await expect(
                 page.locator(
-                    "#order-description"
+                    "#order-service-search"
                 )
             ).toHaveValue(
                 "Проверка формы на мобильном экране"
@@ -609,17 +667,17 @@ test.describe("CreateOrderPage", () => {
 
             await expect(
                 dialog.locator(
-                    "#order-description"
+                    "#order-service-search"
                 )
             ).toBeVisible();
 
             await expect(
                 dialog.locator(
-                    "#order-description"
+                    "#order-service-search"
                 )
             ).toHaveAttribute(
                 "placeholder",
-                /необязательно/i
+                "Например, заменить кран на кухне"
             );
 
             await expect(
@@ -660,7 +718,7 @@ test.describe("CreateOrderPage", () => {
     );
 
     test(
-        "проходит четыре шага и создаёт заказ без необязательного описания",
+        "проходит четыре шага и создаёт заказ с описанием из поиска услуги",
         async ({ page }) => {
             let createCalls = 0;
             let submittedBody = null;
@@ -715,10 +773,10 @@ test.describe("CreateOrderPage", () => {
 
             await selectTestService(page);
 
-            // Описание оставляем пустым.
+            // Поисковый запрос становится описанием задачи.
             await expect(
-                page.locator("#order-description")
-            ).toHaveValue("");
+                page.locator("#order-service-search")
+            ).toHaveValue("мебель");
 
             await next.click();
 
@@ -756,13 +814,28 @@ test.describe("CreateOrderPage", () => {
 
             await expect(dialog)
                 .toContainText(
-                    "Без описания"
+                    "мебель"
                 );
 
-            await expect(dialog)
-                .toContainText(
-                    "Не выбрано"
-                );
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Изменить: Продвижение",
+                    exact: true,
+                })
+            ).toContainText("Бесплатно");
+
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Изменить: Стоимость",
+                    exact: true,
+                })
+            ).toContainText(/1[\s\u00a0]?500 ₽/);
+
+            await expect(
+                dialog.getByText("Нужно купить материалы", {
+                    exact: true,
+                })
+            ).toHaveCount(0);
 
             expect(createCalls).toBe(0);
 
@@ -782,7 +855,7 @@ test.describe("CreateOrderPage", () => {
             ).toBe(1);
 
             expect(submittedBody).toMatch(
-                /name="description"\r?\n\r?\n\r?\n/
+                /name="description"\r?\n\r?\nмебель\r?\n/
             );
 
             await expect(page)
@@ -804,15 +877,15 @@ test.describe("CreateOrderPage", () => {
             }).click();
 
             await expect(
-                page.locator("#order-description")
+                page.locator("#order-service-search")
             ).toHaveValue(
                 "Нужно перевезти мебель аккуратно"
             );
 
-            await page.locator(
-                "#order-description"
-            ).fill(
-                "Обновлённое описание"
+            await selectTestService(
+                page,
+                "Перевозка мебели",
+                "Обновлённое описание: перевозка мебели"
             );
 
             await goToOrderStep(page, 4);
@@ -829,15 +902,57 @@ test.describe("CreateOrderPage", () => {
         }
     );
 
+
+    test(
+        "из итогового экрана открывает редактирование стоимости",
+        async ({ page }) => {
+            await fillRequiredOrderFields(page);
+
+            const dialog =
+                await goToOrderStep(page, 4);
+
+            await dialog.getByRole("button", {
+                name: "Изменить: Стоимость",
+                exact: true,
+            }).click();
+
+            await expect(dialog)
+                .toContainText("Шаг 3 из 4");
+
+            const price = page.locator(
+                "#order-proposed-sum"
+            );
+
+            await expect(price)
+                .toBeVisible();
+
+            await expect(price)
+                .toHaveValue("1500");
+
+            await price.fill("1850");
+
+            await goToOrderStep(page, 4);
+
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Изменить: Стоимость",
+                    exact: true,
+                })
+            ).toContainText(/1[\s\u00a0]?850 ₽/);
+        }
+    );
+
     test(
         "позволяет удалить фотографию до публикации",
         async ({ page }) => {
-            const input = page.getByLabel(
-                "Фотографии заказа",
-                {
-                    exact: true,
-                }
-            );
+            await openOrderPhotos(page);
+
+            const input = page.getByRole("dialog", {
+                name: "Фотографии заказа",
+                exact: true,
+            }).locator('input[type="file"]');
+
+            await expect(input).toHaveCount(1);
 
             await input.setInputFiles({
                 name: "photo.png",
@@ -1253,6 +1368,8 @@ test.describe("CreateOrderPage", () => {
         const tinyPngBase64 =
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=";
 
+        await openOrderPhotos(page);
+
         await page.locator('input[type="file"]').setInputFiles({
             name: "photo.png",
             mimeType: "image/png",
@@ -1403,6 +1520,8 @@ async function selectDynamicTestService(page) {
         "Ремонт сантехники"
     );
 
+    await openOrderParameters(page);
+
     await expect(
         page.locator(".dynamicServiceFields")
     ).toBeVisible();
@@ -1440,6 +1559,8 @@ async function fillDynamicTestFields(
             .fill(String(count));
     }
 
+    await backToOrder(page);
+
     await goToOrderStep(page, 3);
 
     await page
@@ -1447,6 +1568,8 @@ async function fillDynamicTestFields(
         .fill(amount);
 
     await goToOrderStep(page, 1);
+
+    await openOrderParameters(page);
 }
 
 /**
@@ -2393,12 +2516,16 @@ test.describe("Черновики обычных заказов", () => {
             await expect(search)
                 .toHaveValue(task);
 
+            await openOrderParameters(page);
+
             await page.getByRole("switch", {
                 name: "Нужно купить материалы",
                 exact: true,
             }).check();
 
-            await goToOrderStep(page, 2);
+            await backToOrder(page);
+
+            await goToOrderStep(page, 3);
 
             await page.locator(
                 "#order-proposed-sum"
@@ -2435,7 +2562,7 @@ test.describe("Черновики обычных заказов", () => {
                 description: task,
                 materialsRequired: true,
                 proposedSum: "1750",
-                wizardStep: 2,
+                wizardStep: 3,
             });
 
             // Имитируем повторный запуск формы.
@@ -2453,7 +2580,7 @@ test.describe("Черновики обычных заказов", () => {
                 .toBeVisible();
 
             await expect(dialog)
-                .toContainText("Шаг 2 из 4");
+                .toContainText("Шаг 3 из 4");
 
             await expect(
                 page.locator("#order-proposed-sum")
@@ -2468,6 +2595,8 @@ test.describe("Черновики обычных заказов", () => {
             await expect(
                 page.locator(".selectedServiceCard")
             ).toContainText("Перевозка мебели");
+
+            await openOrderParameters(page);
 
             await expect(
                 page.getByRole("switch", {

@@ -602,8 +602,27 @@ test.describe("MyOrdersPage", () => {
     );
 
     test(
-        "предупреждает о потере заполненного заказа при закрытии",
+        "предлагает сохранить или удалить черновик при закрытии",
         async ({ page }) => {
+            const draftKey =
+                "cargocamp:regular-order-draft:v1:1";
+
+            await page.route(
+                "**/api/category/search?*",
+                async (route) => {
+                    expect(
+                        route.request().method()
+                    ).toBe("GET");
+
+                    await route.fulfill({
+                        status: 200,
+                        json: {
+                            results: [],
+                        },
+                    });
+                }
+            );
+
             await page.getByRole("button", {
                 name: "Обычный заказ",
                 exact: true,
@@ -618,7 +637,7 @@ test.describe("MyOrdersPage", () => {
             );
 
             await dialog.locator(
-                "#order-description"
+                "#order-service-search"
             ).fill(
                 "Необходимо выполнить работу"
             );
@@ -631,13 +650,20 @@ test.describe("MyOrdersPage", () => {
             const confirmation = page.getByRole(
                 "dialog",
                 {
-                    name: "Закрыть заказ?",
+                    name: "Сохранить черновик?",
                     exact: true,
                 }
             );
 
             await expect(confirmation)
                 .toBeVisible();
+
+            await expect(
+                confirmation.getByRole("button", {
+                    name: "Сохранить и закрыть",
+                    exact: true,
+                })
+            ).toBeVisible();
 
             await confirmation.getByRole("button", {
                 name: "Продолжить редактирование",
@@ -646,7 +672,7 @@ test.describe("MyOrdersPage", () => {
 
             await expect(
                 page.locator(
-                    "#order-description"
+                    "#order-service-search"
                 )
             ).toHaveValue(
                 "Необходимо выполнить работу"
@@ -658,7 +684,7 @@ test.describe("MyOrdersPage", () => {
             }).click();
 
             await confirmation.getByRole("button", {
-                name: "Закрыть без сохранения",
+                name: "Удалить черновик",
                 exact: true,
             }).click();
 
@@ -668,6 +694,13 @@ test.describe("MyOrdersPage", () => {
             await expect(
                 page.getByRole("dialog")
             ).toHaveCount(0);
+
+            await expect.poll(
+                () => page.evaluate(
+                    (key) => localStorage.getItem(key),
+                    draftKey
+                )
+            ).toBeNull();
         }
     );
 

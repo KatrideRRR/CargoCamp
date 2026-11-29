@@ -550,16 +550,16 @@ test.describe("CreateExpressOrder", () => {
 
     test("по умолчанию выбран тип Такси", async ({ page }) => {
         await expect(page.locator(".exo-typeBtn.isActive")).toContainText("Такси");
-        await expect(page.locator(".exo-pill--type")).toContainText("Такси");
-        await expect(page.locator(".exo-pill--type svg")).toHaveCount(1);
+        await expect(page.locator(".exo-typeBtn.isActive")).toHaveCount(1);
+        await expect(page.locator(".exo-typeBtn.isActive svg")).toHaveCount(1);
     });
 
     test("переключает тип на Курьер и обратно", async ({ page }) => {
         await clickCourierType(page);
 
         await expect(page.locator(".exo-typeBtn.isActive")).toContainText("Курьер");
-        await expect(page.locator(".exo-pill--type")).toContainText("Курьер");
-        await expect(page.locator(".exo-pill--type svg")).toHaveCount(1);
+        await expect(page.locator(".exo-typeBtn.isActive")).toHaveCount(1);
+        await expect(page.locator(".exo-typeBtn.isActive svg")).toHaveCount(1);
 
         await clickTaxiType(page);
 
@@ -626,34 +626,84 @@ test.describe("CreateExpressOrder", () => {
         await expect(priceInput).toHaveValue("650");
     });
 
-    test("открывает и показывает дополнительные опции такси", async ({ page }) => {
-        await page.getByRole("button", { name: /Дополнительно/i }).click();
+    test("показывает и позволяет выбирать дополнительные опции такси", async ({ page }) => {
+        await goToExpressStep(page, 1);
 
-        await expect(page.getByText("Опции:")).toBeVisible();
-        await expect(page.getByText("Перевозка пассажиров")).toBeVisible();
-        await expect(page.getByText("Перевозка детей")).toBeVisible();
-        await expect(page.getByText("Перевозка животных")).toBeVisible();
-        await expect(page.getByText("Между городами")).toBeVisible();
+        await expect(
+            page.getByText("Что перевозим?", { exact: false })
+        ).toBeVisible();
 
-        await page.getByRole("button", { name: /Перевозка животных/i }).click();
+        for (const name of [
+            "Перевозка пассажиров",
+            "Перевозка детей",
+            "Перевозка животных",
+            "Между городами",
+        ]) {
+            await expect(
+                page.getByRole("button", {
+                    name,
+                    exact: true,
+                })
+            ).toBeVisible();
+        }
 
-        await expect(page.locator(".exo-chip.selected")).toContainText("Перевозка животных");
+        const animals = page.getByRole("button", {
+            name: "Перевозка животных",
+            exact: true,
+        });
+
+        await animals.click();
+
+        await expect(animals).toHaveAttribute(
+            "aria-pressed",
+            "true"
+        );
+
+        await expect(animals).toHaveClass(/selected/);
+
+        await animals.click();
+
+        await expect(animals).toHaveAttribute(
+            "aria-pressed",
+            "false"
+        );
     });
 
     test("для курьера показывает курьерские дополнительные опции", async ({ page }) => {
         await clickCourierType(page);
 
-        await page.getByRole("button", { name: /Дополнительно/i }).click();
+        await expect(
+            page.getByText("Что доставляем?", { exact: false })
+        ).toBeVisible();
 
-        await expect(page.getByText("Цветы")).toBeVisible();
-        await expect(page.getByText("Еда/продукты")).toBeVisible();
-        await expect(page.getByText("Документы")).toBeVisible();
+        for (const name of [
+            "Цветы",
+            "Еда/продукты",
+            "Документы",
+        ]) {
+            await expect(
+                page.getByRole("button", {
+                    name,
+                    exact: true,
+                })
+            ).toBeVisible();
+        }
+
+        await expect(
+            page.getByRole("button", {
+                name: "Перевозка пассажиров",
+                exact: true,
+            })
+        ).toHaveCount(0);
     });
 
     test("позволяет заполнить комментарий", async ({ page }) => {
-        await page.getByRole("button", { name: /Дополнительно/i }).click();
+        await goToExpressStep(page, 3);
 
-        const comment = page.getByPlaceholder("Комментарий (домофон, подъезд, позвонить заранее)…");
+        const comment = page.getByRole("textbox", {
+            name: "Комментарий к экспресс-заказу",
+            exact: true,
+        });
 
         await comment.fill("Подъезд 2, позвонить за 5 минут");
 
@@ -787,13 +837,24 @@ test.describe("CreateExpressOrder", () => {
 // Возвращаемся к дополнительным параметрам заказа.
         await goToExpressStep(page, 1);
 
-        await page.getByRole("button", {
-            name: /Дополнительно/i,
-        }).click();
-        await page.getByRole("button", { name: /Документы/i }).click();
-        await page
-            .getByPlaceholder("Комментарий (домофон, подъезд, позвонить заранее)…")
-            .fill("Передать документы лично в руки");
+        const documents = page.getByRole("button", {
+            name: "Документы",
+            exact: true,
+        });
+
+        await documents.click();
+
+        await expect(documents).toHaveAttribute(
+            "aria-pressed",
+            "true"
+        );
+
+        await goToExpressStep(page, 3);
+
+        await page.getByRole("textbox", {
+            name: "Комментарий к экспресс-заказу",
+            exact: true,
+        }).fill("Передать документы лично в руки");
 
         await clickCreateExpressOrder(page);
 
@@ -940,6 +1001,7 @@ test.describe("CreateExpressOrder", () => {
 
             await page.getByRole("button", {
                 name: "Куда: Работа",
+                exact: true,
             }).click();
 
             await page.getByRole("button", {
@@ -1037,6 +1099,7 @@ test.describe("CreateExpressOrder", () => {
 
             await page.getByRole("button", {
                 name: "Куда: Работа",
+                exact: true,
             }).click();
 
             await goToExpressStep(page, 3);
