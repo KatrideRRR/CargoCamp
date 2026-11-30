@@ -31,7 +31,8 @@
     "predeploy": "npm run build && npm run test:e2e",
     "pretest:e2e": "node ../frontend/scripts/checkE2eIsolation.js admin-panel",
     "pretest:e2e:matrix": "node ../frontend/scripts/checkE2eIsolation.js admin-panel",
-    "test:e2e:matrix": "playwright test --grep @release-smoke --project=chromium --project=firefox --project=webkit --workers=1"
+    "test:e2e:matrix": "playwright test --grep @release-smoke --project=chromium --project=firefox --project=webkit --workers=1",
+    "test:unit": "node --test tests/*.test.cjs"
   },
   "eslintConfig": {
     "extends": [
