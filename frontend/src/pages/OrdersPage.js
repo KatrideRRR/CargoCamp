@@ -1,3 +1,4 @@
+import { parseLocationCoordinates } from "../utils/locationCoordinates";
 import React, { useEffect, useMemo, useRef, useState, useCallback, useContext } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Link, useNavigate } from "react-router-dom";
@@ -92,38 +93,7 @@ function normalizeBoolean(value) {
     return null;
 }
 
-function parseLocationCoordinates(rawLat, rawLng) {
-    const isMissing = (value) =>
-        value === null ||
-        value === undefined ||
-        (typeof value === "string" && value.trim() === "");
 
-    if (isMissing(rawLat) || isMissing(rawLng)) {
-        return null;
-    }
-
-    if (
-        !["number", "string"].includes(typeof rawLat) ||
-        !["number", "string"].includes(typeof rawLng)
-    ) {
-        return null;
-    }
-
-    const latitude = Number(rawLat);
-    const longitude = Number(rawLng);
-
-    if (
-        !Number.isFinite(latitude) ||
-        !Number.isFinite(longitude) ||
-        Math.abs(latitude) > 90 ||
-        Math.abs(longitude) > 180 ||
-        (latitude === 0 && longitude === 0)
-    ) {
-        return null;
-    }
-
-    return { latitude, longitude };
-}
 
 function getOrderTiming(order) {
     const isAsap = normalizeBoolean(

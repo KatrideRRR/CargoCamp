@@ -1,3 +1,4 @@
+import { parseLocationCoordinates } from "../utils/locationCoordinates";
 import { toast } from "react-toastify";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
@@ -1041,16 +1042,22 @@ const ProfilePage = () => {
         const resolveLocation = async () => {
             const addr = profile.locationAddress;
 
-            const lat = Number(profile.locationLat);
-            const lng = Number(profile.locationLng);
-            const hasCoords = Number.isFinite(lat) && Number.isFinite(lng);
+            const coordinates = parseLocationCoordinates(
+                profile.locationLat,
+                profile.locationLng
+            );
 
             if (addr && !looksLikeCoordsString(addr)) {
                 setLocationDraft(addr);
                 return;
             }
 
-            if (hasCoords) {
+            if (coordinates) {
+                const {
+                    latitude: lat,
+                    longitude: lng,
+                } = coordinates;
+
                 setLocLoading(true);
                 setLocError(null);
 

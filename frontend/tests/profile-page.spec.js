@@ -3441,3 +3441,69 @@ test.describe("ProfilePage", () => {
             .toBe(true);
     });
 });
+
+test.describe("ProfilePage — местоположение нового пользователя", () => {
+    for (const [label, lat, lng] of [
+        ["отсутствующие координаты", null, null],
+        ["нулевые координаты", "0.0000000", "0.0000000"],
+    ]) {
+        test(
+            `не определяет Атлантический океан: ${label}`,
+            async ({ page }) => {
+                const geocodeRequests = [];
+
+                page.on("request", (request) => {
+                    if (
+                        request.url().includes(
+                            "geocode-maps.yandex.ru/1.x/"
+                        )
+                    ) {
+                        geocodeRequests.push(
+                            request.url()
+                        );
+                    }
+                });
+
+                await openProfilePage(page, {
+                    profileBody: {
+                        ...profile,
+                        locationLat: lat,
+                        locationLng: lng,
+                        locationAddress: null,
+                        locationSource: null,
+                        locationUpdatedAt: null,
+                    },
+                });
+
+                await expect(
+                    page.getByRole("button", {
+                        name: /^Местоположение/,
+                    })
+                ).toContainText(
+                    "Укажите ваш адрес"
+                );
+
+                const dialog = await openProfileSheet(
+                    page,
+                    /^Местоположение/,
+                    "Местоположение"
+                );
+
+                await expect(
+                    dialog.getByRole("textbox", {
+                        name: "Адрес",
+                        exact: true,
+                    })
+                ).toHaveValue("");
+
+                expect(geocodeRequests).toEqual([]);
+
+                await expect(
+                    dialog
+                ).not.toContainText(
+                    "Атлантический океан"
+                );
+            }
+        );
+    }
+});
