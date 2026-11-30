@@ -5,6 +5,7 @@ const { QueryTypes } = require("sequelize");
 const {
     sequelize,
     User,
+    Order,
     Notification,
     ActionLog,
 } = require("../models");
@@ -12,6 +13,10 @@ const {
 const {
     createRegularOrderRequest,
 } = require("./regularOrderRequestService");
+
+const {
+    getCurrentVerifiedIdentity,
+} = require("./identityStatusService");
 
 async function finalizeDebtOrderRequest({
                                             intentId,
@@ -253,6 +258,82 @@ async function finalizeDebtOrderRequest({
                 );
             }
 
+            const hasHourlyConsent =
+                intent.hourly_quote_hash != null ||
+                intent.hourly_terms_accepted_at != null;
+
+            if (hasHourlyConsent) {
+                if (
+                    typeof intent.hourly_quote_hash !== "string" ||
+                    !/^[a-f0-9]{64}$/.test(
+                        intent.hourly_quote_hash
+                    ) ||
+                    !intent.hourly_terms_accepted_at ||
+                    !Number.isFinite(
+                        new Date(
+                            intent.hourly_terms_accepted_at
+                        ).getTime()
+                    )
+                ) {
+                    return finishWithoutRequest(
+                        "failed",
+                        "Задолженность погашена, но подтверждение " +
+                        "почасового тарифа повреждено. " +
+                        "Отправьте отклик заново."
+                    );
+                }
+
+                if (
+                    process.env.HOURLY_REQUESTS_ENABLED !==
+                    "true"
+                ) {
+                    return finishWithoutRequest(
+                        "failed",
+                        "Задолженность погашена. " +
+                        "Почасовые отклики временно недоступны."
+                    );
+                }
+
+                const hourlyOrder =
+                    await Order.findByPk(orderId, {
+                        transaction,
+
+                        lock: transaction.LOCK.UPDATE,
+                    });
+
+                if (!hourlyOrder) {
+                    return finishWithoutRequest(
+                        "failed",
+                        "Задолженность погашена, " +
+                        "но заказ больше недоступен."
+                    );
+                }
+
+                const executorVerified =
+                    await getCurrentVerifiedIdentity(
+                        uid,
+                        { transaction }
+                    );
+
+                const creatorVerified =
+                    await getCurrentVerifiedIdentity(
+                        Number(hourlyOrder.creatorId),
+                        { transaction }
+                    );
+
+                if (
+                    !executorVerified ||
+                    !creatorVerified
+                ) {
+                    return finishWithoutRequest(
+                        "failed",
+                        "Задолженность погашена, но требуется " +
+                        "актуальная верификация обеих сторон. " +
+                        "Отклик не отправлен."
+                    );
+                }
+            }
+
             let result;
 
             try {
@@ -270,6 +351,14 @@ async function finalizeDebtOrderRequest({
                                     intent.available_at
                                 ).toISOString()
                                 : null,
+                        acceptHourlyTerms:
+                            hasHourlyConsent,
+
+                        acceptedQuoteHash:
+                            hasHourlyConsent
+                                ? intent.hourly_quote_hash
+                                : null,
+
                         transaction,
                     });
             } catch (error) {
@@ -354,6 +443,15 @@ async function finalizeDebtOrderRequest({
                         result.proposedSum,
                         sourceOrderId:
                         result.sourceOrderId,
+
+                        hourlyAgreement:
+                            result.hourlyAgreement || null,
+
+                        hourlyQuoteHash:
+                            intent.hourly_quote_hash || null,
+
+                        hourlyTermsAcceptedAt:
+                            intent.hourly_terms_accepted_at || null,
                     },
                 },
                 { transaction }

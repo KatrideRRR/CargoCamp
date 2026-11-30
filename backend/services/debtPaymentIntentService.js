@@ -9,6 +9,14 @@ const {
     Order,
 } = require("../models");
 
+const {
+    assertHourlyRequestQuote,
+} = require("./hourlyRequestQuoteService");
+
+const {
+    getCurrentVerifiedIdentity,
+} = require("./identityStatusService");
+
 const ACTIVE_STATUSES = [
     "creating",
     "pending",
@@ -56,6 +64,8 @@ function normalizeRequest(request) {
             proposedSum: null,
             comment: null,
             availableAt: null,
+
+            hourlyQuoteHash: null,
         };
     }
 
@@ -73,6 +83,42 @@ function normalizeRequest(request) {
     ) {
         throw fail(
             "Некорректные данные отклика",
+            400
+        );
+    }
+
+    if (
+        request.acceptHourlyTerms !== undefined &&
+        request.acceptHourlyTerms !== true &&
+        request.acceptHourlyTerms !== false
+    ) {
+        throw fail(
+            "Некорректное подтверждение почасовых условий",
+            400
+        );
+    }
+
+    let hourlyQuoteHash = null;
+
+    if (request.acceptHourlyTerms === true) {
+        if (
+            typeof request.acceptedQuoteHash !== "string" ||
+            !/^[a-f0-9]{64}$/.test(
+                request.acceptedQuoteHash
+            )
+        ) {
+            throw fail(
+                "Подтвердите актуальный почасовой тариф",
+                400
+            );
+        }
+
+        hourlyQuoteHash =
+            request.acceptedQuoteHash;
+
+    } else if (request.acceptedQuoteHash != null) {
+        throw fail(
+            "Подтвердите почасовой режим",
             400
         );
     }
@@ -109,6 +155,8 @@ function normalizeRequest(request) {
         proposedSum,
         comment,
         availableAt,
+
+        hourlyQuoteHash,
     };
 }
 
@@ -202,7 +250,10 @@ async function claimDebtPaymentIntent({
                             orderRequest.proposedSum ||
                             String(row.request_comment || "") !==
                             String(orderRequest.comment || "") ||
-                            existingAvailableAt !== requestedAvailableAt
+                            existingAvailableAt !== requestedAvailableAt ||
+
+                            (row.hourly_quote_hash || null) !==
+                                orderRequest.hourlyQuoteHash
                         )
                     )
                 ) {
@@ -335,6 +386,51 @@ async function claimDebtPaymentIntent({
                         403
                     );
                 }
+
+                if (orderRequest.hourlyQuoteHash) {
+                    if (
+                        process.env.HOURLY_REQUESTS_ENABLED !==
+                        "true"
+                    ) {
+                        throw fail(
+                            "Почасовые отклики пока недоступны"
+                        );
+                    }
+
+                    assertHourlyRequestQuote({
+                        order,
+
+                        executorId: uid,
+
+                        proposedSum:
+                            orderRequest.proposedSum,
+
+                        acceptedQuoteHash:
+                            orderRequest.hourlyQuoteHash,
+                    });
+
+                    const executorVerified =
+                        await getCurrentVerifiedIdentity(
+                            uid,
+                            { transaction }
+                        );
+
+                    const creatorVerified =
+                        await getCurrentVerifiedIdentity(
+                            Number(order.creatorId),
+                            { transaction }
+                        );
+
+                    if (
+                        !executorVerified ||
+                        !creatorVerified
+                    ) {
+                        throw fail(
+                            "Для почасового заказа обе стороны " +
+                            "должны подтвердить личность"
+                        );
+                    }
+                }
             }
 
             const idempotencyKey =
@@ -354,6 +450,10 @@ async function claimDebtPaymentIntent({
                     proposed_sum,
                     request_comment,
                     available_at,
+
+                    hourly_quote_hash,
+                    hourly_terms_accepted_at,
+
                     provider,
                     payment_mode,
                     amount_kopecks,
@@ -369,6 +469,10 @@ async function claimDebtPaymentIntent({
                     :proposedSum,
                     :comment,
                     :availableAt,
+
+                    :hourlyQuoteHash,
+                    :hourlyTermsAcceptedAt,
+
                     :provider,
                     :paymentMode,
                     :amount,
@@ -386,6 +490,12 @@ async function claimDebtPaymentIntent({
                     replacements: {
                         userId: uid,
                         ...orderRequest,
+
+                        hourlyTermsAcceptedAt:
+                            orderRequest.hourlyQuoteHash
+                                ? new Date()
+                                : null,
+
                         provider,
                         paymentMode,
                         amount,

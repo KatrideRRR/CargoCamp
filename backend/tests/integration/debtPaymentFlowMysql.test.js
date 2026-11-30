@@ -127,6 +127,16 @@ test(
                 migration
             );
 
+            const hourlyMigration = fs.readFileSync(
+                path.resolve(
+                    __dirname,
+                    "../../migrations/034_debt_hourly_request_consent.sql"
+                ),
+                "utf8"
+            );
+
+            await connection.query(hourlyMigration);
+
             await createTable(
                 tableNames.receipts,
                 `
@@ -261,6 +271,12 @@ test(
                     adminDeleted:
                     DataTypes.BOOLEAN,
 
+                    paymentType:
+                    DataTypes.STRING,
+
+                    serviceDetails:
+                    DataTypes.JSON,
+
                     requests:
                     DataTypes.TEXT,
 
@@ -378,10 +394,28 @@ test(
                 ActionLog,
             };
 
+            const unverifiedUsers = new Set();
+
+            const identityService = {
+                async getCurrentVerifiedIdentity(userId) {
+                    return unverifiedUsers.has(
+                        Number(userId)
+                    )
+                        ? null
+                        : { userId: Number(userId) };
+                },
+            };
+
             const intentService =
                 loadIsolatedService(
                     "debtPaymentIntentService.js",
                     {
+                        "./hourlyRequestQuoteService":
+                            require("../../services/hourlyRequestQuoteService"),
+
+                        "./identityStatusService":
+                            identityService,
+
                         "node:crypto": {
                             randomUUID,
                         },
@@ -425,6 +459,9 @@ test(
                 loadIsolatedService(
                     "debtOrderRequestService.js",
                     {
+                        "./identityStatusService":
+                            identityService,
+
                         sequelize: {
                             QueryTypes,
                         },
@@ -631,6 +668,517 @@ test(
                     rows[0].total
                 );
             }
+
+
+            await t.test(
+                "Hourly debt payment preserves accepted terms",
+                async (hourlyTests) => {
+                    const previousFlag =
+                        process.env.HOURLY_REQUESTS_ENABLED;
+
+                    const {
+                        buildHourlyRequestQuote,
+                    } = require(
+                        "../../services/hourlyRequestQuoteService"
+                    );
+
+                    process.env.HOURLY_REQUESTS_ENABLED =
+                        "true";
+
+                    async function prepareHourlyScenario() {
+                        const s = await createScenario();
+
+                        const order =
+                            await Order.findByPk(s.orderId);
+
+                        await order.update({
+                            paymentType: "cash",
+
+                            serviceDetails: {
+                                pricingCalculator:
+                                    "cargo_hourly",
+
+                                pricingMinimumHours: 2,
+
+                                pricingFirstHourPrice:
+                                    1500,
+
+                                pricingNextHourPrice:
+                                    1000,
+
+                                pricingConfigVersion:
+                                    1,
+                            },
+                        });
+
+                        const quote =
+                            buildHourlyRequestQuote({
+                                order,
+
+                                executorId:
+                                    s.userId,
+
+                                proposedSum:
+                                    3000,
+                            });
+
+                        const request = {
+                            ...s.request,
+
+                            proposedSum: 3000,
+
+                            acceptHourlyTerms: true,
+
+                            acceptedQuoteHash:
+                                quote.quoteHash,
+                        };
+
+                        return {
+                            ...s,
+
+                            order,
+                            quote,
+                            hourlyRequest: request,
+                        };
+                    }
+
+                    try {
+                        for (const provider of [
+                            "yookassa",
+                            "tbank",
+                        ]) {
+                            await hourlyTests.test(
+                                provider +
+                                ": сохраняет тариф и отправляет один отклик",
+
+                                async () => {
+                                    const s =
+                                        await prepareHourlyScenario();
+
+                                    const intent =
+                                        await s.claim({
+                                            provider,
+
+                                            request:
+                                                s.hourlyRequest,
+                                        });
+
+                                    const [[stored]] =
+                                        await connection.query(
+                                            `
+                                            SELECT
+                                                hourly_quote_hash,
+                                                hourly_terms_accepted_at
+                                            FROM debt_payment_intents
+                                            WHERE id = ?
+                                            `,
+
+                                            [intent.id]
+                                        );
+
+                                    assert.equal(
+                                        stored.hourly_quote_hash,
+
+                                        s.quote.quoteHash
+                                    );
+
+                                    assert.ok(
+                                        stored.hourly_terms_accepted_at
+                                    );
+
+                                    assert.equal(
+                                        (
+                                            await getRequests(
+                                                s.orderId
+                                            )
+                                        ).length,
+
+                                        0
+                                    );
+
+                                    await Promise.all([
+                                        s.settle(intent),
+                                        s.settle(intent),
+                                        s.settle(intent),
+                                    ]);
+
+                                    const user =
+                                        await User.findByPk(
+                                            s.userId
+                                        );
+
+                                    assert.equal(
+                                        Number(user.debt),
+                                        0
+                                    );
+
+                                    assert.equal(
+                                        await receiptCount(
+                                            s.userId
+                                        ),
+
+                                        1
+                                    );
+
+                                    const requests =
+                                        await getRequests(
+                                            s.orderId
+                                        );
+
+                                    assert.equal(
+                                        requests.length,
+                                        1
+                                    );
+
+                                    assert.equal(
+                                        requests[0].proposedSum,
+
+                                        3000
+                                    );
+
+                                    assert.equal(
+                                        requests[0].hourlyQuoteHash,
+
+                                        s.quote.quoteHash
+                                    );
+
+                                    assert.deepEqual(
+                                        requests[0].hourlyAgreement,
+
+                                        s.quote.agreement
+                                    );
+
+                                    const finished =
+                                        await getDebtPaymentIntent({
+                                            intentId:
+                                                intent.id,
+
+                                            userId:
+                                                s.userId,
+                                        });
+
+                                    assert.equal(
+                                        finished.paymentStatus,
+
+                                        "succeeded"
+                                    );
+
+                                    assert.equal(
+                                        finished.requestStatus,
+
+                                        "sent"
+                                    );
+                                }
+                            );
+                        }
+
+                        await hourlyTests.test(
+                            "Не создаёт платёж без согласованного тарифа",
+
+                            async () => {
+                                const s =
+                                    await prepareHourlyScenario();
+
+                                await assert.rejects(
+                                    s.claim({
+                                        request: {
+                                            ...s.hourlyRequest,
+
+                                            acceptedQuoteHash:
+                                                null,
+                                        },
+                                    }),
+
+                                    { httpStatus: 400 }
+                                );
+
+                                const [[row]] =
+                                    await connection.query(
+                                        `
+                                        SELECT COUNT(*) AS total
+                                        FROM debt_payment_intents
+                                        WHERE user_id = ?
+                                        `,
+
+                                        [s.userId]
+                                    );
+
+                                assert.equal(
+                                    Number(row.total),
+
+                                    0
+                                );
+                            }
+                        );
+
+                        await hourlyTests.test(
+                            "Не меняет условия незавершённого платежа",
+
+                            async () => {
+                                const s =
+                                    await prepareHourlyScenario();
+
+                                await s.claim({
+                                    request:
+                                        s.hourlyRequest,
+                                });
+
+                                await assert.rejects(
+                                    s.claim({
+                                        request: {
+                                            ...s.hourlyRequest,
+
+                                            acceptedQuoteHash:
+                                                "f".repeat(64),
+                                        },
+                                    }),
+
+                                    { httpStatus: 409 }
+                                );
+
+                                await assert.rejects(
+                                    s.claim({
+                                        request:
+                                            s.request,
+                                    }),
+
+                                    { httpStatus: 409 }
+                                );
+                            }
+                        );
+
+                        await hourlyTests.test(
+                            "Изменение тарифа не отменяет погашение долга",
+
+                            async () => {
+                                const s =
+                                    await prepareHourlyScenario();
+
+                                const intent =
+                                    await s.claim({
+                                        request:
+                                            s.hourlyRequest,
+                                    });
+
+                                await s.order.update({
+                                    serviceDetails: {
+                                        ...s.order.serviceDetails,
+
+                                        pricingNextHourPrice:
+                                            2000,
+                                    },
+                                });
+
+                                await s.settle(intent);
+
+                                const user =
+                                    await User.findByPk(
+                                        s.userId
+                                    );
+
+                                assert.equal(
+                                    Number(user.debt),
+
+                                    0
+                                );
+
+                                assert.equal(
+                                    await receiptCount(
+                                        s.userId
+                                    ),
+
+                                    1
+                                );
+
+                                assert.equal(
+                                    (
+                                        await getRequests(
+                                            s.orderId
+                                        )
+                                    ).length,
+
+                                    0
+                                );
+
+                                const finished =
+                                    await getDebtPaymentIntent({
+                                        intentId:
+                                            intent.id,
+
+                                        userId:
+                                            s.userId,
+                                    });
+
+                                assert.equal(
+                                    finished.paymentStatus,
+
+                                    "succeeded"
+                                );
+
+                                assert.equal(
+                                    finished.requestStatus,
+
+                                    "failed"
+                                );
+
+                                assert.match(
+                                    finished.requestError,
+
+                                    /условия изменились/i
+                                );
+                            }
+                        );
+
+                        await hourlyTests.test(
+                            "Потеря верификации не создаёт отклик",
+
+                            async () => {
+                                const s =
+                                    await prepareHourlyScenario();
+
+                                const intent =
+                                    await s.claim({
+                                        request:
+                                            s.hourlyRequest,
+                                    });
+
+                                unverifiedUsers.add(
+                                    s.creatorId
+                                );
+
+                                try {
+                                    await s.settle(intent);
+
+                                    const user =
+                                        await User.findByPk(
+                                            s.userId
+                                        );
+
+                                    assert.equal(
+                                        Number(user.debt),
+
+                                        0
+                                    );
+
+                                    assert.equal(
+                                        (
+                                            await getRequests(
+                                                s.orderId
+                                            )
+                                        ).length,
+
+                                        0
+                                    );
+
+                                    const finished =
+                                        await getDebtPaymentIntent({
+                                            intentId:
+                                                intent.id,
+
+                                            userId:
+                                                s.userId,
+                                        });
+
+                                    assert.equal(
+                                        finished.paymentStatus,
+
+                                        "succeeded"
+                                    );
+
+                                    assert.equal(
+                                        finished.requestStatus,
+
+                                        "failed"
+                                    );
+
+                                } finally {
+                                    unverifiedUsers.delete(
+                                        s.creatorId
+                                    );
+                                }
+                            }
+                        );
+
+                        await hourlyTests.test(
+                            "Отключение режима не превращает почасовой отклик в обычный",
+
+                            async () => {
+                                const s =
+                                    await prepareHourlyScenario();
+
+                                const intent =
+                                    await s.claim({
+                                        request:
+                                            s.hourlyRequest,
+                                    });
+
+                                process.env.HOURLY_REQUESTS_ENABLED =
+                                    "false";
+
+                                try {
+                                    await s.settle(intent);
+
+                                    const user =
+                                        await User.findByPk(
+                                            s.userId
+                                        );
+
+                                    assert.equal(
+                                        Number(user.debt),
+
+                                        0
+                                    );
+
+                                    assert.equal(
+                                        (
+                                            await getRequests(
+                                                s.orderId
+                                            )
+                                        ).length,
+
+                                        0
+                                    );
+
+                                    const finished =
+                                        await getDebtPaymentIntent({
+                                            intentId:
+                                                intent.id,
+
+                                            userId:
+                                                s.userId,
+                                        });
+
+                                    assert.equal(
+                                        finished.paymentStatus,
+
+                                        "succeeded"
+                                    );
+
+                                    assert.equal(
+                                        finished.requestStatus,
+
+                                        "failed"
+                                    );
+
+                                } finally {
+                                    process.env.HOURLY_REQUESTS_ENABLED =
+                                        "true";
+                                }
+                            }
+                        );
+
+                    } finally {
+                        if (previousFlag === undefined) {
+                            delete process.env
+                                .HOURLY_REQUESTS_ENABLED;
+                        } else {
+                            process.env
+                                .HOURLY_REQUESTS_ENABLED =
+                                previousFlag;
+                        }
+                    }
+                }
+            );
 
             await t.test(
                 "Parallel claims create exactly one intent",
