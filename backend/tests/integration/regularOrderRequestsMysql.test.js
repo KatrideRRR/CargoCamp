@@ -64,6 +64,10 @@ test("Обычные заказы: конкурентные отклики MySQL
             ) ENGINE=InnoDB
         `);
 
+        await db.query(
+            "DROP TABLE IF EXISTS cc_regular_test_orders"
+        );
+
         await db.query(`
             CREATE TABLE IF NOT EXISTS cc_regular_test_orders (
                 id INT PRIMARY KEY,
@@ -71,6 +75,7 @@ test("Обычные заказы: конкурентные отклики MySQL
                 executor_id INT NULL,
                 status VARCHAR(32) NOT NULL,
                 payment_type VARCHAR(32) NOT NULL,
+                serviceDetails JSON NULL,
                 requests LONGTEXT,
                 requested_executors LONGTEXT,
                 creator_hidden BOOLEAN DEFAULT FALSE,
@@ -163,6 +168,8 @@ test("Обычные заказы: конкурентные отклики MySQL
                     field: "payment_type",
                 },
 
+                serviceDetails: DataTypes.JSON,
+
                 requests: DataTypes.TEXT,
 
                 requestedExecutors: {
@@ -189,7 +196,7 @@ test("Обычные заказы: конкурентные отклики MySQL
         const service = loadIsolatedService(
             "regularOrderRequestService.js",
             {
-                "./hourlyAgreementService": require("../../services/hourlyAgreementService"),
+                "./hourlyRequestQuoteService": require("../../services/hourlyRequestQuoteService"),
 
                 sequelize: { Op },
 
@@ -284,6 +291,225 @@ test("Обычные заказы: конкурентные отклики MySQL
                 );
             }
         );
+
+        await t.test(
+            "Почасовой отклик требует актуальные согласованные условия",
+            async () => {
+                const previousFlag =
+                    process.env.HOURLY_REQUESTS_ENABLED;
+
+                const {
+                    buildHourlyRequestQuote,
+                } = require(
+                    "../../services/hourlyRequestQuoteService"
+                );
+
+                try {
+                    const order = await Order.create({
+                        id: 103,
+
+                        creatorId: 100,
+
+                        executorId: null,
+
+                        status: "pending",
+
+                        paymentType: "cash",
+
+                        requests: "[]",
+
+                        requestedExecutors: "[]",
+
+                        serviceDetails: {
+                            pricingCalculator:
+                                "cargo_hourly",
+
+                            pricingMinimumHours: 2,
+
+                            pricingFirstHourPrice:
+                                1500,
+
+                            pricingNextHourPrice:
+                                1000,
+
+                            pricingConfigVersion:
+                                1,
+                        },
+                    });
+
+                    const quote =
+                        buildHourlyRequestQuote({
+                            order,
+
+                            executorId: 11,
+
+                            proposedSum: 3000,
+                        });
+
+                    const submit = (overrides = {}) =>
+                        service.createRegularOrderRequest({
+                            orderId: 103,
+
+                            executorId: 11,
+
+                            proposedSum: 3000,
+
+                            acceptHourlyTerms: true,
+
+                            acceptedQuoteHash:
+                                quote.quoteHash,
+
+                            ...overrides,
+                        });
+
+                    // Выключенный режим.
+
+                    process.env.HOURLY_REQUESTS_ENABLED =
+                        "false";
+
+                    await assert.rejects(
+                        submit(),
+                        { httpStatus: 409 }
+                    );
+
+                    process.env.HOURLY_REQUESTS_ENABLED =
+                        "true";
+
+                    // Нет подтверждения.
+
+                    await assert.rejects(
+                        submit({
+                            acceptedQuoteHash: null,
+                        }),
+                        { httpStatus: 409 }
+                    );
+
+                    // Подмена цены.
+
+                    await assert.rejects(
+                        submit({
+                            proposedSum: 3500,
+                        }),
+                        { httpStatus: 409 }
+                    );
+
+                    // Хеш без согласия на режим.
+
+                    await assert.rejects(
+                        submit({
+                            acceptHourlyTerms: false,
+                        }),
+                        { httpStatus: 400 }
+                    );
+
+                    // Подмена исполнителя.
+
+                    await assert.rejects(
+                        submit({
+                            executorId: 12,
+                        }),
+                        { httpStatus: 409 }
+                    );
+
+                    // Изменение тарифной конфигурации.
+
+                    const originalDetails = {
+                        ...order.serviceDetails,
+                    };
+
+                    await order.update({
+                        serviceDetails: {
+                            ...originalDetails,
+
+                            pricingNextHourPrice:
+                                2000,
+                        },
+                    });
+
+                    await assert.rejects(
+                        submit(),
+                        { httpStatus: 409 }
+                    );
+
+                    await order.reload();
+
+                    assert.deepEqual(
+                        JSON.parse(order.requests),
+                        []
+                    );
+
+                    await order.update({
+                        serviceDetails:
+                            originalDetails,
+                    });
+
+                    // Корректное подтверждение.
+
+                    const result = await submit();
+
+                    assert.deepEqual(
+                        result.hourlyAgreement,
+                        quote.agreement
+                    );
+
+                    await order.reload();
+
+                    const requests =
+                        JSON.parse(order.requests);
+
+                    assert.equal(
+                        requests.length,
+                        1
+                    );
+
+                    assert.equal(
+                        requests[0].proposedSum,
+                        3000
+                    );
+
+                    assert.equal(
+                        requests[0].hourlyQuoteHash,
+                        quote.quoteHash
+                    );
+
+                    assert.ok(
+                        requests[0].hourlyTermsAcceptedAt
+                    );
+
+                    assert.deepEqual(
+                        requests[0].hourlyAgreement,
+                        quote.agreement
+                    );
+
+                    // Повторный отклик не создаёт дубль.
+
+                    await assert.rejects(
+                        submit(),
+                        { httpStatus: 409 }
+                    );
+
+                    await order.reload();
+
+                    assert.equal(
+                        JSON.parse(order.requests).length,
+                        1
+                    );
+
+                } finally {
+                    if (
+                        previousFlag === undefined
+                    ) {
+                        delete process.env
+                            .HOURLY_REQUESTS_ENABLED;
+                    } else {
+                        process.env
+                            .HOURLY_REQUESTS_ENABLED =
+                            previousFlag;
+                    }
+                }
+            }
+        );
+
     } finally {
         if (sequelize) {
             await sequelize.close();

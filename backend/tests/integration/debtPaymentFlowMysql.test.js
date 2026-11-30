@@ -398,7 +398,7 @@ test(
                 loadIsolatedService(
                     "regularOrderRequestService.js",
                     {
-                        "./hourlyAgreementService": require("../../services/hourlyAgreementService"),
+                        "./hourlyRequestQuoteService": require("../../services/hourlyRequestQuoteService"),
 
                         sequelize: {
                             Op,

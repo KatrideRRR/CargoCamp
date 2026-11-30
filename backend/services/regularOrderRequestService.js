@@ -1,8 +1,8 @@
 const { Op } = require("sequelize");
 
 const {
-    buildHourlyAgreement,
-} = require("./hourlyAgreementService");
+    assertHourlyRequestQuote,
+} = require("./hourlyRequestQuoteService");
 
 const {
     sequelize,
@@ -49,6 +49,7 @@ async function createRegularOrderRequest({
                                              comment,
                                              availableAt,
                                              acceptHourlyTerms = false,
+                                             acceptedQuoteHash = null,
                                              transaction: existingTransaction = null,
                                          }) {
     const id = Number(orderId);
@@ -247,33 +248,50 @@ async function createRegularOrderRequest({
         );
 
         let hourlyAgreement = null;
+        let hourlyQuoteHash = null;
+
+        if (
+            acceptHourlyTerms !== true &&
+            acceptHourlyTerms !== false
+        ) {
+            throw fail(
+                400,
+                "Некорректное подтверждение почасовых условий"
+            );
+        }
+
+        if (
+            acceptedQuoteHash != null &&
+            acceptHourlyTerms !== true
+        ) {
+            throw fail(
+                400,
+                "Подтвердите почасовой режим"
+            );
+        }
 
         if (acceptHourlyTerms === true) {
-            if (order.paymentType !== "cash") {
+            if (
+                process.env.HOURLY_REQUESTS_ENABLED !== "true"
+            ) {
                 throw fail(
                     409,
-                    "Почасовая оплата доступна только для прямых расчётов"
+                    "Почасовые отклики пока недоступны"
                 );
             }
 
-            try {
-                hourlyAgreement = buildHourlyAgreement({
-                    serviceDetails: order.serviceDetails,
-                    agreedPriceKopecks: safePrice * 100,
-                });
-            } catch (error) {
-                throw fail(
-                    409,
-                    error.message
-                );
-            }
+            const quote = assertHourlyRequestQuote({
+                order,
 
-            if (!hourlyAgreement) {
-                throw fail(
-                    409,
-                    "Для заказа не предусмотрена почасовая оплата"
-                );
-            }
+                executorId: workerId,
+
+                proposedSum: safePrice,
+
+                acceptedQuoteHash,
+            });
+
+            hourlyAgreement = quote.agreement;
+            hourlyQuoteHash = quote.quoteHash;
         }
 
         requests.push({
@@ -282,7 +300,12 @@ async function createRegularOrderRequest({
             comment: safeComment,
 
             ...(hourlyAgreement
-                ? { hourlyAgreement }
+                ? {
+                    hourlyAgreement,
+                    hourlyQuoteHash,
+                    hourlyTermsAcceptedAt:
+                        new Date().toISOString(),
+                }
                 : {}),
 
             availableAt: parsedAvailableAt

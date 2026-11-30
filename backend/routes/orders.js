@@ -57,6 +57,10 @@ const {
 const {
     getHourlyConsentHash,
 } = require("../services/hourlyRequestConsentService");
+
+const {
+    buildHourlyRequestQuote,
+} = require("../services/hourlyRequestQuoteService");
 const uploadExecutorAfter = buildOrderPhotoUploader("executor_after");
 const { sendNotifications } = require("../socket");
 const { calculateRecommendedPrice } = require("../services/recommendedPriceService");
@@ -2065,9 +2069,152 @@ module.exports = (io) => {
         }
     });
 
+    router.post(
+        "/:id/hourly-quote",
+        authenticateToken,
+        async (req, res) => {
+            try {
+                if (
+                    process.env.HOURLY_REQUESTS_ENABLED !== "true"
+                ) {
+                    return res.status(409).json({
+                        message:
+                            "Почасовые отклики пока недоступны",
+                    });
+                }
+
+                const orderId =
+                    Number(req.params.id);
+
+                const executorId =
+                    Number(req.user.id);
+
+                if (
+                    !Number.isSafeInteger(orderId) ||
+                    orderId <= 0
+                ) {
+                    return res.status(400).json({
+                        message:
+                            "Некорректный заказ",
+                    });
+                }
+
+                const order =
+                    await Order.findByPk(orderId);
+
+                const quote =
+                    buildHourlyRequestQuote({
+                        order,
+                        executorId,
+
+                        proposedSum:
+                            req.body?.proposedSum,
+                    });
+
+                const [
+                    executorVerified,
+                    creatorVerified,
+                ] = await Promise.all([
+                    hasVerifiedIdentity(executorId),
+
+                    hasVerifiedIdentity(
+                        Number(order.creatorId)
+                    ),
+                ]);
+
+                if (
+                    !executorVerified ||
+                    !creatorVerified
+                ) {
+                    return res.status(409).json({
+                        code:
+                            "HOURLY_IDENTITY_REQUIRED",
+
+                        message:
+                            "Для почасового заказа обе стороны " +
+                            "должны подтвердить личность",
+                    });
+                }
+
+                res.setHeader(
+                    "Cache-Control",
+                    "no-store"
+                );
+
+                return res.json({
+                    success: true,
+                    quote,
+                });
+
+            } catch (error) {
+                if (!error.httpStatus) {
+                    console.error(
+                        "Ошибка предварительного расчёта:",
+                        error
+                    );
+                }
+
+                return res.status(
+                    error.httpStatus || 500
+                ).json({
+                    message: error.httpStatus
+                        ? error.message
+                        : "Не удалось рассчитать тариф",
+                });
+            }
+        }
+    );
+
     router.post("/:id/request", authenticateToken, async (req, res) => {
         try {
             const executorId = Number(req.user.id);
+
+            if (
+                req.body?.acceptHourlyTerms === true
+            ) {
+                if (
+                    process.env.HOURLY_REQUESTS_ENABLED !== "true"
+                ) {
+                    return res.status(409).json({
+                        message:
+                            "Почасовые отклики пока недоступны",
+                    });
+                }
+
+                const hourlyOrder =
+                    await Order.findByPk(req.params.id);
+
+                if (!hourlyOrder) {
+                    return res.status(404).json({
+                        message: "Заказ не найден",
+                    });
+                }
+
+                const [
+                    executorVerified,
+                    creatorVerified,
+                ] = await Promise.all([
+                    hasVerifiedIdentity(executorId),
+
+                    hasVerifiedIdentity(
+                        Number(hourlyOrder.creatorId)
+                    ),
+                ]);
+
+                if (
+                    !executorVerified ||
+                    !creatorVerified
+                ) {
+                    return res.status(409).json({
+                        code:
+                            "HOURLY_IDENTITY_REQUIRED",
+
+                        message:
+                            "Для почасового заказа обе стороны " +
+                            "должны подтвердить личность",
+                    });
+                }
+            }
 
             const result = await createRegularOrderRequest({
                 orderId: req.params.id,
@@ -2076,6 +2223,12 @@ module.exports = (io) => {
                 proposedSum: req.body?.proposedSum,
                 comment: req.body?.comment,
                 availableAt: req.body?.availableAt,
+
+                acceptHourlyTerms:
+                    req.body?.acceptHourlyTerms,
+
+                acceptedQuoteHash:
+                    req.body?.acceptedQuoteHash,
             });
 
             const order = result.order;
@@ -2094,6 +2247,14 @@ module.exports = (io) => {
                         proposedSum: result.proposedSum,
                         comment: result.comment || null,
                         sourceOrderId: result.sourceOrderId,
+
+                        hourlyAgreement:
+                            result.hourlyAgreement || null,
+
+                        hourlyQuoteHash:
+                            result.hourlyAgreement
+                                ? req.body.acceptedQuoteHash
+                                : null,
                     },
                 });
             } catch (error) {
