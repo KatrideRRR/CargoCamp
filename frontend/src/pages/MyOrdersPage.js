@@ -7,6 +7,7 @@ import styles from "../styles/MyOrdersPage.module.css";
 import "../styles/MyOrdersPageDark.css";
 import "../styles/MyOrdersModern.css";
 import { BottomSheet, Button } from "../components/ui";
+import UserReviewsPage from "./UserReviewsPage";
 
 import HourlyRequestTerms from "../components/HourlyRequestTerms";
 
@@ -245,6 +246,9 @@ const MyOrdersPage = () => {
     const [deletingOrderId, setDeletingOrderId] = useState(null);
     const [approving, setApproving] = useState(false);
     const [pendingAction, setPendingAction] = useState(null);
+
+    const [reviewsExecutorId, setReviewsExecutorId] =
+        useState(null);
 
     const [
         hourlyAccepted,
@@ -1328,11 +1332,12 @@ const MyOrdersPage = () => {
                                                                             <div className={styles.execActions}>
                                                                                 <button
                                                                                     onClick={() =>
-                                                                                        navigate(`/complaints/${executor.id}`)
+                                                                                        setReviewsExecutorId(executor.id)
                                                                                     }
-                                                                                    className={styles.ghostBtnDanger}
+                                                                                    className="cc-executor-reviews-button"
                                                                                 >
-                                                                                    Жалобы
+                                                                                    <Star size={15} aria-hidden="true" />
+                                                                                    Отзывы
                                                                                 </button>
 
                                                                                 <button
@@ -1460,7 +1465,22 @@ const MyOrdersPage = () => {
                                             </div>
                                         </Modal>
 
-<BottomSheet
+            <BottomSheet
+                open={reviewsExecutorId !== null}
+                onClose={() => setReviewsExecutorId(null)}
+                title="Отзывы об исполнителе"
+                className="cc-executor-reviews-sheet"
+            >
+                {reviewsExecutorId !== null && (
+                    <UserReviewsPage
+                        key={reviewsExecutorId}
+                        embedded
+                        targetUserId={reviewsExecutorId}
+                    />
+                )}
+            </BottomSheet>
+
+            <BottomSheet
                 open={Boolean(pendingAction)}
 
                 onClose={() => {

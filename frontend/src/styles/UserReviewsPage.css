@@ -310,3 +310,77 @@
         font-size: 13px;
     }
 }
+
+
+/* CargoCamp — embedded executor reviews */
+
+html .cc-executor-reviews-sheet .reviewsPage--embedded {
+    width: 100%;
+    min-height: 0;
+    height: auto;
+    padding: 0;
+
+    background: transparent;
+    color: var(--cc-text);
+}
+
+html .cc-executor-reviews-sheet .reviewsPageState--embedded {
+    min-height: 0;
+    height: auto;
+    padding: 24px 12px;
+    background: transparent;
+}
+
+.cc-executor-reviews-sheet .reviewsTop {
+    margin-bottom: 12px;
+}
+
+.cc-executor-reviews-sheet .userCard {
+    padding: 12px;
+    border-radius: 16px;
+}
+
+.cc-executor-reviews-sheet .reviewCard {
+    padding: 12px;
+    border-radius: 15px;
+}
+
+.cc-executor-reviews-sheet .reviewFooter {
+    margin-top: 9px;
+    padding-top: 8px;
+}
+
+html .cc-my-orders-modern .cc-executor-reviews-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+
+    min-width: 0;
+    min-height: 36px;
+    padding: 8px 11px;
+
+    border: 1px solid var(--cc-border);
+    border-radius: 10px;
+
+    background: var(--cc-surface);
+    color: var(--cc-text);
+
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+
+    cursor: pointer;
+}
+
+html .cc-my-orders-modern
+.cc-executor-reviews-button > svg:first-child {
+    margin-right: 0;
+    color: var(--cc-warning);
+}
+
+html .cc-my-orders-modern
+.cc-executor-reviews-button:active {
+    background: var(--cc-surface-soft);
+}

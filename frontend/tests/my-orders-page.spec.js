@@ -819,14 +819,56 @@ test.describe("MyOrdersPage", () => {
         await expect(card).toContainText("Список скрыт");
     });
 
-    test("переходит на жалобы исполнителя", async ({ page }) => {
+    test("открывает отзывы исполнителя в шторке без перехода", async ({ page }) => {
         const card = orderCard(page, "Заказ №101");
+        const originalUrl = page.url();
 
         await card.getByRole("button", { name: "Показать" }).click();
 
-        await card.getByRole("button", { name: "Жалобы" }).first().click();
+        await card.getByRole("button", {
+            name: "Отзывы",
+            exact: true,
+        }).first().click();
 
-        await expect(page).toHaveURL(/\/complaints\/2/);
+        const sheet = page.getByRole("dialog", {
+            name: "Отзывы об исполнителе",
+        });
+
+        await expect(sheet).toBeVisible();
+
+        await expect(
+            sheet.getByText("executor1", { exact: true })
+        ).toBeVisible();
+
+        await expect(
+            sheet.getByText("Пока нет отзывов.", {
+                exact: true,
+            })
+        ).toBeVisible();
+
+        await expect(
+            sheet.getByRole("link", {
+                name: "Посмотреть заказы пользователя",
+            })
+        ).toHaveCount(0);
+
+        await expect(page).toHaveURL(originalUrl);
+
+        await sheet.getByRole("button", {
+            name: "Закрыть",
+            exact: true,
+        }).click();
+
+        await expect(sheet).toBeHidden();
+
+        await expect(page).toHaveURL(originalUrl);
+
+        await expect(
+            card.getByRole("button", {
+                name: "Отзывы",
+                exact: true,
+            }).first()
+        ).toBeVisible();
     });
 
     test("одобряет исполнителя и переходит в активные заказы", async ({ page }) => {
