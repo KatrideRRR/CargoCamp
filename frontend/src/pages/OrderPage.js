@@ -33,6 +33,10 @@ import { FiAlertTriangle } from "react-icons/fi";
 import { toast } from "react-toastify";
 import ExpressRouteButtons from "../components/ExpressRouteButtons";
 import RegularAdvanceTimeField from "../components/RegularAdvanceTimeField";
+
+import HourlyRequestTerms from "../components/HourlyRequestTerms";
+
+import useHourlyRequestQuote from "../hooks/useHourlyRequestQuote";
 import {
     orderHasSocialDiscount,
     getSocialCommissionPreview,
@@ -167,6 +171,14 @@ const OrderPage = () => {
     const [requestComment, setRequestComment] = useState("");
     const [requestAvailableAt, setRequestAvailableAt] = useState("");
     const [requestSubmitting, setRequestSubmitting] = useState(false);
+
+    const hourlyRequest = useHourlyRequestQuote({
+        order: order,
+
+        proposedSum: requestSum,
+
+        open: requestModalOpen,
+    });
     const userId = profile?.id || null;
 
     const normalizeExpressOrder = useCallback((e) => {
@@ -406,6 +418,8 @@ const OrderPage = () => {
     };
 
     const closeRequestModal = () => {
+        hourlyRequest.reset();
+
         setRequestModalOpen(false);
         setRequestSum("");
         setRequestComment("");
@@ -414,11 +428,19 @@ const OrderPage = () => {
 
     const handleRequestSumChange = (e) => {
         const onlyDigits = e.target.value.replace(/\D/g, "");
+        hourlyRequest.reset();
+
         setRequestSum(onlyDigits);
     };
 
     const submitRegularOrderRequest = useCallback(
-        async ({ orderId, proposedSum, comment, availableAt }) => {
+        async ({
+            orderId,
+            proposedSum,
+            comment,
+            availableAt,
+            hourlyConsent = {},
+        }) => {
             const token = localStorage.getItem("authToken");
 
             if (!token) {
@@ -432,6 +454,8 @@ const OrderPage = () => {
                 {
                     proposedSum,
                     comment,
+                    ...hourlyConsent,
+
                     availableAt: availableAt
                         ? new Date(availableAt).toISOString()
                         : null,
@@ -511,7 +535,34 @@ const OrderPage = () => {
             return;
         }
 
+        if (
+            requestSubmitting ||
+            hourlyRequest.loading
+        ) {
+            return;
+        }
+
+        if (
+            hourlyRequest.enabled &&
+            !hourlyRequest.quote
+        ) {
+            await hourlyRequest.loadQuote();
+
+            return;
+        }
+
+        if (!hourlyRequest.ready) {
+            toast.info(
+                "Подтвердите условия почасовой оплаты"
+            );
+
+            return;
+        }
+
         try {
+            const hourlyConsent =
+                hourlyRequest.getPayload();
+
             setRequestSubmitting(true);
 
             const busy =
@@ -545,6 +596,18 @@ const OrderPage = () => {
 
             const debt = Number(statusRes.data?.debt || 0);
 
+            if (
+                debt > 0 &&
+                hourlyRequest.enabled
+            ) {
+                toast.info(
+                    "Сначала погасите задолженность в профиле. " +
+                    "Затем повторите почасовой отклик."
+                );
+
+                return;
+            }
+
             if (debt > 0) {
                 const pendingRequest = {
                     orderId: order.id,
@@ -574,10 +637,19 @@ const OrderPage = () => {
                 proposedSum: normalizedSum,
                 comment: requestComment.trim(),
                 availableAt: requestAvailableAt,
+
+                hourlyConsent,
             });
 
             closeRequestModal();
         } catch (e) {
+            if (
+                hourlyRequest.enabled &&
+                e.response?.status === 409
+            ) {
+                hourlyRequest.reset();
+            }
+
             console.error(e);
             toast.error(e.response?.data?.message || "Ошибка. Попробуйте позже.");
         } finally {
@@ -1324,11 +1396,21 @@ const OrderPage = () => {
 
                     onClose={closeRequestModal}
 
-                    title="Запросить выполнение"
+                    title={
+                hourlyRequest.quote
+                    ? "Условия оплаты"
+                    : "Запросить выполнение"
+            }
 
-                    busy={requestSubmitting}
+                    busy={
+                requestSubmitting ||
+                hourlyRequest.loading
+            }
 
-                    dismissible={!requestSubmitting}
+                    dismissible={
+                        !requestSubmitting &&
+                        !hourlyRequest.loading
+                    }
 
                     className="cc-order-request-sheet"
 
@@ -1336,26 +1418,41 @@ const OrderPage = () => {
                         <Button
                             fullWidth
 
-                            loading={requestSubmitting}
+                            loading={
+                                requestSubmitting ||
+                                hourlyRequest.loading
+                            }
 
                             disabled={
                                 requestSubmitting ||
-                                !requestSum
+                                hourlyRequest.loading ||
+                                !requestSum ||
+                                (
+                                    hourlyRequest.quote &&
+                                    !hourlyRequest.ready
+                                )
                             }
 
                             onClick={submitRequestFromModal}
                         >
-                            Отправить запрос
+                            {hourlyRequest.enabled &&
+                                !hourlyRequest.quote
+                                ? "Проверить тариф"
+                                : "Отправить запрос"}
                         </Button>
                     }
                 >
                     <div className="cc-order-request">
 
+                        {!hourlyRequest.quote && (
+                        <>
                         <label
                             className="cc-order-request__label"
                             htmlFor="detail-request-sum"
                         >
-                            Ваша сумма, ₽
+                            {hourlyRequest.enabled
+                                ? "Стоимость минимального периода, ₽"
+                                : "Ваша сумма, ₽"}
                         </label>
 
                         <div className="cc-order-request__price">
@@ -1409,6 +1506,55 @@ const OrderPage = () => {
 
                             onChange={setRequestAvailableAt}
                         />
+
+                        </>
+                        )}
+
+                        {hourlyRequest.quote && (
+                            <div className="cc-hourly-request-step">
+                                <HourlyRequestTerms
+                                    agreement={
+                                        hourlyRequest.quote.agreement
+                                    }
+
+                                    accepted={
+                                        hourlyRequest.accepted
+                                    }
+
+                                    onAcceptedChange={
+                                        hourlyRequest.setAccepted
+                                    }
+
+                                    disabled={
+                                        requestSubmitting ||
+                                        hourlyRequest.loading
+                                    }
+                                />
+
+                                <button
+                                    type="button"
+
+                                    className="cc-hourly-request-back"
+
+                                    disabled={requestSubmitting}
+
+                                    onClick={hourlyRequest.reset}
+                                >
+                                    Изменить сумму
+                                </button>
+                            </div>
+                        )}
+
+                        {hourlyRequest.error && (
+                            <p
+                                role="alert"
+
+                                className="cc-hourly-request-error"
+                            >
+                                {hourlyRequest.error}
+                            </p>
+                        )}
+
 
                     </div>
 

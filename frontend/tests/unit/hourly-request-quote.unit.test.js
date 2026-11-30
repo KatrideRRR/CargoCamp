@@ -3,7 +3,7 @@ import {
     isValidHourlyRequestQuote,
     getHourlyRequestConsentPayload,
     formatHourlyMoney,
-} from "../src/utils/hourlyRequestQuote";
+} from "../../src/utils/hourlyRequestQuote";
 
 function makeOrder(overrides = {}) {
     return {
