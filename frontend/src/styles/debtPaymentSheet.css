@@ -271,3 +271,52 @@
     font-weight: 500;
     opacity: 0.65;
 }
+
+.cc-debt-hourly-summary {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    border-radius: 14px;
+    border: 1px solid rgba(127, 127, 127, 0.18);
+    background: rgba(127, 127, 127, 0.05);
+    color: inherit;
+    min-width: 0;
+}
+
+.cc-debt-hourly-summary__title {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 14px;
+}
+
+.cc-debt-hourly-summary__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 13px;
+}
+
+.cc-debt-hourly-summary__row > span {
+    min-width: 0;
+    opacity: 0.8;
+}
+
+.cc-debt-hourly-summary__row > strong {
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.cc-debt-hourly-summary > small {
+    font-size: 12px;
+    line-height: 1.4;
+    opacity: 0.75;
+}
+
+.cc-debt-hourly-summary > p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.45;
+}

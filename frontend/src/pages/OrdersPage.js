@@ -1499,23 +1499,20 @@ const OrdersPage = () => {
 
             const debt = Number(statusRes.data?.debt || 0);
 
-            if (
-                debt > 0 &&
-                hourlyRequest.enabled
-            ) {
-                toast.info(
-                    "Сначала погасите задолженность в профиле. " +
-                    "Затем повторите почасовой отклик."
-                );
-
-                return;
-            }
-
             if (debt > 0) {
                 const pendingRequest = {
                     orderId: requestOrder.id,
                     proposedSum: normalizedSum,
                     comment: requestComment.trim(),
+
+                    ...hourlyConsent,
+
+                    ...(hourlyRequest.enabled
+                        ? {
+                            hourlyAgreement:
+                                hourlyRequest.quote.agreement,
+                        }
+                        : {}),
                     availableAt: requestAvailableAt
                         ? new Date(requestAvailableAt).toISOString()
                         : null,
@@ -1526,7 +1523,9 @@ const OrdersPage = () => {
                 openDebtModal({
                     title: "Задолженность",
                     description:
-                        "Погасите задолженность. После подтверждения оплаты отклик отправится автоматически.",
+                        hourlyConsent.acceptHourlyTerms
+                            ? "Погасите задолженность. После подтверждения оплаты сервер проверит согласованный тариф и автоматически отправит отклик."
+                            : "Погасите задолженность. После подтверждения оплаты отклик отправится автоматически.",
                     amount: debt,
                     returnPath: "/orders",
                     request: pendingRequest,
