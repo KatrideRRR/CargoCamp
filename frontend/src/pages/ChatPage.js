@@ -11,6 +11,7 @@ import "../styles/ChatPage.css";
 import "../styles/ChatPageDark.css";
 import "../styles/ChatMessageSync.css";
 import "../styles/ChatReply.css";
+import "../styles/ChatModern.css";
 import { useUser } from "../utils/userContext";
 import useOrderChatSync from "../hooks/useOrderChatSync";
 import Modal from "react-modal";
