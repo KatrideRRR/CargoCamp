@@ -3184,7 +3184,6 @@ test.describe(
 // ============================================================
 
 import {
-    hourlyRequestsEnabled,
     hourlyServiceDetails,
     hourlyQuoteHash,
     mockHourlyRequestQuote,
@@ -3193,11 +3192,6 @@ import {
 test.describe(
     "OrdersPage — hourly-enabled",
     () => {
-        test.skip(
-            !hourlyRequestsEnabled,
-            "Требуется включённый почасовой режим"
-        );
-
         async function prepareHourlyOrder(
             page,
             options = {}

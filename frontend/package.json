@@ -62,7 +62,9 @@
     "predeploy": "npm run build && npm run test:e2e",
     "pretest:e2e:matrix": "node scripts/checkE2eIsolation.js",
     "test:unit": "jest --config jest.config.js --runInBand",
-    "test:e2e:matrix": "playwright test --grep @release-smoke --project=chromium --project=firefox --project=webkit --project=android-chromium --project=ios-webkit --workers=1"
+    "test:e2e:matrix": "playwright test --grep @release-smoke --project=chromium --project=firefox --project=webkit --project=android-chromium --project=ios-webkit --workers=1",
+    "pretest:e2e:hourly": "node scripts/checkE2eIsolation.js",
+    "test:e2e:hourly": "REACT_APP_HOURLY_REQUESTS_ENABLED=true playwright test --project=chromium --project=firefox --workers=2"
   },
   "eslintConfig": {
     "extends": [

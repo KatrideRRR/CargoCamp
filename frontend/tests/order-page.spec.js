@@ -1527,7 +1527,6 @@ test.describe("OrderPage — дополнительные сценарии", () 
 // ============================================================
 
 import {
-    hourlyRequestsEnabled,
     hourlyServiceDetails,
     hourlyQuoteHash,
     mockHourlyRequestQuote,
@@ -1536,11 +1535,6 @@ import {
 test.describe(
     "OrderPage — hourly-enabled",
     () => {
-        test.skip(
-            !hourlyRequestsEnabled,
-            "Требуется включённый почасовой режим"
-        );
-
         test(
             "Т-Банк сохраняет согласованный почасовой тариф",
             async ({ page }) => {

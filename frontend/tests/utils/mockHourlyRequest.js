@@ -1,9 +1,5 @@
 import { expect } from "@playwright/test";
 
-export const hourlyRequestsEnabled =
-    process.env.REACT_APP_HOURLY_REQUESTS_ENABLED ===
-    "true";
-
 export const hourlyServiceDetails = {
     pricingCalculator:
         "cargo_hourly",
