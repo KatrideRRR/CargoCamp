@@ -52,6 +52,11 @@ module.exports = defineConfig({
             REACT_APP_SOCKET_URL: FAKE_API_URL,
 
             REACT_APP_E2E_TEST: "1",
+
+            REACT_APP_HOURLY_REQUESTS_ENABLED:
+                process.env.REACT_APP_HOURLY_REQUESTS_ENABLED === "true"
+                    ? "true"
+                    : "false",
         },
     },
 

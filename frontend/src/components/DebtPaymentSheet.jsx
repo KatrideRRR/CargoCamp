@@ -21,6 +21,12 @@ import Button from "./ui/Button";
 
 import axiosInstance from "../utils/axiosInstance";
 
+import {
+    hasHourlyDebtRequest,
+    isValidHourlyDebtRequest,
+    buildDebtPaymentRequest,
+} from "../utils/debtHourlyRequest";
+
 import "../styles/debtPaymentSheet.css";
 
 const formatAmount = (kopecks) =>
@@ -87,6 +93,13 @@ const DebtPaymentSheet = ({
                               initialIntentId = null,
                               userId,
                           }) => {
+    const hourlyDebtRequest =
+        hasHourlyDebtRequest(request);
+
+    const validHourlyDebtRequest =
+        !hourlyDebtRequest ||
+        isValidHourlyDebtRequest(request);
+
     const [screen, setScreen] =
         useState("debt");
 
@@ -563,6 +576,18 @@ const DebtPaymentSheet = ({
     ]);
 
     const startPayment = async () => {
+        let paymentRequest;
+
+        try {
+            paymentRequest =
+                buildDebtPaymentRequest(request);
+
+        } catch (requestError) {
+            setError(requestError.message);
+            goTo("debt", -1);
+            return;
+        }
+
         if (
             operationRef.current ||
             !profile ||
@@ -624,7 +649,7 @@ const DebtPaymentSheet = ({
                         expectedAmountKopecks:
                         displayAmount,
 
-                        request,
+                        request: paymentRequest,
                         returnPath,
                     }
                 );
@@ -892,6 +917,67 @@ const DebtPaymentSheet = ({
                             )}
                         </div>
 
+                        {hourlyDebtRequest && (
+                            <div
+                                className="cc-debt-hourly-summary"
+                                aria-label="Согласованный почасовой тариф"
+                            >
+                                {validHourlyDebtRequest ? (
+                                    <>
+                                        <strong className="cc-debt-hourly-summary__title">
+                                            <ShieldCheck
+                                                size={18}
+                                                aria-hidden="true"
+                                            />
+
+                                            Тариф согласован
+                                        </strong>
+
+                                        <small>
+                                            Заказ №{request.orderId}
+                                        </small>
+
+                                        <div className="cc-debt-hourly-summary__row">
+                                            <span>
+                                                Минимум {request.hourlyAgreement.minimumHours} ч
+                                            </span>
+
+                                            <strong>
+                                                {formatAmount(
+                                                    request.hourlyAgreement
+                                                        .agreedMinimumPriceKopecks
+                                                )}
+                                            </strong>
+                                        </div>
+
+                                        <div className="cc-debt-hourly-summary__row">
+                                            <span>
+                                                Дополнительный час
+                                            </span>
+
+                                            <strong>
+                                                {formatAmount(
+                                                    request.hourlyAgreement
+                                                        .nextHourPriceKopecks
+                                                )}
+                                            </strong>
+                                        </div>
+
+                                        <small>
+                                            Сейчас оплачивается
+                                            только задолженность.
+                                        </small>
+                                    </>
+                                ) : (
+                                    <p role="alert">
+                                        Условия отклика недействительны.
+                                        Закройте шторку и согласуйте
+                                        тариф повторно.
+                                    </p>
+                                )}
+                            </div>
+                        )}
+
                         <p className="cc-debt-sheet__description">
                             {description ||
                                 (
@@ -907,7 +993,8 @@ const DebtPaymentSheet = ({
                             loading={busy}
 
                             disabled={
-                                !profile
+                                !profile ||
+                                !validHourlyDebtRequest
                             }
 
                             onClick={() =>

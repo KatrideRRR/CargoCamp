@@ -1520,3 +1520,215 @@ test.describe("OrderPage — дополнительные сценарии", () 
         }
     );
 });
+
+
+// ============================================================
+// ПОЧАСОВОЙ ОТКЛИК ЧЕРЕЗ Т-БАНК
+// ============================================================
+
+import {
+    hourlyRequestsEnabled,
+    hourlyServiceDetails,
+    hourlyQuoteHash,
+    mockHourlyRequestQuote,
+} from "./utils/mockHourlyRequest";
+
+test.describe(
+    "OrderPage — hourly-enabled",
+    () => {
+        test.skip(
+            !hourlyRequestsEnabled,
+            "Требуется включённый почасовой режим"
+        );
+
+        test(
+            "Т-Банк сохраняет согласованный почасовой тариф",
+            async ({ page }) => {
+                await openRegularOrderPage(
+                    page,
+
+                    {
+                        order: {
+                            ...regularOrder,
+
+                            serviceDetails:
+                                hourlyServiceDetails,
+                        },
+
+                        requestStatusBody: {
+                            debt: 25000,
+                        },
+
+                        profileBody: {
+                            ...viewer,
+
+                            debt:
+                                25000,
+
+                            yookassaPaymentMethodId:
+                                null,
+
+                            tbankCardBound:
+                                true,
+
+                            tbankCardMask:
+                                "МИР •••• 7788",
+
+                            autoCommissionProvider:
+                                "tbank",
+                        },
+                    }
+                );
+
+                const quote =
+                    await mockHourlyRequestQuote(page);
+
+                const payment =
+                    await mockDebtPayment(
+                        page,
+
+                        {
+                            provider: "tbank",
+                        }
+                    );
+
+                await openRequestModal(page);
+
+                await page.locator(
+                    "#detail-request-sum"
+                ).fill("3000");
+
+                await page.getByLabel(
+                    "Комментарий заказчику",
+
+                    { exact: true }
+                ).fill("Приеду вечером");
+
+                await page.getByRole("button", {
+                    name: "Проверить тариф",
+                    exact: true,
+                }).click();
+
+                const consent = page.getByRole(
+                    "dialog",
+
+                    {
+                        name: "Условия оплаты",
+                        exact: true,
+                    }
+                );
+
+                await expect(consent).toBeVisible();
+
+                expect(quote.calls).toHaveLength(1);
+
+                const submit =
+                    consent.getByRole("button", {
+                        name: "Отправить запрос",
+                        exact: true,
+                    });
+
+                await expect(submit).toBeDisabled();
+
+                await consent.getByRole("checkbox", {
+                    name:
+                        /Согласен с условиями почасовой оплаты/,
+                }).check();
+
+                await submit.click();
+
+                const sheet = page.getByRole("dialog", {
+                    name: "Оплата задолженности",
+                    exact: true,
+                });
+
+                await expect(sheet).toBeVisible();
+
+                await expect(
+                    sheet.locator(
+                        ".cc-debt-hourly-summary"
+                    )
+                ).toContainText(
+                    "Тариф согласован"
+                );
+
+                await expect(
+                    sheet.locator(
+                        ".cc-debt-hourly-summary"
+                    )
+                ).toContainText(
+                    /3\s*000/
+                );
+
+                expect(payment.calls.create).toBe(0);
+
+                await sheet.getByRole("button", {
+                    name: "Оплатить и запросить",
+                    exact: true,
+                }).click();
+
+                await expect(
+                    sheet.getByText("МИР •••• 7788")
+                ).toBeVisible();
+
+                await sheet.getByRole("button", {
+                    name: /Оплатить\s+250/,
+                }).click();
+
+                await expect.poll(
+                    () => payment.calls.create
+                ).toBe(1);
+
+                expect(
+                    payment.calls.bodies[0]
+                ).toEqual({
+                    paymentMode:
+                        "saved_card",
+
+                    expectedAmountKopecks:
+                        25000,
+
+                    returnPath:
+                        "/order/101",
+
+                    request: {
+                        orderId: 101,
+
+                        proposedSum:
+                            3000,
+
+                        comment:
+                            "Приеду вечером",
+
+                        availableAt:
+                            null,
+
+                        acceptHourlyTerms:
+                            true,
+
+                        acceptedQuoteHash:
+                            hourlyQuoteHash,
+                    },
+                });
+
+                expect(
+                    payment.calls.directRequest
+                ).toBe(0);
+
+                payment.confirm();
+
+                await expect(
+                    sheet.getByRole("heading", {
+                        name: "Отклик отправлен",
+                        exact: true,
+                    })
+                ).toBeVisible({
+                    timeout: 15000,
+                });
+
+                expect(payment.calls.create).toBe(1);
+                expect(payment.calls.directRequest).toBe(0);
+            }
+        );
+    }
+);
