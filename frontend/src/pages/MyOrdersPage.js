@@ -7,6 +7,18 @@ import styles from "../styles/MyOrdersPage.module.css";
 import "../styles/MyOrdersPageDark.css";
 import "../styles/MyOrdersModern.css";
 import { BottomSheet, Button } from "../components/ui";
+
+import HourlyRequestTerms from "../components/HourlyRequestTerms";
+
+import {
+    hasHourlyRequest,
+    isValidHourlyCustomerRequest,
+    buildHourlyCustomerConsent,
+} from "../utils/hourlyCustomerConsent";
+
+import {
+    formatHourlyMoney,
+} from "../utils/hourlyRequestQuote";
 import { AuthContext } from "../utils/authContext";
 import Modal from "react-modal";
 import { FaCreditCard, FaMoneyBillWave, FaQuestionCircle, FaUniversity } from "react-icons/fa";
@@ -233,6 +245,28 @@ const MyOrdersPage = () => {
     const [deletingOrderId, setDeletingOrderId] = useState(null);
     const [approving, setApproving] = useState(false);
     const [pendingAction, setPendingAction] = useState(null);
+
+    const [
+        hourlyAccepted,
+        setHourlyAccepted,
+    ] = useState(false);
+
+    const pendingHourlyRequest =
+        hasHourlyRequest(
+            pendingAction?.executor
+        );
+
+    const validPendingHourlyRequest =
+        pendingHourlyRequest &&
+        isValidHourlyCustomerRequest(
+            pendingAction.order,
+            pendingAction.executor
+        );
+
+    const closePendingAction = () => {
+        setHourlyAccepted(false);
+        setPendingAction(null);
+    };
 
     // UI состояния
     const [expandedDesc, setExpandedDesc] = useState(() => ({})); // orderId -> bool
@@ -462,12 +496,22 @@ const MyOrdersPage = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [location.pathname, location.search, navigate]);
 
-    const approveExecutor = async (orderId, executorId) => {
-        if (approving) return;
+    const approveExecutor = async (
+        orderId,
+        executorId,
+        hourlyConsent = {}
+    ) => {
+        if (approving) return false;
         setApproving(true);
 
         try {
-            const res = await axiosInstance.post(`/orders/${orderId}/approve`, { executorId });
+            const res = await axiosInstance.post(
+                `/orders/${orderId}/approve`,
+                {
+                    executorId,
+                    ...hourlyConsent,
+                }
+            );
 
             /**
              * Если это безопасная сделка / рассрочка и backend вернул ссылку на оплату —
@@ -475,7 +519,7 @@ const MyOrdersPage = () => {
              */
             if (res.data?.confirmationUrl) {
                 window.location.href = res.data.confirmationUrl;
-                return;
+                return true;
             }
 
             /**
@@ -485,22 +529,42 @@ const MyOrdersPage = () => {
             navigate(
                 `/active-orders?view=created&orderId=${orderId}&orderType=regular&reason=approved`
             );
+            return true;
+
         } catch (error) {
             console.error(error);
-            alert(error.response?.data?.message || "Не удалось одобрить исполнителя");
+
+            alert(
+                error.response?.data?.message ||
+                "Не удалось одобрить исполнителя"
+            );
+
+            if (
+                hourlyConsent.acceptedHourlyTermsHash &&
+                error.response?.status === 409
+            ) {
+                closePendingAction();
+                await fetchOrders();
+            }
+
+            return false;
         } finally {
             setApproving(false);
         }
     };
 
-    const reserveExecutor = async (order, executor) => {
-        if (approving) return;
+    const reserveExecutor = async (
+        order,
+        executor,
+        hourlyConsent = {}
+    ) => {
+        if (approving) return false;
 
         const availableAt = new Date(executor.availableAt);
 
         if (!Number.isFinite(availableAt.getTime())) {
             alert("Некорректное время освобождения исполнителя");
-            return;
+            return false;
         }
 
 
@@ -511,20 +575,76 @@ const MyOrdersPage = () => {
                 `/orders/${order.id}/reserve`,
                 {
                     executorId: executor.id,
+                    ...hourlyConsent,
                 }
             );
 
             navigate(
                 `/active-orders?view=created&orderId=${order.id}&orderType=regular&reason=reserved`
             );
+            return true;
+
         } catch (error) {
             alert(
                 error.response?.data?.message ||
                 "Не удалось забронировать заказ"
             );
+
+            if (
+                hourlyConsent.acceptedHourlyTermsHash &&
+                error.response?.status === 409
+            ) {
+                closePendingAction();
+                await fetchOrders();
+            }
+
+            return false;
         } finally {
             setApproving(false);
         }
+    };
+
+    const selectExecutor = (
+        order,
+        executor,
+        type
+    ) => {
+        if (approving) return;
+
+        if (
+            hasHourlyRequest(executor) &&
+            !isValidHourlyCustomerRequest(
+                order,
+                executor
+            )
+        ) {
+            alert(
+                "Условия почасового отклика повреждены. " +
+                "Обновите список исполнителей."
+            );
+
+            return;
+        }
+
+        setHourlyAccepted(false);
+
+        if (
+            type === "approve" &&
+            !hasHourlyRequest(executor)
+        ) {
+            void approveExecutor(
+                order.id,
+                executor.id
+            );
+
+            return;
+        }
+
+        setPendingAction({
+            type,
+            order,
+            executor,
+        });
     };
 
     const hideMyOrder = async (order) => {
@@ -1124,7 +1244,11 @@ const MyOrdersPage = () => {
                                                                                 </div>
 
                                                                                 <div className={styles.execLine}>
-                                                                                    <span className={styles.k}>Цена</span>
+                                                                                    <span className={styles.k}>
+                                                                                        {hasHourlyRequest(executor)
+                                                                                            ? "Минимальная стоимость"
+                                                                                            : "Цена"}
+                                                                                    </span>
 
                                                                                     <span className={styles.v}>
                         {Number(executor.proposedSum) > 0
@@ -1132,6 +1256,31 @@ const MyOrdersPage = () => {
                             : "—"}
                     </span>
                                                                                 </div>
+
+                                                                                {hasHourlyRequest(executor) && (
+                                                                                    <div className={styles.execLine}>
+                                                                                        <span className={styles.k}>
+                                                                                            Почасовая оплата
+                                                                                        </span>
+
+                                                                                        <span className={styles.v}>
+                                                                                            {isValidHourlyCustomerRequest(
+                                                                                                order,
+                                                                                                executor
+                                                                                            )
+                                                                                                ? (
+                                                                                                    <>
+                                                                                                        Минимум {executor.hourlyAgreement.minimumHours} ч
+                                                                                                        {" · "}
+                                                                                                        Далее {formatHourlyMoney(
+                                                                                                            executor.hourlyAgreement.nextHourPriceKopecks
+                                                                                                        )}/ч
+                                                                                                    </>
+                                                                                                )
+                                                                                                : "Условия недоступны"}
+                                                                                        </span>
+                                                                                    </div>
+                                                                                )}
 
                                                                                 {executor.availableAt && (
                                                                                     <div className={styles.execLine}>
@@ -1189,7 +1338,11 @@ const MyOrdersPage = () => {
                                                                                 <button
                                                                                     disabled={approving}
                                                                                     onClick={() =>
-                                                                                        approveExecutor(order.id, executor.id)
+                                                                                        selectExecutor(
+                                                                                            order,
+                                                                                            executor,
+                                                                                            "approve"
+                                                                                        )
                                                                                     }
                                                                                     className={styles.ghostBtn}
                                                                                 >
@@ -1204,7 +1357,11 @@ const MyOrdersPage = () => {
                                                                                             disabled={approving}
                                                                                             className={styles.ghostBtn}
                                                                                             onClick={() =>
-                                                                                                setPendingAction({ type: "reserve", order, executor })
+                                                                                                selectExecutor(
+                                                                                                    order,
+                                                                                                    executor,
+                                                                                                    "reserve"
+                                                                                                )
                                                                                             }
                                                                                         >
                                                                                             {approving
@@ -1308,14 +1465,16 @@ const MyOrdersPage = () => {
 
                 onClose={() => {
                     if (!approving && deletingOrderId === null) {
-                        setPendingAction(null);
+                        closePendingAction();
                     }
                 }}
 
                 title={
                     pendingAction?.type === "delete"
                         ? "Удалить заказ?"
-                        : "Подождать исполнителя?"
+                        : pendingHourlyRequest
+                            ? "Согласование тарифа"
+                            : "Подождать исполнителя?"
                 }
 
                 busy={
@@ -1342,7 +1501,16 @@ const MyOrdersPage = () => {
                                 deletingOrderId !== null
                             }
 
-                            disabled={!pendingAction}
+                            disabled={
+                                !pendingAction ||
+                                (
+                                    pendingHourlyRequest &&
+                                    (
+                                        !validPendingHourlyRequest ||
+                                        !hourlyAccepted
+                                    )
+                                )
+                            }
 
                             onClick={async () => {
                                 if (
@@ -1359,19 +1527,56 @@ const MyOrdersPage = () => {
                                     await hideMyOrder(action.order);
                                 }
 
-                                if (action.type === "reserve") {
-                                    await reserveExecutor(
-                                        action.order,
-                                        action.executor
-                                    );
+                                if (
+                                    action.type === "reserve" ||
+                                    action.type === "approve"
+                                ) {
+                                    let consent;
+
+                                    try {
+                                        consent =
+                                            buildHourlyCustomerConsent({
+                                                order: action.order,
+
+                                                executor:
+                                                    action.executor,
+
+                                                accepted:
+                                                    hourlyAccepted,
+                                            });
+
+                                    } catch (error) {
+                                        alert(error.message);
+                                        return;
+                                    }
+
+                                    const success =
+                                        action.type === "reserve"
+                                            ? await reserveExecutor(
+                                                action.order,
+                                                action.executor,
+                                                consent
+                                            )
+                                            : await approveExecutor(
+                                                action.order.id,
+                                                action.executor.id,
+                                                consent
+                                            );
+
+                                    if (!success) {
+                                        setHourlyAccepted(false);
+                                        return;
+                                    }
                                 }
 
-                                setPendingAction(null);
+                                closePendingAction();
                             }}
                         >
                             {pendingAction?.type === "delete"
                                 ? "Удалить заказ"
-                                : "Подтвердить ожидание"}
+                                : pendingAction?.type === "approve"
+                                    ? "Назначить исполнителя"
+                                    : "Подтвердить ожидание"}
                         </Button>
 
                         <Button
@@ -1385,7 +1590,7 @@ const MyOrdersPage = () => {
                             }
 
                             onClick={() =>
-                                setPendingAction(null)
+                                closePendingAction()
                             }
                         >
                             Отмена
@@ -1419,6 +1624,35 @@ const MyOrdersPage = () => {
                             для новых откликов.
                         </p>
 
+                    </div>
+                )}
+
+                {pendingHourlyRequest && (
+                    <div className="cc-hourly-request-step">
+                        {validPendingHourlyRequest ? (
+                            <HourlyRequestTerms
+                                agreement={
+                                    pendingAction.executor.hourlyAgreement
+                                }
+
+                                accepted={hourlyAccepted}
+
+                                onAcceptedChange={
+                                    setHourlyAccepted
+                                }
+
+                                disabled={approving}
+                            />
+                        ) : (
+                            <p
+                                role="alert"
+
+                                className="cc-hourly-request-error"
+                            >
+                                Условия отклика недоступны.
+                                Обновите список исполнителей.
+                            </p>
+                        )}
                     </div>
                 )}
 

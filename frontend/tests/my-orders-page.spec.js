@@ -1699,3 +1699,395 @@ test(
         ).toHaveCount(0);
     }
 );
+
+
+// ============================================================
+// СОГЛАСОВАНИЕ ПОЧАСОВОГО ТАРИФА ЗАКАЗЧИКОМ
+// ============================================================
+
+const hourlyCustomerExecutor = {
+    ...requestedExecutors[101][0],
+
+    proposedSum: 3000,
+
+    hourlyTermsHash:
+        "a".repeat(64),
+
+    hourlyAgreement: {
+        schemaVersion: 1,
+
+        mode: "hourly",
+
+        calculator: "cargo_hourly",
+
+        roundingMinutes: 30,
+
+        minimumHalfHourBlocks: 4,
+
+        minimumHours: 2,
+
+        agreedMinimumPriceKopecks:
+            300000,
+
+        firstHourPriceKopecks:
+            180000,
+
+        nextHourPriceKopecks:
+            120000,
+
+        recommendedFirstHourPriceKopecks:
+            150000,
+
+        recommendedNextHourPriceKopecks:
+            100000,
+
+        priceConfigVersion: 1,
+    },
+};
+
+async function prepareHourlyCustomerOrder(
+    page,
+    {
+        waiting = false,
+        reject = false,
+    } = {}
+) {
+    const executor = {
+        ...hourlyCustomerExecutor,
+
+        ...(waiting
+            ? {
+                sourceOrderId: 99,
+
+                availableAt:
+                    "2035-04-12T18:30:00.000Z",
+            }
+            : {}),
+    };
+
+    const state = {
+        calls: 0,
+        body: null,
+        alerts: [],
+    };
+
+    await openMyOrdersPage(page, {
+        executors: {
+            ...requestedExecutors,
+
+            101: [executor],
+        },
+    });
+
+    page.on("dialog", async (dialog) => {
+        state.alerts.push(dialog.message());
+        await dialog.accept();
+    });
+
+    const action = waiting
+        ? "reserve"
+        : "approve";
+
+    await page.route(
+        `**/api/orders/101/${action}`,
+        async (route) => {
+            expect(
+                route.request().method()
+            ).toBe("POST");
+
+            state.calls++;
+
+            state.body =
+                route.request().postDataJSON();
+
+            await route.fulfill({
+                status: reject ? 409 : 200,
+
+                json: reject
+                    ? {
+                        message:
+                            "Почасовые условия изменились",
+                    }
+                    : {
+                        success: true,
+                    },
+            });
+        }
+    );
+
+    const card =
+        orderCard(page, "Заказ №101");
+
+    await card.getByRole("button", {
+        name: "Показать",
+        exact: true,
+    }).click();
+
+    const dialog = page.getByRole(
+        "dialog",
+        {
+            name: "Согласование тарифа",
+            exact: true,
+        }
+    );
+
+    return {
+        state,
+        card,
+        dialog,
+
+        async openConsent() {
+            await card.getByRole("button", {
+                name: waiting
+                    ? "Одобрить с ожиданием"
+                    : "Одобрить",
+
+                exact: true,
+            }).click();
+
+            await expect(dialog).toBeVisible();
+        },
+    };
+}
+
+test.describe(
+    "MyOrdersPage — согласование почасового тарифа",
+    () => {
+        test(
+            "назначает исполнителя только после согласования тарифа",
+            async ({ page }) => {
+                const {
+                    state,
+                    card,
+                    dialog,
+                    openConsent,
+                } = await prepareHourlyCustomerOrder(page);
+
+                await expect(card).toContainText(
+                    "Минимальная стоимость"
+                );
+
+                await expect(card).toContainText(
+                    "Почасовая оплата"
+                );
+
+                await expect(card).toContainText(
+                    /1\s*200\s*₽/
+                );
+
+                await openConsent();
+
+                const button =
+                    dialog.getByRole("button", {
+                        name: "Назначить исполнителя",
+                        exact: true,
+                    });
+
+                await expect(button).toBeDisabled();
+
+                expect(state.calls).toBe(0);
+
+                await expect(
+                    dialog.locator(
+                        ".cc-hourly-terms__hero strong"
+                    )
+                ).toHaveText(/3\s*000\s*₽/);
+
+                await dialog.getByRole(
+                    "checkbox",
+                    {
+                        name:
+                            /Согласен с условиями почасовой оплаты/,
+                    }
+                ).check();
+
+                await expect(button).toBeEnabled();
+
+                await button.click();
+
+                await expect.poll(
+                    () => state.calls
+                ).toBe(1);
+
+                expect(state.body).toEqual({
+                    executorId: 2,
+
+                    acceptedHourlyTermsHash:
+                        "a".repeat(64),
+                });
+
+                await expect(page).toHaveURL(
+                    /\/active-orders\?view=created&orderId=101&orderType=regular&reason=approved/
+                );
+            }
+        );
+
+        test(
+            "закрытие шторки сбрасывает согласие заказчика",
+            async ({ page }) => {
+                const {
+                    state,
+                    dialog,
+                    openConsent,
+                } = await prepareHourlyCustomerOrder(page);
+
+                await openConsent();
+
+                const consent = dialog.getByRole(
+                    "checkbox",
+                    {
+                        name:
+                            /Согласен с условиями почасовой оплаты/,
+                    }
+                );
+
+                await consent.check();
+
+                await dialog.getByRole("button", {
+                    name: "Отмена",
+                    exact: true,
+                }).click();
+
+                await expect(dialog).toBeHidden();
+
+                expect(state.calls).toBe(0);
+
+                await openConsent();
+
+                await expect(consent).not.toBeChecked();
+
+                await expect(
+                    dialog.getByRole("button", {
+                        name: "Назначить исполнителя",
+                        exact: true,
+                    })
+                ).toBeDisabled();
+
+                expect(state.calls).toBe(0);
+            }
+        );
+
+        test(
+            "бронирует занятого исполнителя с согласованным тарифом",
+            async ({ page }) => {
+                const {
+                    state,
+                    dialog,
+                    openConsent,
+                } = await prepareHourlyCustomerOrder(
+                    page,
+                    { waiting: true }
+                );
+
+                await openConsent();
+
+                await expect(dialog).toContainText(
+                    "Исполнитель завершает предыдущий"
+                );
+
+                const button =
+                    dialog.getByRole("button", {
+                        name: "Подтвердить ожидание",
+                        exact: true,
+                    });
+
+                await expect(button).toBeDisabled();
+
+                expect(state.calls).toBe(0);
+
+                await dialog.getByRole(
+                    "checkbox",
+                    {
+                        name:
+                            /Согласен с условиями почасовой оплаты/,
+                    }
+                ).check();
+
+                await button.click();
+
+                await expect.poll(
+                    () => state.calls
+                ).toBe(1);
+
+                expect(state.body).toEqual({
+                    executorId: 2,
+
+                    acceptedHourlyTermsHash:
+                        "a".repeat(64),
+                });
+
+                await expect(page).toHaveURL(
+                    /\/active-orders\?view=created&orderId=101&orderType=regular&reason=reserved/
+                );
+            }
+        );
+
+        test(
+            "отклонённый тариф требует повторного согласования",
+            async ({ page }) => {
+                const {
+                    state,
+                    card,
+                    dialog,
+                    openConsent,
+                } = await prepareHourlyCustomerOrder(
+                    page,
+                    { reject: true }
+                );
+
+                await openConsent();
+
+                await dialog.getByRole(
+                    "checkbox",
+                    {
+                        name:
+                            /Согласен с условиями почасовой оплаты/,
+                    }
+                ).check();
+
+                await dialog.getByRole("button", {
+                    name: "Назначить исполнителя",
+                    exact: true,
+                }).click();
+
+                await expect.poll(
+                    () => state.alerts.some(
+                        message => message.includes(
+                            "Почасовые условия изменились"
+                        )
+                    )
+                ).toBe(true);
+
+                await expect(dialog).toBeHidden();
+
+                await expect(page).toHaveURL(
+                    /\/my-orders\/1/
+                );
+
+                expect(state.calls).toBe(1);
+
+                await expect(
+                    card.getByRole("button", {
+                        name: "Одобрить",
+                        exact: true,
+                    })
+                ).toBeVisible();
+
+                await openConsent();
+
+                await expect(
+                    dialog.getByRole("checkbox")
+                ).not.toBeChecked();
+
+                await expect(
+                    dialog.getByRole("button", {
+                        name: "Назначить исполнителя",
+                        exact: true,
+                    })
+                ).toBeDisabled();
+
+                expect(state.calls).toBe(1);
+            }
+        );
+    }
+);
