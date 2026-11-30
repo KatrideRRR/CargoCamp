@@ -1011,3 +1011,143 @@ test("Concurrent freeze requests preserve one settlement", async () => {
 
     assert.equal(h.decisions.length, 0);
 });
+
+
+test(
+    "Signed hourly assignment prevents fallback to fixed price",
+    async () => {
+        const { h } =
+            createHourlyHarness();
+
+        h.order.hourlyAgreement = null;
+
+        await assert.rejects(
+            h.submitRaw(20, {
+                workConfirmed: true,
+                cashStatus: "full",
+            }),
+
+            { httpStatus: 409 }
+        );
+
+        assert.equal(h.decisions.length, 0);
+        assert.equal(h.order.status, "active");
+        assert.equal(h.order.workEndedAt, null);
+    }
+);
+
+test(
+    "Missing hourly agreement cannot bypass frozen settlement validation",
+    async () => {
+        const { h } =
+            createHourlyHarness();
+
+        await h.freeze();
+
+        const price =
+            h.order.settledPriceKopecks;
+
+        h.order.hourlyAgreement = null;
+
+        await assert.rejects(
+            h.submitRaw(20, {
+                workConfirmed: true,
+                cashStatus: "full",
+
+                acceptedPriceKopecks:
+                    price,
+            }),
+
+            { httpStatus: 409 }
+        );
+
+        assert.equal(h.decisions.length, 0);
+        assert.equal(
+            h.order.settledPriceKopecks,
+            price
+        );
+    }
+);
+
+test(
+    "Orphaned settlement cannot be accepted as a fixed order",
+    async () => {
+        const h = createHarness();
+
+        h.order.settledPriceKopecks =
+            500000;
+
+        await assert.rejects(
+            h.submit(20),
+
+            { httpStatus: 409 }
+        );
+
+        assert.equal(h.decisions.length, 0);
+        assert.equal(h.order.status, "active");
+    }
+);
+
+test(
+    "Repeated confirmation validates existing hourly settlement",
+    async () => {
+        const { h } =
+            createHourlyHarness();
+
+        await h.submit(20);
+
+        const repeated =
+            await h.submit(20);
+
+        assert.equal(
+            repeated.changed,
+            false
+        );
+
+        assert.equal(h.decisions.length, 1);
+
+        h.order.settledPriceKopecks += 1;
+
+        await assert.rejects(
+            h.submit(20),
+
+            { httpStatus: 409 }
+        );
+
+        assert.equal(h.decisions.length, 1);
+    }
+);
+
+test(
+    "Customer cannot accept order after hourly agreement disappears",
+    async () => {
+        const { h } =
+            createHourlyHarness();
+
+        await h.submit(20);
+
+        h.order.hourlyAgreement = null;
+        h.order.hourlySettlement = null;
+        h.order.settledPriceKopecks = null;
+
+        await assert.rejects(
+            h.submitRaw(10, {
+                workConfirmed: true,
+
+                qualityDecision: "accepted",
+
+                cashStatus: "full",
+            }),
+
+            { httpStatus: 409 }
+        );
+
+        assert.equal(h.order.status, "active");
+        assert.equal(h.decisions.length, 1);
+
+        assert.deepEqual(
+            h.order.completedBy,
+            [20]
+        );
+    }
+);

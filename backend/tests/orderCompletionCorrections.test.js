@@ -11,6 +11,7 @@ function createHarness({
                        } = {}) {
     const corrections = [];
     let activeDispute = false;
+    let hourlyAssignment = null;
 
     const order = {
         id: 101,
@@ -67,6 +68,11 @@ function createHarness({
         Order: {
             findByPk: async (id) =>
                 Number(id) === 101 ? order : null,
+        },
+
+        Contract: {
+            findOne: async () =>
+                hourlyAssignment,
         },
 
         Dispute: {
@@ -165,6 +171,10 @@ function createHarness({
 
         setActiveDispute(value) {
             activeDispute = value;
+        },
+
+        setHourlyAssignment(value) {
+            hourlyAssignment = value;
         },
     };
 }
@@ -350,5 +360,337 @@ test(
         );
 
         assert.equal(h.corrections.length, 0);
+    }
+);
+
+function createHourlyCorrectionHarness() {
+    const h = createHarness();
+
+    const {
+        buildHourlyAgreement,
+    } = require(
+        "../services/hourlyAgreementService"
+    );
+
+    const {
+        buildHourlyPayablePrice,
+    } = require(
+        "../services/orderPayablePriceService"
+    );
+
+    const agreement =
+        buildHourlyAgreement({
+            agreedPriceKopecks:
+                300000,
+
+            serviceDetails: {
+                pricingCalculator:
+                    "cargo_hourly",
+
+                pricingMinimumHours:
+                    2,
+
+                pricingFirstHourPrice:
+                    1500,
+
+                pricingNextHourPrice:
+                    1000,
+            },
+        });
+
+    const workStartedAt =
+        new Date(
+            "2026-11-30T10:00:00.000Z"
+        );
+
+    const workEndedAt =
+        new Date(
+            "2026-11-30T13:00:00.000Z"
+        );
+
+    const settlement =
+        buildHourlyPayablePrice({
+            agreement,
+
+            agreedPriceKopecks:
+                300000,
+
+            workStartedAt,
+            workEndedAt,
+        });
+
+    Object.assign(h.order, {
+        proposedSum: 3000,
+
+        finalPriceKopecks:
+            300000,
+
+        hourlyAgreement:
+            agreement,
+
+        workStartedAt,
+        workEndedAt,
+
+        workEndedBy:
+            h.order.executorId,
+
+        hourlySettlement:
+            settlement,
+
+        settledPriceKopecks:
+            settlement.payablePriceKopecks,
+    });
+
+    const assignment = {
+        id: 501,
+
+        orderId:
+            h.order.id,
+
+        type:
+            "verified_assignment",
+
+        status:
+            "fully_signed",
+
+        fullySignedAt:
+            new Date(
+                "2026-11-30T09:00:00.000Z"
+            ),
+
+        documentHash:
+            "a".repeat(64),
+
+        supersededAt: null,
+
+        metadata: {
+            snapshot: {
+                customer: {
+                    userId:
+                        h.order.creatorId,
+                },
+
+                executor: {
+                    userId:
+                        h.order.executorId,
+                },
+
+                terms: {
+                    orderId:
+                        h.order.id,
+
+                    paymentType:
+                        "cash",
+
+                    priceKopecks:
+                        300000,
+
+                    hourlyAgreement:
+                        JSON.parse(
+                            JSON.stringify(
+                                agreement
+                            )
+                        ),
+                },
+            },
+        },
+    };
+
+    h.setHourlyAssignment(
+        assignment
+    );
+
+    return {
+        ...h,
+        assignment,
+
+        submit() {
+            return h.workflow
+                .submitCorrectionAction({
+                    orderId: 101,
+
+                    userId: 1,
+
+                    action: "submit",
+
+                    comment:
+                        "Все замечания устранены полностью.",
+                });
+        },
+
+        accept() {
+            return h.workflow
+                .submitCorrectionAction({
+                    orderId: 101,
+
+                    userId: 2,
+
+                    action: "review",
+
+                    decision:
+                        "accepted",
+                });
+        },
+    };
+}
+
+test(
+    "Почасовые исправления не увеличивают зафиксированную стоимость",
+    async () => {
+        const h =
+            createHourlyCorrectionHarness();
+
+        const originalTime =
+            h.order.workEndedAt.getTime();
+
+        const originalPrice =
+            h.order.settledPriceKopecks;
+
+        const originalSettlement =
+            JSON.stringify(
+                h.order.hourlySettlement
+            );
+
+        await h.submit();
+
+        const result =
+            await h.accept();
+
+        assert.equal(
+            result.completed,
+            true
+        );
+
+        assert.equal(
+            h.order.status,
+            "completed"
+        );
+
+        assert.equal(
+            h.order.settledPriceKopecks,
+            originalPrice
+        );
+
+        assert.equal(
+            h.order.workEndedAt.getTime(),
+            originalTime
+        );
+
+        assert.equal(
+            JSON.stringify(
+                h.order.hourlySettlement
+            ),
+
+            originalSettlement
+        );
+    }
+);
+
+test(
+    "Повреждённая стоимость блокирует отправку исправлений",
+    async () => {
+        const h =
+            createHourlyCorrectionHarness();
+
+        h.order.settledPriceKopecks += 1;
+
+        await assert.rejects(
+            h.submit(),
+
+            { httpStatus: 409 }
+        );
+
+        assert.equal(
+            h.corrections.length,
+            0
+        );
+    }
+);
+
+test(
+    "Повреждённая стоимость блокирует окончательную приёмку",
+    async () => {
+        const h =
+            createHourlyCorrectionHarness();
+
+        await h.submit();
+
+        h.order.settledPriceKopecks += 1;
+
+        await assert.rejects(
+            h.accept(),
+
+            { httpStatus: 409 }
+        );
+
+        assert.equal(
+            h.order.status,
+            "active"
+        );
+
+        assert.equal(
+            h.corrections.length,
+            1
+        );
+    }
+);
+
+test(
+    "Исчезновение соглашения не позволяет завершить почасовой заказ",
+    async () => {
+        const h =
+            createHourlyCorrectionHarness();
+
+        await h.submit();
+
+        h.order.hourlyAgreement = null;
+        h.order.hourlySettlement = null;
+        h.order.settledPriceKopecks = null;
+
+        await assert.rejects(
+            h.accept(),
+
+            { httpStatus: 409 }
+        );
+
+        assert.equal(
+            h.order.status,
+            "active"
+        );
+
+        assert.equal(
+            h.corrections.length,
+            1
+        );
+    }
+);
+
+test(
+    "Изменение подписанного договора блокирует приёмку исправлений",
+    async () => {
+        const h =
+            createHourlyCorrectionHarness();
+
+        await h.submit();
+
+        h.assignment.metadata
+            .snapshot.terms.hourlyAgreement
+            .nextHourPriceKopecks += 100;
+
+        await assert.rejects(
+            h.accept(),
+
+            { httpStatus: 409 }
+        );
+
+        assert.equal(
+            h.order.status,
+            "active"
+        );
+
+        assert.equal(
+            h.corrections.length,
+            1
+        );
     }
 );

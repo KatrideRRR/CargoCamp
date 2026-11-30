@@ -191,7 +191,8 @@ function parseCash(order, completion) {
 
 async function validateHourlyPriceEvidence(
     order,
-    transaction
+    transaction,
+    { required = true } = {}
 ) {
     try {
         const assignment = await Contract.findOne({
@@ -213,9 +214,17 @@ async function validateHourlyPriceEvidence(
             );
 
         if (!agreement) {
-            throw new Error(
-                "Почасовые условия отсутствуют"
-            );
+            if (
+                required ||
+                order.hourlySettlement != null ||
+                order.settledPriceKopecks != null
+            ) {
+                throw new Error(
+                    "Почасовые условия отсутствуют"
+                );
+            }
+
+            return null;
         }
 
         const evidence =
@@ -281,6 +290,24 @@ function readFrozenHourlySettlement(order) {
     } catch (error) {
         throw fail(409, error.message);
     }
+}
+
+async function validateCompletionPriceIntegrity(
+    order,
+    transaction
+) {
+    const evidence =
+        await validateHourlyPriceEvidence(
+            order,
+            transaction,
+            { required: false }
+        );
+
+    if (!evidence) {
+        return null;
+    }
+
+    return readFrozenHourlySettlement(order);
 }
 
 async function freezeHourlySettlement({
@@ -453,6 +480,11 @@ async function submitInitialCompletion({
                 );
             }
 
+            await validateCompletionPriceIntegrity(
+                order,
+                transaction
+            );
+
             return {
                 orderId,
                 changed: false,
@@ -556,23 +588,21 @@ async function submitInitialCompletion({
 
         const now = new Date();
 
-        if (order.hourlyAgreement != null) {
-            await validateHourlyPriceEvidence(
+        const frozenSettlement =
+            await validateCompletionPriceIntegrity(
                 order,
                 transaction
             );
 
-            readFrozenHourlySettlement(order);
-
-            if (
-                completion.acceptedPriceKopecks !==
-                order.settledPriceKopecks
-            ) {
-                throw fail(
-                    409,
-                    "Подтвердите зафиксированную стоимость заказа"
-                );
-            }
+        if (
+            frozenSettlement &&
+            completion.acceptedPriceKopecks !==
+                frozenSettlement.settledPriceKopecks
+        ) {
+            throw fail(
+                409,
+                "Подтвердите зафиксированную стоимость заказа"
+            );
         }
 
         const cash = parseCash(order, completion);
@@ -742,6 +772,11 @@ async function submitCorrectionAction({
         } else {
             throw fail(400, "Неизвестное действие");
         }
+
+        await validateCompletionPriceIntegrity(
+            order,
+            transaction
+        );
 
         await OrderCompletionCorrection.create(
             {

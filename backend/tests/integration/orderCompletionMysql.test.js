@@ -337,6 +337,10 @@ test(
                 sequelize,
                 ...models,
 
+                Contract: {
+                    findOne: async () => null,
+                },
+
                 Dispute: {
                     findOne: async () => null,
                 },
