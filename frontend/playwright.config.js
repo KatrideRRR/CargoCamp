@@ -6,8 +6,23 @@ const FRONT_URL = "http://localhost:3000";
 // Любые незамокированные запросы будут блокироваться.
 const FAKE_API_URL = "http://127.0.0.1:59999";
 
+const hourlyRequestsEnabled =
+    process.env.REACT_APP_HOURLY_REQUESTS_ENABLED ===
+    "true";
+
 module.exports = defineConfig({
+
+    ...(hourlyRequestsEnabled
+        ? {
+            grep: /hourly-enabled/,
+        }
+        : {
+            grepInvert: /hourly-enabled/,
+        }),
     testDir: "./tests",
+
+    testMatch: "**/*.spec.js",
+    testIgnore: "**/unit/**",
 
     timeout: 30000,
 
@@ -49,6 +64,11 @@ module.exports = defineConfig({
             REACT_APP_SOCKET_URL: FAKE_API_URL,
 
             REACT_APP_E2E_TEST: "1",
+
+            REACT_APP_HOURLY_REQUESTS_ENABLED:
+                hourlyRequestsEnabled
+                    ? "true"
+                    : "false",
         },
     },
 

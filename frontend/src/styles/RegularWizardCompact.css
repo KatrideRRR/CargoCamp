@@ -1,0 +1,767 @@
+.cc-regular-composer {
+    color: var(--cc-text);
+}
+
+html .cc-order-composer-content.cc-regular-composer
+.glass {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+html .cc-order-composer-content.cc-regular-composer
+.section-card,
+html .cc-order-composer-content.cc-regular-composer
+.header-card {
+    padding: 0;
+}
+
+html .cc-regular-composer .section-head {
+    margin-bottom: 8px;
+}
+
+html .cc-regular-composer .cc-task-input {
+    min-height: 82px;
+    max-height: 145px;
+
+    padding: 12px 35px 12px 12px;
+
+    font-size: 16px;
+    line-height: 1.4;
+
+    resize: none;
+
+    box-sizing: border-box;
+}
+
+.cc-task-actions,
+.cc-task-extra {
+    display: flex;
+    flex-direction: column;
+
+    gap: 8px;
+
+    min-width: 0;
+}
+
+.cc-task-action,
+.cc-task-materials {
+    display: flex;
+    align-items: center;
+
+    gap: 10px;
+
+    width: 100%;
+    min-width: 0;
+
+    padding: 11px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 14px;
+
+    font-family: inherit;
+    text-align: left;
+
+    box-sizing: border-box;
+
+    cursor: pointer;
+}
+
+.cc-task-action > svg,
+.cc-task-materials > svg {
+    flex-shrink: 0;
+}
+
+.cc-task-action-text {
+    display: flex;
+    flex-direction: column;
+
+    flex: 1;
+    min-width: 0;
+
+    gap: 4px;
+}
+
+.cc-task-action-text strong {
+    font-size: 13px;
+    font-weight: 650;
+
+    line-height: 1.3;
+}
+
+.cc-task-action-text small {
+    color: var(--cc-muted);
+
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.cc-task-materials {
+    position: relative;
+}
+
+.cc-task-materials input {
+    position: absolute;
+
+    width: 42px;
+    height: 28px;
+
+    right: 11px;
+
+    opacity: 0;
+
+    cursor: pointer;
+}
+
+.cc-task-switch {
+    position: relative;
+
+    width: 42px;
+    height: 25px;
+
+    flex-shrink: 0;
+
+    background: var(--cc-border);
+    border-radius: 20px;
+
+    pointer-events: none;
+
+    transition: background 160ms ease;
+}
+
+.cc-task-switch::after {
+    content: "";
+
+    position: absolute;
+
+    top: 3px;
+    left: 3px;
+
+    width: 19px;
+    height: 19px;
+
+    background: white;
+
+    border-radius: 50%;
+
+    box-shadow: 0 1px 5px rgba(0,0,0,.18);
+
+    transition: transform 160ms ease;
+}
+
+.cc-task-materials input:checked
++ .cc-task-switch {
+    background: #16a34a;
+}
+
+.cc-task-materials input:checked
++ .cc-task-switch::after {
+    transform: translateX(17px);
+}
+
+.cc-task-materials input:focus-visible
++ .cc-task-switch {
+    outline: 2px solid var(--cc-primary);
+    outline-offset: 3px;
+}
+
+.cc-task-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    gap: 6px;
+
+    width: 100%;
+
+    padding: 8px;
+
+    border: none;
+
+    color: var(--cc-primary);
+    background: transparent;
+
+    font: inherit;
+    font-size: 12px;
+
+    cursor: pointer;
+}
+
+.cc-task-photo-upload {
+    display: flex;
+    flex-direction: column;
+
+    align-items: center;
+
+    gap: 9px;
+
+    padding: 22px 10px;
+
+    color: var(--cc-text);
+
+    border: 1px dashed var(--cc-border);
+    border-radius: 15px;
+
+    text-align: center;
+
+    cursor: pointer;
+}
+
+.cc-task-photo-upload small,
+.cc-task-note {
+    color: var(--cc-muted);
+
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.cc-task-budget {
+    display: flex;
+    flex-direction: column;
+
+    gap: 8px;
+}
+
+.cc-task-price-details {
+    font-size: 12px;
+    color: var(--cc-muted);
+}
+
+.cc-task-price-details summary {
+    padding: 8px 0;
+    cursor: pointer;
+}
+
+.cc-task-promotion__header {
+    display: flex;
+    align-items: center;
+
+    gap: 10px;
+
+    margin: 4px 0 12px;
+}
+
+.cc-task-promotion__header > svg {
+    color: var(--cc-primary);
+    flex-shrink: 0;
+}
+
+.cc-task-promotion__header > div {
+    display: flex;
+    flex-direction: column;
+
+    gap: 4px;
+}
+
+.cc-task-promotion__header strong {
+    color: var(--cc-text);
+
+    font-size: 14px;
+    line-height: 1.3;
+}
+
+.cc-task-promotion__header small {
+    color: var(--cc-muted);
+    font-size: 11px;
+}
+
+html .cc-regular-composer
+.cc-task-promotion__option {
+    display: flex;
+    align-items: center;
+
+    gap: 8px;
+
+    min-width: 0;
+
+    padding: 10px;
+
+    background: var(--cc-surface-soft);
+
+    color: var(--cc-text);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 13px;
+
+    box-shadow: none;
+
+    cursor: pointer;
+}
+
+html .cc-regular-composer
+.cc-task-promotion__option.active {
+    background: var(--cc-primary-soft);
+    border-color: var(--cc-primary);
+}
+
+.cc-task-promotion__option > svg {
+    flex-shrink: 0;
+}
+
+.cc-task-promotion__option input {
+    position: absolute;
+
+    opacity: 0;
+
+    width: 1px;
+    height: 1px;
+}
+
+.cc-task-promotion__option:focus-within {
+    outline: 2px solid var(--cc-primary);
+    outline-offset: 2px;
+}
+
+.cc-task-promotion__price {
+    white-space: nowrap;
+
+    font-size: 12px;
+    font-weight: 650;
+}
+
+.cc-task-promotion__check {
+    display: grid;
+    place-items: center;
+
+    width: 18px;
+    height: 18px;
+
+    flex-shrink: 0;
+
+    border: 1px solid var(--cc-muted);
+    border-radius: 50%;
+}
+
+.active .cc-task-promotion__check {
+    color: var(--cc-on-primary);
+    background: var(--cc-primary);
+
+    border-color: var(--cc-primary);
+}
+
+.cc-task-promotion__total {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 8px;
+
+    margin: 10px 0;
+
+    font-size: 12px;
+
+    color: var(--cc-muted);
+}
+
+.cc-task-review {
+    display: flex;
+    flex-direction: column;
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 17px;
+
+    overflow: hidden;
+}
+
+.cc-task-review__row {
+    display: flex;
+    align-items: center;
+
+    gap: 10px;
+
+    width: 100%;
+    min-width: 0;
+
+    padding: 11px;
+
+    color: var(--cc-text);
+    background: transparent;
+
+    border: 0;
+
+    font-family: inherit;
+    text-align: left;
+
+    box-sizing: border-box;
+}
+
+button.cc-task-review__row {
+    cursor: pointer;
+}
+
+.cc-task-review__row
++ .cc-task-review__row {
+    border-top: 1px solid var(--cc-border);
+}
+
+.cc-task-review__row > svg {
+    flex-shrink: 0;
+}
+
+.cc-task-review__text {
+    display: flex;
+    flex-direction: column;
+
+    flex: 1;
+    min-width: 0;
+
+    gap: 5px;
+
+    overflow-wrap: anywhere;
+}
+
+.cc-task-review__text strong {
+    font-size: 14px;
+    font-weight: 650;
+
+    line-height: 1.4;
+}
+
+.cc-task-review__text small {
+    font-size: 11px;
+    color: var(--cc-muted);
+}
+
+.cc-task-review__text
+.cc-task-review__title {
+    font-size: 17px;
+}
+
+.cc-task-review__text
+.cc-task-review__price {
+    font-size: 24px;
+    font-variant-numeric: tabular-nums;
+}
+
+.cc-order-wizard:has(.cc-regular-composer)
+.cc-order-wizard__progress {
+    margin: 2px 0 10px;
+}
+
+.cc-order-wizard:has(.cc-regular-composer)
+.cc-order-wizard__progress-item {
+    gap: 4px;
+    padding: 6px 2px;
+}
+
+.cc-order-wizard:has(.cc-regular-composer)
+.cc-order-wizard__number {
+    width: 22px;
+    height: 22px;
+}
+
+.cc-order-wizard:has(.cc-regular-composer)
+.cc-order-wizard__heading {
+    margin-bottom: 10px;
+    font-size: 19px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cc-task-switch,
+    .cc-task-switch::after {
+        transition: none;
+    }
+}
+
+/* ============================================
+   Дополнительные параметры обычного заказа
+   ============================================ */
+
+html .cc-order-composer-auxiliary.cc-regular-composer {
+    width: 100%;
+
+    min-width: 0;
+    min-height: 0;
+
+    padding: 0;
+    margin: 0;
+
+    color: var(--cc-text);
+    background: transparent;
+
+    box-sizing: border-box;
+}
+
+html .cc-order-composer-auxiliary
+.cc-task-extra {
+    display: flex;
+    flex-direction: column;
+
+    gap: 12px;
+
+    width: 100%;
+    min-width: 0;
+}
+
+/* Динамические поля */
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicServiceFields {
+    display: flex;
+    flex-direction: column;
+
+    gap: 10px;
+
+    width: 100%;
+    min-width: 0;
+
+    margin: 0;
+    padding: 0;
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicServiceFields .glass.field {
+    display: flex;
+    flex-direction: column;
+
+    gap: 6px;
+
+    min-width: 0;
+
+    padding: 0;
+    margin: 0;
+
+    background: transparent;
+
+    border: 0;
+    box-shadow: none;
+
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+/* Текстовые поля и выпадающие списки */
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicServiceFields .control {
+    display: block;
+
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+
+    padding: 12px 14px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 13px;
+
+    font-family: var(--cc-font-family);
+    font-size: 16px;
+    font-weight: 400;
+
+    line-height: 1.4;
+
+    box-sizing: border-box;
+    box-shadow: none;
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicServiceFields .control::placeholder {
+    color: var(--cc-placeholder);
+
+    opacity: 1;
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicServiceFields .control:focus {
+    border-color: var(--cc-info);
+
+    outline: none;
+
+    box-shadow:
+            0 0 0 2px var(--cc-info-soft);
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicServiceFields select.control {
+    appearance: auto;
+    -webkit-appearance: menulist;
+
+    padding-right: 12px;
+
+    cursor: pointer;
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicServiceFields select option {
+    color: var(--cc-text);
+    background: var(--cc-surface-raised);
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicServiceFields textarea.control {
+    min-height: 80px;
+
+    resize: vertical;
+}
+
+/* Логические переключатели */
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicBooleanField {
+    position: relative;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 12px;
+
+    width: 100%;
+    min-width: 0;
+    min-height: 50px;
+
+    padding: 12px 14px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 13px;
+
+    box-sizing: border-box;
+
+    cursor: pointer;
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicBooleanText {
+    flex: 1;
+    min-width: 0;
+
+    color: var(--cc-text);
+
+    font-size: 14px;
+    font-weight: 500;
+
+    line-height: 1.4;
+
+    overflow-wrap: anywhere;
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicBooleanField input[type="checkbox"] {
+    position: relative;
+
+    appearance: none;
+    -webkit-appearance: none;
+
+    width: 44px;
+    height: 26px;
+
+    flex-shrink: 0;
+
+    padding: 0;
+    margin: 0;
+
+    background: var(--cc-border-strong);
+
+    border: 0;
+    border-radius: 20px;
+
+    cursor: pointer;
+
+    transition: background 160ms ease;
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicBooleanField input[type="checkbox"]::after {
+    content: "";
+
+    position: absolute;
+
+    top: 3px;
+    left: 3px;
+
+    width: 20px;
+    height: 20px;
+
+    background: #ffffff;
+
+    border-radius: 50%;
+
+    box-shadow:
+            0 1px 4px rgba(0, 0, 0, 0.18);
+
+    transition: transform 160ms ease;
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicBooleanField input[type="checkbox"]:checked {
+    background: var(--cc-info);
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicBooleanField input[type="checkbox"]:checked::after {
+    transform: translateX(18px);
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicBooleanField input[type="checkbox"]:focus-visible {
+    outline: 2px solid var(--cc-info);
+
+    outline-offset: 3px;
+}
+
+/* Подсказки адресов */
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.suggestions {
+    background: var(--cc-surface-raised);
+
+    color: var(--cc-text);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+
+    box-shadow: var(--cc-shadow-card);
+
+    max-width: 100%;
+
+    overflow-wrap: anywhere;
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.suggestions li {
+    padding: 10px 12px;
+
+    color: var(--cc-text);
+
+    font-size: 13px;
+}
+
+/* Вспомогательный текст */
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.cc-task-note {
+    padding: 10px 12px;
+
+    color: var(--cc-muted);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+
+    font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cc-order-composer-auxiliary
+    .dynamicBooleanField input,
+
+    .cc-order-composer-auxiliary
+    .dynamicBooleanField input::after {
+        transition: none;
+    }
+}

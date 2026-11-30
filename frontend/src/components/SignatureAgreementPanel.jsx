@@ -19,7 +19,9 @@ function formatDate(value) {
         : date.toLocaleString("ru-RU");
 }
 
-export default function SignatureAgreementPanel() {
+export default function SignatureAgreementPanel({
+    onAccepted,
+}) {
     const [opened, setOpened] = useState(false);
 
     const [loading, setLoading] = useState(false);
@@ -128,6 +130,7 @@ export default function SignatureAgreementPanel() {
             }));
 
             setConfirmed(false);
+            onAccepted?.();
 
         } catch (requestError) {
             setError(
@@ -392,7 +395,7 @@ export default function SignatureAgreementPanel() {
 
                             <p className="cc-sa-footer">
                                 Принятие правил не
-                                подписывает этот договор.
+                                подписывает документы.
                                 Подтверждение конкретного
                                 PDF выполняется отдельно.
                             </p>

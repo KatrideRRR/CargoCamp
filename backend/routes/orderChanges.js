@@ -1,3 +1,7 @@
+const {
+    isOrderPriceLocked,
+} = require("../services/orderPriceLockService");
+
 
 const express = require("express");
 const { Op } = require("sequelize");
@@ -142,8 +146,7 @@ function assertEditable(order) {
     }
 
     if (
-        Array.isArray(order.completedBy) &&
-        order.completedBy.length > 0
+        isOrderPriceLocked(order)
     ) {
         throw fail(
             409,

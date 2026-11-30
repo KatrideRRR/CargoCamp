@@ -299,3 +299,700 @@
         -webkit-transform: translateZ(0);
     }
 }
+
+/* =========================================================
+   EMBEDDED MAP — BOTTOM SHEET
+   ========================================================= */
+
+.cc-embedded-map {
+    display: flex;
+    flex-direction: column;
+
+    gap: 14px;
+
+    width: 100%;
+    min-width: 0;
+
+    color: var(--cc-text);
+}
+
+.cc-embedded-map__hint {
+    margin: 0;
+
+    color: var(--cc-muted);
+
+    font-size: var(--cc-font-small);
+    line-height: 1.5;
+}
+
+.cc-embedded-map__container {
+    position: relative;
+
+    width: 100%;
+    min-width: 0;
+
+    overflow: hidden;
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-lg);
+}
+
+.cc-embedded-map__canvas {
+    width: 100%;
+
+    height: 340px;
+    height: clamp(200px, 42dvh, 420px);
+
+    touch-action: none;
+}
+
+.cc-embedded-map__loading {
+    position: absolute;
+
+    top: 12px;
+    left: 12px;
+    right: 12px;
+
+    z-index: 10;
+
+    padding: 12px;
+
+    background: var(--cc-surface);
+
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-md);
+
+    color: var(--cc-text-secondary);
+
+    font-size: var(--cc-font-small);
+    text-align: center;
+
+    pointer-events: none;
+}
+
+.cc-embedded-map__address {
+    display: flex;
+    flex-direction: column;
+
+    gap: 6px;
+
+    padding: 14px;
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-md);
+}
+
+.cc-embedded-map__address span {
+    color: var(--cc-muted);
+    font-size: var(--cc-font-caption);
+}
+
+.cc-embedded-map__address strong {
+    color: var(--cc-text);
+
+    font-size: var(--cc-font-body);
+    font-weight: var(--cc-weight-medium);
+
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 360px) {
+    .cc-embedded-map {
+        gap: 10px;
+    }
+
+    .cc-embedded-map__canvas {
+        height: 260px;
+        height: clamp(180px, 40dvh, 320px);
+    }
+
+    .cc-embedded-map__address {
+        padding: 12px;
+    }
+}
+/* CargoCamp — larger marketplace map */
+
+html .cc-marketplace-map-sheet .cc-sheet__body {
+    padding: 8px;
+}
+
+html .cc-marketplace-map-sheet .cc-embedded-map {
+    width: 100%;
+    min-width: 0;
+    gap: 8px;
+}
+
+html .cc-marketplace-map-sheet .cc-embedded-map__container {
+    width: 100%;
+    border: 1px solid var(--cc-border);
+    border-radius: 16px;
+    overflow: hidden;
+}
+
+html .cc-marketplace-map-sheet .cc-embedded-map__canvas {
+    height: 58vh;
+    height: clamp(240px, 60dvh, 640px);
+}
+
+html .cc-marketplace-map-sheet .cc-embedded-map__hint {
+    color: var(--cc-muted);
+    font-size: 11px;
+    margin: 0;
+}
+
+html .cc-marketplace-map-sheet .cc-embedded-map__address {
+    padding: 10px;
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+    border-color: var(--cc-border);
+    box-shadow: none;
+}
+
+/* Содержимое карточки заказа на карте */
+
+.cc-map-balloon {
+    color: var(--cc-text);
+    background: var(--cc-surface);
+    padding: 10px;
+    border-radius: 12px;
+    font-family: var(--cc-font-family);
+}
+
+.cc-map-balloon__header,
+.cc-map-balloon__address {
+    color: var(--cc-text);
+    font-size: 14px;
+    font-weight: 650;
+}
+
+.cc-map-balloon__service,
+.cc-map-balloon__meta {
+    color: var(--cc-text-secondary);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.cc-map-balloon__btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 42px;
+    margin-top: 10px;
+    padding: 10px;
+    color: var(--cc-on-primary);
+    background: var(--cc-primary);
+    border-radius: 11px;
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 650;
+}
+
+/* CargoCamp — React map order preview */
+
+.cc-map-order-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    color: var(--cc-text);
+}
+
+.cc-map-order-summary {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.cc-map-order-summary > div {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+}
+
+.cc-map-order-summary strong {
+    color: var(--cc-text);
+    font-size: 16px;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+
+.cc-map-order-summary small,
+.cc-map-order-distance {
+    color: var(--cc-muted);
+    font-size: 12px;
+}
+
+.cc-map-order-price {
+    color: var(--cc-text);
+    font-size: 23px;
+    font-weight: 700;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.cc-map-order-address {
+    padding: 12px;
+    background: var(--cc-surface-soft);
+    color: var(--cc-text-secondary);
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+    font-size: 13px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.cc-map-order-priority {
+    align-self: flex-start;
+    padding: 6px 9px;
+    color: var(--cc-warning);
+    background: var(--cc-warning-soft);
+    border: 1px solid var(--cc-warning);
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 650;
+}
+
+.cc-map-open-order {
+    width: 100%;
+    min-height: 49px;
+    padding: 12px;
+    background: var(--cc-primary);
+    color: var(--cc-on-primary);
+    border: 0;
+    border-radius: 13px;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 650;
+    cursor: pointer;
+}
+
+/* CargoCamp — marketplace price markers */
+
+.cc-map-price-pin {
+    position: absolute;
+
+    left: 0;
+    top: 0;
+
+    transform: translate(-50%, -100%);
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    min-width: 64px;
+    min-height: 31px;
+
+    padding: 5px 10px;
+
+    border: 1px solid rgba(0, 0, 0, .13);
+    border-radius: 11px;
+
+    font-family: var(--cc-font-family);
+    font-size: 13px;
+    font-weight: 750;
+
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    white-space: nowrap;
+
+    box-sizing: border-box;
+    cursor: pointer;
+    user-select: none;
+
+    box-shadow: 0 3px 8px rgba(0, 0, 0, .22);
+}
+
+.cc-map-price-pin--normal {
+    background: #e2e4e8;
+    color: #24262b;
+    --pin-background: #e2e4e8;
+}
+
+.cc-map-price-pin--priority {
+    background: #eacb86;
+    color: #382908;
+    --pin-background: #eacb86;
+}
+
+.cc-map-price-pin--social {
+    background: #86d9a8;
+    color: #173629;
+    --pin-background: #86d9a8;
+}
+
+.cc-map-price-pin--own {
+    border: 1px dashed #737983;
+}
+
+.cc-map-price-pin::after {
+    content: "";
+
+    position: absolute;
+
+    top: calc(100% - 1px);
+    left: calc(50% - 4px);
+
+    width: 8px;
+    height: 5px;
+
+    background: var(--pin-background);
+
+    clip-path: polygon(
+        0 0,
+        100% 0,
+        50% 100%
+    );
+}
+
+.cc-map-price-pin--combined::before {
+    content: "";
+
+    width: 7px;
+    height: 7px;
+    flex-shrink: 0;
+
+    margin-right: 5px;
+
+    background: #27854e;
+    border-radius: 50%;
+}
+
+.cc-map-order-social {
+    align-self: flex-start;
+
+    padding: 7px 10px;
+
+    color: var(--cc-success);
+    background: var(--cc-success-soft);
+
+    border: 1px solid var(--cc-success);
+    border-radius: 9px;
+
+    font-size: 12px;
+    font-weight: 650;
+}
+
+/* Приглушаем только растровую подложку.
+   Маркеры заказов сохраняют свои цвета. */
+
+.cc-marketplace-map-sheet
+.cc-embedded-map__canvas
+[class*="ground-pane"] {
+    filter: grayscale(.85) saturate(.35);
+}
+
+@media (prefers-color-scheme: dark) {
+
+    .cc-marketplace-map-sheet
+    .cc-embedded-map__canvas
+    [class*="ground-pane"] {
+        filter:
+            grayscale(.9)
+            invert(.87)
+            brightness(.78)
+            contrast(.9);
+    }
+}
+
+html .cc-marketplace-map-sheet
+.cc-embedded-map__container {
+    background: var(--cc-surface-soft);
+    border-color: var(--cc-border);
+    border-radius: 17px;
+}
+
+.cc-map-legend {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+
+    gap: 12px;
+
+    padding: 8px 0;
+
+    color: var(--cc-muted);
+    font-size: 11px;
+}
+
+.cc-map-legend > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.cc-map-legend i {
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+}
+
+.cc-map-legend__normal {
+    background: #e2e4e8;
+}
+
+.cc-map-legend__priority {
+    background: #eacb86;
+}
+
+.cc-map-legend__social {
+    background: #86d9a8;
+}
+
+/* CargoCamp — full viewport marketplace map */
+
+html .cc-marketplace-map-sheet .cc-sheet__body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+    touch-action: auto;
+}
+
+html .cc-marketplace-map-sheet .cc-sheet__grab-area {
+    height: 20px;
+}
+
+html .cc-marketplace-map-sheet .cc-sheet__header {
+    align-items: center;
+    padding-bottom: 10px;
+}
+
+html .cc-marketplace-map-sheet .cc-embedded-map {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+
+    gap: 0;
+    margin: 0;
+    padding: 0;
+}
+
+html .cc-marketplace-map-sheet .cc-embedded-map__hint {
+    display: none;
+}
+
+html .cc-marketplace-map-sheet .cc-embedded-map__container {
+    position: relative;
+
+    flex: 1 1 0;
+
+    width: 100%;
+    min-height: 0;
+
+    margin: 0;
+
+    border: 0;
+    border-radius: 0;
+
+    overflow: hidden;
+}
+
+html .cc-marketplace-map-sheet .cc-embedded-map__canvas {
+    position: absolute;
+    inset: 0;
+
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+}
+
+html .cc-marketplace-map-sheet .cc-map-legend {
+    flex-shrink: 0;
+
+    gap: 8px 12px;
+    padding: 9px 10px 2px;
+
+    color: var(--cc-muted);
+    font-size: 10px;
+    background: var(--cc-surface-raised);
+}
+
+html .cc-marketplace-map-sheet .cc-map-legend i {
+    width: 8px;
+    height: 8px;
+    border-radius: 3px;
+}
+
+/* CargoCamp — express pins and user location */
+
+.cc-map-price-pin {
+    gap: 5px;
+}
+
+.cc-map-pin-icon {
+    display: block;
+
+    width: 15px;
+    height: 15px;
+
+    flex-shrink: 0;
+    pointer-events: none;
+}
+
+/* Такси */
+
+.cc-map-price-pin--taxi {
+    color: #203654;
+    background: #9dbce9;
+    --pin-background: #9dbce9;
+}
+
+/* Курьерская доставка */
+
+.cc-map-price-pin--courier {
+    color: #382653;
+    background: #c5b5e5;
+    --pin-background: #c5b5e5;
+}
+
+.cc-map-legend__taxi {
+    background: #9dbce9;
+}
+
+.cc-map-legend__courier {
+    background: #c5b5e5;
+}
+
+/* Местоположение пользователя */
+
+.cc-map-user-location {
+    position: absolute;
+
+    top: 0;
+    left: 0;
+
+    width: 48px;
+    height: 48px;
+
+    transform: translate(-50%, -50%);
+
+    display: grid;
+    place-items: center;
+
+    pointer-events: none;
+}
+
+.cc-map-user-location__halo {
+    position: absolute;
+
+    width: 48px;
+    height: 48px;
+
+    background: rgba(59, 130, 246, .16);
+    border: 1px solid rgba(59, 130, 246, .15);
+    border-radius: 50%;
+}
+
+.cc-map-user-location__dot {
+    position: relative;
+
+    width: 17px;
+    height: 17px;
+
+    background: #3b82f6;
+
+    border: 3px solid #fff;
+    border-radius: 50%;
+
+    box-sizing: border-box;
+
+    box-shadow:
+        0 0 0 6px rgba(59, 130, 246, .12),
+        0 2px 6px rgba(0, 0, 0, .28);
+}
+
+/* CargoCamp — recenter location control */
+
+.cc-map-user-location,
+.cc-map-user-location__halo {
+    width: 64px;
+    height: 64px;
+}
+
+.cc-map-user-location__halo {
+    background: rgba(59, 130, 246, .14);
+    border-color: rgba(59, 130, 246, .17);
+}
+
+.cc-map-user-location__dot {
+    width: 23px;
+    height: 23px;
+
+    border: 3px solid #fff;
+
+    box-shadow:
+        0 0 0 8px rgba(59, 130, 246, .16),
+        0 2px 6px rgba(0, 0, 0, .28);
+}
+
+.cc-map-recenter {
+    position: absolute;
+
+    right: 12px;
+    bottom: 34px;
+
+    z-index: 1000;
+
+    display: grid;
+    place-items: center;
+
+    width: 46px;
+    height: 46px;
+
+    padding: 0;
+
+    background: var(--cc-surface-raised);
+    color: var(--cc-info);
+
+    border: 1px solid var(--cc-border-strong);
+    border-radius: 15px;
+
+    box-shadow: 0 3px 12px rgba(0, 0, 0, .24);
+
+    cursor: pointer;
+
+    -webkit-tap-highlight-color: transparent;
+
+    transition:
+        transform 140ms ease,
+        background-color 140ms ease;
+}
+
+.cc-map-recenter:active {
+    transform: scale(.93);
+    background: var(--cc-info-soft);
+}
+
+.cc-map-recenter:focus-visible {
+    outline: 2px solid var(--cc-info);
+    outline-offset: 3px;
+}
+
+.cc-map-recenter:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cc-map-recenter {
+        transition: none;
+    }
+}

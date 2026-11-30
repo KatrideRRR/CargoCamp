@@ -406,17 +406,67 @@ async function openCreateOrderPage(page, options = {}) {
         timeout: 15000,
     });
 
-    await expect(page.locator(".header-title")).toHaveText("Создать заказ", {
+    await expect(
+        page.getByRole("dialog", {
+            name: "Создать заказ",
+            exact: true,
+        })
+    ).toBeVisible({
         timeout: 15000,
     });
 }
 
-async function clickCreateOrderButton(page) {
-    const button = page.getByRole("button", {
-        name: /^Создать заказ$/,
+async function goToOrderStep(page, step) {
+    const parameters = page.getByRole("dialog", {
+        name: "Параметры заказа",
+        exact: true,
     });
 
-    await expect(button).toBeVisible();
+    if (await parameters.isVisible()) {
+        await backToOrder(page);
+    }
+
+    const photos = page.getByRole("dialog", {
+        name: "Фотографии заказа",
+        exact: true,
+    });
+
+    if (await photos.isVisible()) {
+        await backToOrder(page);
+    }
+
+    const dialog = page.getByRole("dialog", {
+        name: "Создать заказ",
+        exact: true,
+    });
+
+    await dialog.getByRole("button", {
+        name: new RegExp(
+            `^Шаг ${step}:`
+        ),
+    }).click();
+
+    await expect(
+        dialog.locator(
+            `[data-order-step="${step}"]`
+        )
+    ).toBeVisible();
+
+    return dialog;
+}
+
+async function clickCreateOrderButton(page) {
+    const dialog =
+        await goToOrderStep(page, 4);
+
+    const button = dialog.getByRole(
+        "button",
+        {
+            name: "Создать заказ",
+            exact: true,
+        }
+    );
+
     await expect(button).toBeEnabled();
 
     await button.click({
@@ -425,28 +475,40 @@ async function clickCreateOrderButton(page) {
 }
 
 async function clickAddressCard(page) {
-    const button = page.locator(".miniCardBtn");
+    await goToOrderStep(page, 2);
+
+    const button = page.locator(
+        ".miniCardBtn"
+    );
 
     await expect(button).toBeVisible();
+
     await button.click();
 }
 
 async function clickAsapToggle(page) {
-    const button = page.locator(".timeChip .toggle");
+    await goToOrderStep(page, 2);
+
+    const button = page.locator(
+        ".timeChip .toggle"
+    );
 
     await expect(button).toBeVisible();
+
     await button.click();
 }
 
 async function selectTestService(
     page,
-    serviceName = "Перевозка мебели"
+    serviceName = "Перевозка мебели",
+    description = "мебель"
 ) {
+    await goToOrderStep(page, 1);
     const search = page.getByRole("textbox", {
         name: "Поиск услуги",
     });
 
-    await search.fill("мебель");
+    await search.fill(description);
 
     const suggestion = page
         .locator(".serviceSuggestionItem")
@@ -465,15 +527,58 @@ async function selectTestService(
     ).toContainText(serviceName);
 }
 
+
+async function openOrderParameters(page) {
+    await page.getByRole("button", {
+        name: /^Параметры заказа/,
+    }).click();
+
+    await expect(
+        page.getByRole("dialog", {
+            name: "Параметры заказа",
+            exact: true,
+        })
+    ).toBeVisible();
+}
+
+async function openOrderPhotos(page) {
+    await page.getByRole("button", {
+        name: /^Фотографии/,
+    }).click();
+
+    await expect(
+        page.getByRole("dialog", {
+            name: "Фотографии заказа",
+            exact: true,
+        })
+    ).toBeVisible();
+}
+
+async function backToOrder(page) {
+    await page.getByRole("button", {
+        name: "Назад к заказу",
+        exact: true,
+    }).click();
+
+    await expect(
+        page.getByRole("dialog", {
+            name: "Создать заказ",
+            exact: true,
+        })
+    ).toBeVisible();
+}
+
 async function fillRequiredOrderFields(page) {
-    await selectTestService(page);
+    await selectTestService(
+        page,
+        "Перевозка мебели",
+        "Нужно перевезти мебель аккуратно"
+    );
+
+    await goToOrderStep(page, 3);
 
     await page
-        .locator("textarea.textarea")
-        .fill("Нужно перевезти мебель аккуратно");
-
-    await page
-        .locator('input[type="number"]')
+        .locator("#order-proposed-sum")
         .fill("1500");
 }
 
@@ -486,72 +591,397 @@ test.describe("CreateOrderPage", () => {
         "@release-smoke обычный заказ: поля доступны на узком экране",
         async ({ page }) => {
             await expect(
-                page.locator(".create-page")
+                page.getByRole("dialog", {
+                    name: "Создать заказ",
+                    exact: true,
+                })
             ).toBeVisible();
 
-            const description = page.locator(
-                "textarea.textarea"
-            );
-
-            const amount = page.locator(
-                'input[type="number"]'
-            ).first();
-
-            await expect(description).toBeVisible();
-            await expect(amount).toBeVisible();
-
-            await description.fill(
+            await page.locator(
+                "#order-service-search"
+            ).fill(
                 "Проверка формы на мобильном экране"
             );
 
-            await amount.fill("1500");
+            await goToOrderStep(page, 3);
 
-            await expect(description).toHaveValue(
+            await page.locator(
+                "#order-proposed-sum"
+            ).fill("1500");
+
+            await expect(
+                page.locator(
+                    "#order-proposed-sum"
+                )
+            ).toHaveValue("1500");
+
+            await goToOrderStep(page, 1);
+
+            await expect(
+                page.locator(
+                    "#order-service-search"
+                )
+            ).toHaveValue(
                 "Проверка формы на мобильном экране"
             );
 
-            await expect(amount).toHaveValue(
-                "1500"
-            );
+            for (const step of [1, 2, 3, 4]) {
+                const dialog =
+                    await goToOrderStep(page, step);
 
-            const overflow = await page.evaluate(() =>
-                document.documentElement.scrollWidth -
-                document.documentElement.clientWidth
-            );
+                const overflow =
+                    await dialog.evaluate(
+                        (element) =>
+                            element.scrollWidth -
+                            element.clientWidth
+                    );
 
-            expect(
-                overflow,
-                "Форма обычного заказа выходит за ширину экрана"
-            ).toBeLessThanOrEqual(2);
+                expect(overflow)
+                    .toBeLessThanOrEqual(2);
+            }
         }
     );
 
-    test("отображает страницу создания заказа", async ({ page }) => {
-        await expect(page.locator(".create-page")).toBeVisible();
+    test(
+        "отображает страницу создания заказа",
+        async ({ page }) => {
+            const dialog = page.getByRole(
+                "dialog",
+                {
+                    name: "Создать заказ",
+                    exact: true,
+                }
+            );
 
-        await expect(page.locator(".header-title")).toHaveText("Создать заказ");
-        await expect(page.getByRole("button", { name: /^Создать заказ$/ })).toBeVisible();
+            await expect(dialog)
+                .toBeVisible();
 
-        await expect(page.getByText("Адрес и время подставятся автоматически")).toBeVisible();
+            await expect(dialog)
+                .toContainText("Шаг 1 из 4");
 
-        await expect(
-            page.locator(".section-title", {
-                hasText: "Что нужно сделать?",
-            })
-        ).toBeVisible();
-        await expect(page.locator(".section-title", { hasText: "Описание" })).toBeVisible();
-        await expect(page.locator(".section-title", { hasText: "Оплата и продвижение" })).toBeVisible();
+            await expect(
+                dialog.getByRole("textbox", {
+                    name: "Поиск услуги",
+                })
+            ).toBeVisible();
 
-        await expect(page.getByText("Срочно")).toBeVisible();
-        await expect(page.getByText("К оплате сейчас")).toBeVisible();
-        await expect(page.locator(".totalAmount")).toHaveText("0 ₽");
+            await expect(
+                dialog.locator(
+                    "#order-service-search"
+                )
+            ).toBeVisible();
 
-        await expect(page.locator("textarea.textarea")).toBeVisible();
-        await expect(page.locator('input[type="number"]')).toBeVisible();
-        await expect(page.getByRole("button", { name: /Создать заказ/i })).toBeVisible();
-    });
+            await expect(
+                dialog.locator(
+                    "#order-service-search"
+                )
+            ).toHaveAttribute(
+                "placeholder",
+                "Например, заменить кран на кухне"
+            );
+
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Создать заказ",
+                    exact: true,
+                })
+            ).toHaveCount(0);
+
+            await goToOrderStep(page, 2);
+
+            await expect(dialog)
+                .toContainText(
+                    "Как можно скорее"
+                );
+
+            await goToOrderStep(page, 3);
+
+            await expect(
+                dialog.locator(
+                    "#order-proposed-sum"
+                )
+            ).toBeVisible();
+
+            await expect(
+                dialog.locator(".totalAmount")
+            ).toHaveText("0 ₽");
+
+            await goToOrderStep(page, 4);
+
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Создать заказ",
+                    exact: true,
+                })
+            ).toBeVisible();
+        }
+    );
+
+    test(
+        "проходит четыре шага и создаёт заказ с описанием из поиска услуги",
+        async ({ page }) => {
+            let createCalls = 0;
+            let submittedBody = null;
+
+            await page.route(
+                "**/api/orders/",
+                async (route) => {
+                    createCalls += 1;
+
+                    submittedBody =
+                        route.request().postData();
+
+                    await route.fulfill({
+                        status: 200,
+                        json: {
+                            success: true,
+                            id: 777,
+                        },
+                    });
+                }
+            );
+
+            const dialog = page.getByRole(
+                "dialog",
+                {
+                    name: "Создать заказ",
+                    exact: true,
+                }
+            );
+
+            const next = dialog.getByRole(
+                "button",
+                {
+                    name: "Далее",
+                    exact: true,
+                }
+            );
+
+            // Без услуги нельзя продолжить.
+            await next.click();
+
+            await expect(
+                dialog.getByRole("alert")
+            ).toContainText(
+                "Выберите подходящую услугу"
+            );
+
+            await expect(dialog)
+                .toContainText("Шаг 1 из 4");
+
+            expect(createCalls).toBe(0);
+
+            await selectTestService(page);
+
+            // Поисковый запрос становится описанием задачи.
+            await expect(
+                page.locator("#order-service-search")
+            ).toHaveValue("мебель");
+
+            await next.click();
+
+            await expect(dialog)
+                .toContainText("Шаг 2 из 4");
+
+            await expect(dialog)
+                .toContainText(
+                    "Симферополь"
+                );
+
+            await expect(dialog)
+                .toContainText(
+                    "Как можно скорее"
+                );
+
+            await next.click();
+
+            await expect(dialog)
+                .toContainText("Шаг 3 из 4");
+
+            await page.locator(
+                "#order-proposed-sum"
+            ).fill("1500");
+
+            await next.click();
+
+            await expect(dialog)
+                .toContainText("Шаг 4 из 4");
+
+            await expect(dialog)
+                .toContainText(
+                    "Перевозка мебели"
+                );
+
+            await expect(dialog)
+                .toContainText(
+                    "мебель"
+                );
+
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Изменить: Продвижение",
+                    exact: true,
+                })
+            ).toContainText("Бесплатно");
+
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Изменить: Стоимость",
+                    exact: true,
+                })
+            ).toContainText(/1[\s\u00a0]?500 ₽/);
+
+            await expect(
+                dialog.getByText("Нужно купить материалы", {
+                    exact: true,
+                })
+            ).toHaveCount(0);
+
+            expect(createCalls).toBe(0);
+
+            page.once(
+                "dialog",
+                nativeDialog =>
+                    nativeDialog.accept()
+            );
+
+            await dialog.getByRole("button", {
+                name: "Создать заказ",
+                exact: true,
+            }).click();
+
+            await expect.poll(
+                () => createCalls
+            ).toBe(1);
+
+            expect(submittedBody).toMatch(
+                /name="description"\r?\n\r?\nмебель\r?\n/
+            );
+
+            await expect(page)
+                .toHaveURL(/\/orders/);
+        }
+    );
+
+    test(
+        "возвращается из проверки к редактированию без потери данных",
+        async ({ page }) => {
+            await fillRequiredOrderFields(page);
+
+            const dialog =
+                await goToOrderStep(page, 4);
+
+            await dialog.getByRole("button", {
+                name: "Изменить: Услуга и описание",
+                exact: true,
+            }).click();
+
+            await expect(
+                page.locator("#order-service-search")
+            ).toHaveValue(
+                "Нужно перевезти мебель аккуратно"
+            );
+
+            await selectTestService(
+                page,
+                "Перевозка мебели",
+                "Обновлённое описание: перевозка мебели"
+            );
+
+            await goToOrderStep(page, 4);
+
+            await expect(dialog)
+                .toContainText(
+                    "Обновлённое описание"
+                );
+
+            await expect(dialog)
+                .toContainText(
+                    /1[\s\u00a0]?500 ₽/
+                );
+        }
+    );
+
+
+    test(
+        "из итогового экрана открывает редактирование стоимости",
+        async ({ page }) => {
+            await fillRequiredOrderFields(page);
+
+            const dialog =
+                await goToOrderStep(page, 4);
+
+            await dialog.getByRole("button", {
+                name: "Изменить: Стоимость",
+                exact: true,
+            }).click();
+
+            await expect(dialog)
+                .toContainText("Шаг 3 из 4");
+
+            const price = page.locator(
+                "#order-proposed-sum"
+            );
+
+            await expect(price)
+                .toBeVisible();
+
+            await expect(price)
+                .toHaveValue("1500");
+
+            await price.fill("1850");
+
+            await goToOrderStep(page, 4);
+
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Изменить: Стоимость",
+                    exact: true,
+                })
+            ).toContainText(/1[\s\u00a0]?850 ₽/);
+        }
+    );
+
+    test(
+        "позволяет удалить фотографию до публикации",
+        async ({ page }) => {
+            await openOrderPhotos(page);
+
+            const input = page.getByRole("dialog", {
+                name: "Фотографии заказа",
+                exact: true,
+            }).locator('input[type="file"]');
+
+            await expect(input).toHaveCount(1);
+
+            await input.setInputFiles({
+                name: "photo.png",
+                mimeType: "image/png",
+
+                buffer: Buffer.from(
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=",
+                    "base64"
+                ),
+            });
+
+            await expect(
+                page.locator(".cc-order-photo")
+            ).toHaveCount(1);
+
+            await page.getByRole("button", {
+                name: "Удалить фото 1",
+                exact: true,
+            }).click();
+
+            await expect(
+                page.locator(".cc-order-photo")
+            ).toHaveCount(0);
+        }
+    );
 
     test("загружает адрес из профиля", async ({ page }) => {
+        await goToOrderStep(page, 2);
+
         await expect(page.getByText("Указан")).toBeVisible({
             timeout: 10000,
         });
@@ -597,7 +1027,9 @@ test.describe("CreateOrderPage", () => {
     });
 
     test("переключает срочно / ко времени", async ({ page }) => {
-        await expect(page.getByText("Срочно")).toBeVisible();
+        await goToOrderStep(page, 2);
+
+        await expect(page.getByText("Как можно скорее")).toBeVisible();
 
         await clickAsapToggle(page);
 
@@ -606,7 +1038,7 @@ test.describe("CreateOrderPage", () => {
 
         await clickAsapToggle(page);
 
-        await expect(page.locator(".timeChipValue")).toHaveText("Срочно");
+        await expect(page.locator(".timeChipValue")).toHaveText("Как можно скорее");
         await expect(page.getByPlaceholder("Выберите дату и время")).not.toBeVisible();
     });
 
@@ -670,7 +1102,9 @@ test.describe("CreateOrderPage", () => {
     );
 
     test("ограничивает сумму максимумом 300000", async ({ page }) => {
-        const amountInput = page.locator('input[type="number"]');
+        await goToOrderStep(page, 3);
+
+        const amountInput = page.locator("#order-proposed-sum");
 
         await amountInput.fill("999999");
 
@@ -678,7 +1112,9 @@ test.describe("CreateOrderPage", () => {
     });
 
     test("очищает отрицательную сумму", async ({ page }) => {
-        const amountInput = page.locator('input[type="number"]');
+        await goToOrderStep(page, 3);
+
+        const amountInput = page.locator("#order-proposed-sum");
 
         await amountInput.fill("-10");
 
@@ -686,6 +1122,8 @@ test.describe("CreateOrderPage", () => {
     });
 
     test("показывает ошибку, если адрес пустой", async ({ page }) => {
+        await selectTestService(page);
+
         await clickAddressCard(page);
 
         await page.getByPlaceholder("Введите адрес").fill("");
@@ -698,6 +1136,8 @@ test.describe("CreateOrderPage", () => {
     });
 
     test("показывает ошибку, если адрес является координатами", async ({ page }) => {
+        await selectTestService(page);
+
         await clickAddressCard(page);
 
         await page.getByPlaceholder("Введите адрес").fill("Координаты: 44.9, 34.1");
@@ -712,8 +1152,9 @@ test.describe("CreateOrderPage", () => {
     test(
         "не создаёт заказ без выбранной услуги",
         async ({ page }) => {
-            await page
-                .locator('input[type="number"]')
+        await goToOrderStep(page, 3);
+
+            await page.locator("#order-proposed-sum")
                 .fill("1500");
 
             await clickCreateOrderButton(page);
@@ -818,6 +1259,8 @@ test.describe("CreateOrderPage", () => {
     test(
         "при выбранном продвижении показывает сумму к оплате",
         async ({ page }) => {
+        await goToOrderStep(page, 3);
+
             const highlight = page
                 .locator(".promoBox .promoOption")
                 .filter({
@@ -854,6 +1297,8 @@ test.describe("CreateOrderPage", () => {
     );
 
     test("создаёт заказ с продвижением и открывает ссылку оплаты", async ({ page }) => {
+        await goToOrderStep(page, 3);
+
         const highlight = page
             .locator(".promoBox .promoOption")
             .filter({
@@ -922,6 +1367,8 @@ test.describe("CreateOrderPage", () => {
     test("загружает фото и показывает превью", async ({ page }) => {
         const tinyPngBase64 =
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=";
+
+        await openOrderPhotos(page);
 
         await page.locator('input[type="file"]').setInputFiles({
             name: "photo.png",
@@ -1044,6 +1491,8 @@ async function selectDynamicTestService(page) {
         }
     );
 
+    await goToOrderStep(page, 1);
+
     const search = page.getByRole(
         "textbox",
         {
@@ -1070,6 +1519,8 @@ async function selectDynamicTestService(page) {
     ).toContainText(
         "Ремонт сантехники"
     );
+
+    await openOrderParameters(page);
 
     await expect(
         page.locator(".dynamicServiceFields")
@@ -1108,9 +1559,17 @@ async function fillDynamicTestFields(
             .fill(String(count));
     }
 
+    await backToOrder(page);
+
+    await goToOrderStep(page, 3);
+
     await page
         .locator("#order-proposed-sum")
         .fill(amount);
+
+    await goToOrderStep(page, 1);
+
+    await openOrderParameters(page);
 }
 
 /**
@@ -1402,6 +1861,8 @@ test.describe(
                  *
                  * Итого: 1400 ₽
                  */
+                await goToOrderStep(page, 3);
+
                 await expect(
                     page.locator(".recommendedPriceCard")
                 ).toBeVisible();
@@ -1438,6 +1899,8 @@ test.describe(
         test(
             "выбирает Т-Банк и создаёт платёж через его API",
             async ({ page }) => {
+        await goToOrderStep(page, 3);
+
                 const highlight = page
                     .locator(".promoBox .promoOption")
                     .filter({
@@ -1543,6 +2006,8 @@ test.describe(
         test(
             "после успешной оплаты сохранённой картой открывает заказы",
             async ({ page }) => {
+        await goToOrderStep(page, 3);
+
                 let paymentRequests = 0;
 
                 await page.route(
@@ -1609,6 +2074,8 @@ test.describe(
         test(
             "при отказе банка сохраняет заказ и предлагает повторную оплату",
             async ({ page }) => {
+        await goToOrderStep(page, 3);
+
                 let paymentRequests = 0;
                 let paymentBody = null;
 
@@ -1722,6 +2189,8 @@ test.describe(
         });
 
         test("в релизе доступна только прямая оплата", async ({ page }) => {
+        await goToOrderStep(page, 3);
+
             const cash = page.locator(
                 'input[name="paymentType"][value="cash"]'
             );
@@ -1737,10 +2206,10 @@ test.describe(
                 page.getByText("Предварительный расчёт гарантии")
             ).toHaveCount(0);
 
+            await goToOrderStep(page, 4);
+
             await expect(
-                page.getByRole("button", {
-                    name: /^Создать заказ$/,
-                })
+                page.getByRole("button", { name: /^Создать заказ$/ })
             ).toBeEnabled();
         });
 
@@ -1930,6 +2399,8 @@ test.describe(
         test(
             "суммирует три продвижения и отправляет их в платёж",
             async ({ page }) => {
+        await goToOrderStep(page, 3);
+
                 const promotionNames = [
                     "Выделить цветом",
                     "Рекомендуемый заказ",
@@ -2019,3 +2490,121 @@ test.describe(
         );
     }
 );
+
+test.describe("Черновики обычных заказов", () => {
+
+    test.beforeEach(async ({ page }) => {
+        await openCreateOrderPage(page);
+    });
+
+    test(
+        "восстанавливает задачу, категорию, материалы и бюджет",
+        async ({ page }) => {
+
+            const draftKey =
+                "cargocamp:regular-order-draft:v1:1";
+
+            const task =
+                "мебель";
+
+            await selectTestService(page);
+
+            const search = page.locator(
+                "#order-service-search"
+            );
+
+            await expect(search)
+                .toHaveValue(task);
+
+            await openOrderParameters(page);
+
+            await page.getByRole("switch", {
+                name: "Нужно купить материалы",
+                exact: true,
+            }).check();
+
+            await backToOrder(page);
+
+            await goToOrderStep(page, 3);
+
+            await page.locator(
+                "#order-proposed-sum"
+            ).fill("1750");
+
+            // Проверяем фактическую запись.
+
+            await expect.poll(async () => {
+                return page.evaluate((key) => {
+                    const raw =
+                        localStorage.getItem(key);
+
+                    if (!raw) return null;
+
+                    const draft =
+                        JSON.parse(raw);
+
+                    return {
+                        description:
+                        draft.data.formData.description,
+
+                        materialsRequired:
+                        draft.data.materialsRequired,
+
+                        proposedSum:
+                        draft.data.formData.proposedSum,
+
+                        wizardStep:
+                        draft.data.wizardStep,
+                    };
+
+                }, draftKey);
+            }).toEqual({
+                description: task,
+                materialsRequired: true,
+                proposedSum: "1750",
+                wizardStep: 3,
+            });
+
+            // Имитируем повторный запуск формы.
+
+            await page.reload({
+                waitUntil: "domcontentloaded",
+            });
+
+            const dialog = page.getByRole("dialog", {
+                name: "Создать заказ",
+                exact: true,
+            });
+
+            await expect(dialog)
+                .toBeVisible();
+
+            await expect(dialog)
+                .toContainText("Шаг 3 из 4");
+
+            await expect(
+                page.locator("#order-proposed-sum")
+            ).toHaveValue("1750");
+
+            await goToOrderStep(page, 1);
+
+            await expect(
+                page.locator("#order-service-search")
+            ).toHaveValue(task);
+
+            await expect(
+                page.locator(".selectedServiceCard")
+            ).toContainText("Перевозка мебели");
+
+            await openOrderParameters(page);
+
+            await expect(
+                page.getByRole("switch", {
+                    name: "Нужно купить материалы",
+                    exact: true,
+                })
+            ).toBeChecked();
+        }
+    );
+
+});

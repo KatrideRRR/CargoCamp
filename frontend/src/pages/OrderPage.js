@@ -3,6 +3,10 @@ import { ModalContext } from "../components/modalContext";
 import { Capacitor } from "@capacitor/core";
 import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import axiosInstance from "../utils/axiosInstance";
+
+import {
+    formatOrderDisplayPrice,
+} from "../utils/orderDisplayPrice";
 import OrderServiceDetails from "../components/OrderServiceDetails";
 import { getOrderServiceDetails } from "../utils/orderServiceDetails";
 import TaxiVehicleGateModal from "../components/TaxiVehicleGateModal";
@@ -21,6 +25,10 @@ import {
     X,
     ChevronLeft,
     ChevronRight,
+    ArrowLeft,
+    MapPin,
+    UserRound,
+    Star,
 } from "lucide-react";
 import {
     fetchExecutorBusyState,
@@ -29,10 +37,20 @@ import { FiAlertTriangle } from "react-icons/fi";
 import { toast } from "react-toastify";
 import ExpressRouteButtons from "../components/ExpressRouteButtons";
 import RegularAdvanceTimeField from "../components/RegularAdvanceTimeField";
+
+import HourlyRequestTerms from "../components/HourlyRequestTerms";
+
+import useHourlyRequestQuote from "../hooks/useHourlyRequestQuote";
 import {
     orderHasSocialDiscount,
     getSocialCommissionPreview,
 } from "../utils/socialCommissionPreview";
+import {
+    BottomSheet,
+    Button,
+} from "../components/ui";
+
+import "../styles/OrderDetailModern.css";
 
 const apiUrl = process.env.REACT_APP_API_URL;
 
@@ -157,9 +175,17 @@ const OrderPage = () => {
     const [requestComment, setRequestComment] = useState("");
     const [requestAvailableAt, setRequestAvailableAt] = useState("");
     const [requestSubmitting, setRequestSubmitting] = useState(false);
+
+    const hourlyRequest = useHourlyRequestQuote({
+        order: order,
+
+        proposedSum: requestSum,
+
+        open: requestModalOpen,
+    });
     const userId = profile?.id || null;
 
-    const normalizeExpressOrder = (e) => {
+    const normalizeExpressOrder = useCallback((e) => {
         if (!e) return null;
 
         return {
@@ -203,19 +229,22 @@ const OrderPage = () => {
             is_highlighted: false,
             is_recommended: false,
         };
-    };
+    }, []);
 
-    const fetchProfile = async () => {
+    const fetchProfile = useCallback(async () => {
         try {
             const response = await axiosInstance.get("/auth/profile");
+
             setProfile(response.data);
+
         } catch (err) {
             console.error("Ошибка получения профиля:", err);
+
             setProfile(null);
         }
-    };
+    }, []);
 
-    const fetchOrderData = async () => {
+    const fetchOrderData = useCallback(async () => {
         try {
             setError(null);
             setOrder(null);
@@ -284,17 +313,20 @@ const OrderPage = () => {
             console.error("Ошибка загрузки заказа:", err);
             setError(err.response?.data?.message || "Ошибка загрузки заказа");
         }
-    };
-
-    useEffect(() => {
-        fetchOrderData();
-        fetchProfile();
-
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
         id,
         isExpressPage,
         isAdminPreview,
+        normalizeExpressOrder,
+    ]);
+
+    useEffect(() => {
+        void fetchOrderData();
+        void fetchProfile();
+
+    }, [
+        fetchOrderData,
+        fetchProfile,
     ]);
 
     useEffect(() => {
@@ -309,17 +341,21 @@ const OrderPage = () => {
             }
         };
 
-        window.addEventListener("appPullToRefresh", onPullToRefresh);
+        window.addEventListener(
+            "appPullToRefresh",
+            onPullToRefresh
+        );
 
         return () => {
-            window.removeEventListener("appPullToRefresh", onPullToRefresh);
+            window.removeEventListener(
+                "appPullToRefresh",
+                onPullToRefresh
+            );
         };
 
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
-        id,
-        isExpressPage,
-        isAdminPreview,
+        fetchOrderData,
+        fetchProfile,
     ]);
 
     const openModal = (images) => {
@@ -342,32 +378,6 @@ const OrderPage = () => {
         setCurrentImageIndex((prevIndex) => (prevIndex - 1 + currentImages.length) % currentImages.length);
     };
 
-    const savePendingOrderRequest = ({ orderId, proposedSum, comment, availableAt }) => {
-        sessionStorage.setItem(
-            "pendingOrderRequestAfterDebtPayment",
-            JSON.stringify({
-                orderId,
-                proposedSum,
-                comment: comment || "",
-                returnTo: `/order/${orderId}`,
-                createdAt: Date.now(),
-                availableAt: availableAt || null,
-            })
-        );
-    };
-
-    const getPendingOrderRequest = () => {
-        try {
-            const raw = sessionStorage.getItem("pendingOrderRequestAfterDebtPayment");
-            return raw ? JSON.parse(raw) : null;
-        } catch {
-            return null;
-        }
-    };
-
-    const clearPendingOrderRequest = () => {
-        sessionStorage.removeItem("pendingOrderRequestAfterDebtPayment");
-    };
 
     const openRequestModal = () => {
         if (!order?.id) return;
@@ -412,6 +422,8 @@ const OrderPage = () => {
     };
 
     const closeRequestModal = () => {
+        hourlyRequest.reset();
+
         setRequestModalOpen(false);
         setRequestSum("");
         setRequestComment("");
@@ -420,11 +432,19 @@ const OrderPage = () => {
 
     const handleRequestSumChange = (e) => {
         const onlyDigits = e.target.value.replace(/\D/g, "");
+        hourlyRequest.reset();
+
         setRequestSum(onlyDigits);
     };
 
     const submitRegularOrderRequest = useCallback(
-        async ({ orderId, proposedSum, comment, availableAt }) => {
+        async ({
+            orderId,
+            proposedSum,
+            comment,
+            availableAt,
+            hourlyConsent = {},
+        }) => {
             const token = localStorage.getItem("authToken");
 
             if (!token) {
@@ -438,6 +458,8 @@ const OrderPage = () => {
                 {
                     proposedSum,
                     comment,
+                    ...hourlyConsent,
+
                     availableAt: availableAt
                         ? new Date(availableAt).toISOString()
                         : null,
@@ -454,80 +476,47 @@ const OrderPage = () => {
 
             return true;
         },
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [navigate, id, isExpressPage]
+        [navigate, fetchOrderData]
     );
 
     useEffect(() => {
-        if (isExpressPage) return;
-
-        const params = new URLSearchParams(window.location.search);
-        const debtReturn = params.get("debtReturn") === "1";
-        const resumeRequest = params.get("resumeRequest") === "1";
-
-        if (!debtReturn || !resumeRequest) return;
-
-        const pendingRequest = getPendingOrderRequest();
-
-        if (!pendingRequest?.orderId || !pendingRequest?.proposedSum) {
-            params.delete("debtReturn");
-            params.delete("resumeRequest");
-
-            const newUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
-            window.history.replaceState({}, "", newUrl);
-
-            return;
+        if (!userId || isExpressPage) {
+            return undefined;
         }
 
-        if (Number(pendingRequest.orderId) !== Number(id)) {
-            return;
-        }
-
-        let cancelled = false;
-
-        const resume = async () => {
-            try {
-                for (let attempt = 0; attempt < 10; attempt++) {
-                    if (cancelled) return;
-
-                    const profileRes = await axiosInstance.get("/auth/profile");
-                    const debt = Number(profileRes.data?.debt || 0);
-
-                    if (debt <= 0) {
-                        await submitRegularOrderRequest({
-                            orderId: pendingRequest.orderId,
-                            proposedSum: pendingRequest.proposedSum,
-                            comment: pendingRequest.comment || "",
-                            availableAt: pendingRequest.availableAt || null,
-                        });
-
-                        clearPendingOrderRequest();
-
-                        params.delete("debtReturn");
-                        params.delete("resumeRequest");
-
-                        const newUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
-                        window.history.replaceState({}, "", newUrl);
-
-                        return;
-                    }
-
-                    await new Promise((resolve) => setTimeout(resolve, 1500));
-                }
-
-                toast.info("Оплата ещё обрабатывается. Попробуйте отправить запрос ещё раз через пару секунд.");
-            } catch (e) {
-                console.error("resume request after debt payment error:", e);
-                toast.error("Не удалось автоматически отправить запрос после оплаты");
+        const refreshAfterRequest = (
+            event
+        ) => {
+            if (
+                Number(
+                    event.detail?.orderId
+                ) !== Number(id)
+            ) {
+                return;
             }
+
+            void fetchOrderData();
         };
 
-        resume();
+        window.addEventListener(
+            "cargocamp:order-request-sent",
+            refreshAfterRequest
+        );
 
         return () => {
-            cancelled = true;
+            window.removeEventListener(
+                "cargocamp:order-request-sent",
+                refreshAfterRequest
+            );
         };
-    }, [id, isExpressPage, submitRegularOrderRequest]);
+
+    }, [
+        userId,
+        id,
+        isExpressPage,
+        fetchOrderData,
+    ]);
+
 
     const submitRequestFromModal = async () => {
         if (!order?.id) {
@@ -550,7 +539,34 @@ const OrderPage = () => {
             return;
         }
 
+        if (
+            requestSubmitting ||
+            hourlyRequest.loading
+        ) {
+            return;
+        }
+
+        if (
+            hourlyRequest.enabled &&
+            !hourlyRequest.quote
+        ) {
+            await hourlyRequest.loadQuote();
+
+            return;
+        }
+
+        if (!hourlyRequest.ready) {
+            toast.info(
+                "Подтвердите условия почасовой оплаты"
+            );
+
+            return;
+        }
+
         try {
+            const hourlyConsent =
+                hourlyRequest.getPayload();
+
             setRequestSubmitting(true);
 
             const busy =
@@ -585,21 +601,35 @@ const OrderPage = () => {
             const debt = Number(statusRes.data?.debt || 0);
 
             if (debt > 0) {
-                savePendingOrderRequest({
+                const pendingRequest = {
                     orderId: order.id,
                     proposedSum: normalizedSum,
                     comment: requestComment.trim(),
-                    availableAt: requestAvailableAt,
-                });
+
+                    ...hourlyConsent,
+
+                    ...(hourlyRequest.enabled
+                        ? {
+                            hourlyAgreement:
+                                hourlyRequest.quote.agreement,
+                        }
+                        : {}),
+                    availableAt: requestAvailableAt
+                        ? new Date(requestAvailableAt).toISOString()
+                        : null,
+                };
 
                 closeRequestModal();
 
                 openDebtModal({
-                    title: "Есть задолженность по комиссии",
+                    title: "Задолженность",
                     description:
-                        "Чтобы отправить запрос на этот заказ, сначала оплатите задолженность. После оплаты запрос отправится автоматически.",
+                        hourlyConsent.acceptHourlyTerms
+                            ? "Погасите задолженность. После подтверждения оплаты сервер проверит согласованный тариф и автоматически отправит отклик."
+                            : "Погасите задолженность. После подтверждения оплаты отклик отправится автоматически.",
                     amount: debt,
-                    returnPath: `/order/${order.id}?debtReturn=1&resumeRequest=1`,
+                    returnPath: `/order/${order.id}`,
+                    request: pendingRequest,
                 });
 
                 return;
@@ -610,17 +640,25 @@ const OrderPage = () => {
                 proposedSum: normalizedSum,
                 comment: requestComment.trim(),
                 availableAt: requestAvailableAt,
+
+                hourlyConsent,
             });
 
             closeRequestModal();
         } catch (e) {
+            if (
+                hourlyRequest.enabled &&
+                e.response?.status === 409
+            ) {
+                hourlyRequest.reset();
+            }
+
             console.error(e);
             toast.error(e.response?.data?.message || "Ошибка. Попробуйте позже.");
         } finally {
             setRequestSubmitting(false);
         }
     };
-
 
 
     const handleAcceptExpress = async () => {
@@ -854,7 +892,6 @@ const OrderPage = () => {
     const hasDescription = description.length > 0;
 
     const titleText = isExpress ? `Экспресс №${displayId}` : `Заказ №${displayId}`;
-    const routeLabel = isExpress ? "Маршрут" : "Адрес";
 
     const canRequestRegular =
         !isExpress &&
@@ -872,22 +909,43 @@ const OrderPage = () => {
         <div className={`orders-page orders-page--${platform} order-detail-page`}>
             <div className="orders-shell">
 
-                <div className="orders-top glass">
-                    <div className="orders-top-left">
-                        <div className="orders-title">{titleText}</div>
+                <header className="cc-detail-header">
 
-                        <div className="orders-subtitle">
-                            от <b>{creator.username || "пользователя"}</b> •{" "}
-                            {new Date(order.createdAt).toLocaleString()}
-                        </div>
+                    <button
+                        type="button"
+
+                        className="cc-detail-back"
+
+                        onClick={() =>
+                            navigate(-1)
+                        }
+
+                        aria-label="Назад"
+                    >
+                        <ArrowLeft
+                            size={24}
+
+                            strokeWidth={1.9}
+                        />
+                    </button>
+
+                    <div className="cc-detail-header__text">
+
+                        <h1>
+                            {titleText}
+                        </h1>
+
+                        <span>
+            {
+                new Date(
+                    order.createdAt
+                ).toLocaleString("ru-RU")
+            }
+        </span>
+
                     </div>
 
-                    <div className="orders-top-right">
-                        <button className="btn btn-ghost" onClick={() => navigate(-1)}>
-                            Назад
-                        </button>
-                    </div>
-                </div>
+                </header>
 
                 <ul className="orders-list">
                     <li
@@ -914,10 +972,48 @@ const OrderPage = () => {
                             isExpress ? "express-detail-card" : "",
                         ].filter(Boolean).join(" ")}
                     >
+
+                        <div className="cc-detail-intro">
+
+    <span className="cc-detail-category">
+
+        {isExpress
+            ? order.expressType === "taxi"
+                ? "Такси"
+                : "Курьер"
+            : buildServiceLine(order)}
+
+    </span>
+
+                            <div className="cc-detail-amount">
+
+                                {isExpress
+                                    ? `${Number(
+                                        order.proposedSum ?? 0
+                                    ).toLocaleString("ru-RU")} ₽`
+                                    : formatOrderDisplayPrice(order)}
+
+                            </div>
+
+                            <div className="cc-detail-payment">
+
+                                {getPaymentIcon(
+                                    order.paymentType
+                                )}
+
+                                <span>
+            {getPaymentLabel(
+                order.paymentType
+            )}
+        </span>
+
+                            </div>
+
+                        </div>
+
                         <div className="order-head">
                             <div className="order-head-left">
                                 <div className="order-title-row">
-                                    <span className="order-number">{titleText}</span>
 
                                     {Number(order.creatorId) === Number(userId) && (
                                         <span className="badge badge-my-order">Мой заказ</span>
@@ -958,11 +1054,6 @@ const OrderPage = () => {
                                         <span className="badge badge-express-can-take">Можно принять</span>
                                     )}
 
-                                    <span className="v">
-                                        {creator.username || "—"} • рейтинг{" "}
-                                        {creator.rating ? Number(creator.rating).toFixed(1) : "нет"}
-                                    </span>
-
                                     {isExpress && (
                                         <span className="badge badge-courier">
                                             {order.expressType === "taxi" ? "Такси" : "Курьер"}
@@ -983,47 +1074,35 @@ const OrderPage = () => {
                                         <span className="badge badge-courier">Курьер / Такси</span>
                                     )}
                                 </div>
-
-                                <div className="order-meta">
-                                    <span className="muted">
-                                        {creator.username ? `от ${creator.username}` : "от пользователя"} •{" "}
-                                        {new Date(order.createdAt).toLocaleString()}
-                                    </span>
-                                </div>
                             </div>
 
-                            <div className="order-head-right">
-                                <div className="pay-box">
-                                    <span className="pay-icon">{getPaymentIcon(order.paymentType)}</span>
-
-                                    <div className="pay-right">
-                                        <div className="pay-price">
-                                            {Number(order.proposedSum ?? 0).toLocaleString("ru-RU")} ₽
-                                        </div>
-
-                                        <div className="pay-type">{getPaymentLabel(order.paymentType)}</div>
-                                    </div>
-                                </div>
-                            </div>
                         </div>
 
-                        <div className="order-grid">
-                            <div className="order-col">
-                                <div className="kv">
-                                    <span className="k">Категория / Услуга</span>
-                                    <span className="v v-line">{buildServiceLine(order)}</span>
-                                </div>
-                            </div>
+                        {!isExpress && (
+                            <div className="cc-detail-info-row">
 
-                            <div className="order-col">
-                                <div className="kv">
-                                    <span className="k">{routeLabel}</span>
-                                    <span className={`v ${isExpress ? "route-line" : ""}`}>
+                                <MapPin
+                                    size={22}
+
+                                    strokeWidth={1.8}
+
+                                    aria-hidden="true"
+                                />
+
+                                <div className="cc-detail-info-text">
+
+                                    <small>
+                                        Адрес выполнения
+                                    </small>
+
+                                    <strong>
                                         {order.address || "—"}
-                                    </span>
+                                    </strong>
+
                                 </div>
+
                             </div>
-                        </div>
+                        )}
 
                         {orderTiming && (
                             <div
@@ -1056,16 +1135,50 @@ const OrderPage = () => {
                         )}
 
                         {isExpress && (
-                            <div className="express-detail-route">
-                                <div className="kv">
-                                    <span className="k">Точка А</span>
-                                    <span className="v">{order.fromAddress || "—"}</span>
+                            <div className="cc-detail-route">
+
+                                <div className="cc-detail-route__point">
+
+            <span className="cc-detail-route__letter">
+                А
+            </span>
+
+                                    <div className="cc-detail-info-text">
+
+                                        <small>
+                                            Откуда
+                                        </small>
+
+                                        <strong>
+                                            {order.fromAddress || "—"}
+                                        </strong>
+
+                                    </div>
+
                                 </div>
 
-                                <div className="kv">
-                                    <span className="k">Точка Б</span>
-                                    <span className="v">{order.toAddress || "—"}</span>
+                                <div className="cc-detail-route__line" />
+
+                                <div className="cc-detail-route__point">
+
+            <span className="cc-detail-route__letter cc-detail-route__letter--to">
+                Б
+            </span>
+
+                                    <div className="cc-detail-info-text">
+
+                                        <small>
+                                            Куда
+                                        </small>
+
+                                        <strong>
+                                            {order.toAddress || "—"}
+                                        </strong>
+
+                                    </div>
+
                                 </div>
+
                             </div>
                         )}
 
@@ -1126,6 +1239,76 @@ const OrderPage = () => {
                         )}
 
 
+                        <div className="cc-detail-customer">
+
+                            <div className="cc-detail-customer__avatar">
+
+                                <UserRound
+                                    size={26}
+
+                                    strokeWidth={1.7}
+
+                                    aria-hidden="true"
+                                />
+
+                            </div>
+
+                            <div className="cc-detail-customer__text">
+
+                                <small>
+                                    Заказчик
+                                </small>
+
+                                <strong>
+                                    {creator.username ||
+                                        "Пользователь"}
+                                </strong>
+
+                                <div className="cc-detail-customer__rating">
+
+                                    <Star
+                                        size={14}
+
+                                        strokeWidth={1.9}
+
+                                        aria-hidden="true"
+                                    />
+
+                                    <span>
+                {creator.rating
+                    ? Number(
+                        creator.rating
+                    ).toFixed(1)
+                    : "Нет оценок"}
+            </span>
+
+                                </div>
+
+                            </div>
+
+                            <Link
+                                to={`/complaints/${order.creatorId}`}
+
+                                className="cc-detail-customer__complaints"
+
+                                aria-label={
+                                    `Жалобы (${creator.complaintsCount || 0})`
+                                }
+                            >
+                                <FiAlertTriangle
+                                    size={18}
+
+                                    aria-hidden="true"
+                                />
+
+                                <span>
+            {creator.complaintsCount || 0}
+        </span>
+
+                            </Link>
+
+                        </div>
+
                         <div className="order-actions">
                             <Link
                                 to={`/complaints/${order.creatorId}`}
@@ -1151,26 +1334,6 @@ const OrderPage = () => {
                                 />
                             )}
 
-                            {canRequestRegular && (
-                                <button
-                                    className="btn btn-primary"
-                                    onClick={openRequestModal}
-                                    disabled={requestSubmitting}
-                                >
-                                    Запросить выполнение
-                                </button>
-                            )}
-
-                            {canAcceptExpress && (
-                                <button
-                                    className="btn btn-primary"
-                                    onClick={handleAcceptExpress}
-                                    disabled={acceptLoading}
-                                >
-                                    {acceptLoading ? "Принимаем..." : "Принять"}
-                                </button>
-                            )}
-
                             {isExpress && Number(userId) === Number(order.creatorId) && (
                                 <button
                                     className="btn btn-ghost"
@@ -1183,86 +1346,226 @@ const OrderPage = () => {
                     </li>
                 </ul>
 
-                <Modal
-                    appElement={document.getElementById("root")}
-                    isOpen={requestModalOpen}
-                    onRequestClose={closeRequestModal}
-                    contentLabel="Запросить выполнение"
-                    className="request-order-modal"
-                    overlayClassName="request-order-overlay"
-                    parentSelector={() => document.body}
-                >
-                    <div className="request-order-content">
-                        <button
-                            type="button"
-                            className="request-order-close"
-                            onClick={closeRequestModal}
-                            disabled={requestSubmitting}
-                            aria-label="Закрыть"
+                {(canRequestRegular || canAcceptExpress) && (
+                    <div className="cc-detail-footer">
+
+                        <div className="cc-detail-footer__inner">
+
+                            <div className="cc-detail-footer__price">
+
+                                <strong>
+                                    {isExpress
+                                    ? `${Number(
+                                        order.proposedSum ?? 0
+                                    ).toLocaleString("ru-RU")} ₽`
+                                    : formatOrderDisplayPrice(order)}
+                                </strong>
+
+                                <small>
+                                    {getPaymentLabel(
+                                        order.paymentType
+                                    )}
+                                </small>
+
+                            </div>
+
+                            {canRequestRegular && (
+                                <Button
+                                    fullWidth
+
+                                    disabled={requestSubmitting}
+
+                                    onClick={openRequestModal}
+                                >
+                                    Запросить выполнение
+                                </Button>
+                            )}
+
+                            {canAcceptExpress && (
+                                <Button
+                                    fullWidth
+
+                                    loading={acceptLoading}
+
+                                    onClick={handleAcceptExpress}
+                                >
+                                    Принять
+                                </Button>
+                            )}
+
+                        </div>
+
+                    </div>
+                )}
+
+                <BottomSheet
+                    open={requestModalOpen}
+
+                    onClose={closeRequestModal}
+
+                    title={
+                hourlyRequest.quote
+                    ? "Условия оплаты"
+                    : "Запросить выполнение"
+            }
+
+                    busy={
+                requestSubmitting ||
+                hourlyRequest.loading
+            }
+
+                    dismissible={
+                        !requestSubmitting &&
+                        !hourlyRequest.loading
+                    }
+
+                    className="cc-order-request-sheet"
+
+                    footer={
+                        <Button
+                            fullWidth
+
+                            loading={
+                                requestSubmitting ||
+                                hourlyRequest.loading
+                            }
+
+                            disabled={
+                                requestSubmitting ||
+                                hourlyRequest.loading ||
+                                !requestSum ||
+                                (
+                                    hourlyRequest.quote &&
+                                    !hourlyRequest.ready
+                                )
+                            }
+
+                            onClick={submitRequestFromModal}
                         >
-                            ×
-                        </button>
+                            {hourlyRequest.enabled &&
+                                !hourlyRequest.quote
+                                ? "Проверить тариф"
+                                : "Отправить запрос"}
+                        </Button>
+                    }
+                >
+                    <div className="cc-order-request">
 
-                        <h2 className="request-order-title">Запросить выполнение</h2>
+                        {!hourlyRequest.quote && (
+                        <>
+                        <label
+                            className="cc-order-request__label"
+                            htmlFor="detail-request-sum"
+                        >
+                            {hourlyRequest.enabled
+                                ? "Стоимость минимального периода, ₽"
+                                : "Ваша сумма, ₽"}
+                        </label>
 
-                        <p className="request-order-subtitle">
-                            Укажите сумму, за которую готовы выполнить заказ, и при желании добавьте комментарий заказчику.
-                        </p>
-
-                        <div className="request-order-field">
-                            <label>Ваша сумма, ₽</label>
+                        <div className="cc-order-request__price">
 
                             <input
+                                id="detail-request-sum"
+
                                 type="text"
+
                                 inputMode="numeric"
+
                                 pattern="[0-9]*"
+
                                 value={requestSum}
+
                                 onChange={handleRequestSumChange}
-                                placeholder="Например: 2500"
+
+                                placeholder="0"
+
                                 className="request-order-input"
-                                autoFocus
                             />
+
+                            <span>
+                ₽
+            </span>
+
                         </div>
 
-                        <div className="request-order-field">
-                            <label>Комментарий</label>
+                        <textarea
+                            aria-label="Комментарий заказчику"
 
-                            <textarea
-                                value={requestComment}
-                                onChange={(e) => setRequestComment(e.target.value)}
-                                placeholder="Например: могу приехать сегодня после 18:00"
-                                className="request-order-textarea"
-                                rows={4}
-                                maxLength={500}
-                            />
-                        </div>
+                            value={requestComment}
+
+                            onChange={(event) =>
+                                setRequestComment(
+                                    event.target.value
+                                )
+                            }
+
+                            placeholder="Комментарий заказчику (необязательно)"
+
+                            className="request-order-textarea"
+
+                            rows={2}
+
+                            maxLength={500}
+                        />
 
                         <RegularAdvanceTimeField
                             value={requestAvailableAt}
+
                             onChange={setRequestAvailableAt}
                         />
 
-                        <div className="request-order-actions">
-                            <button
-                                type="button"
-                                className="request-order-btn ghost"
-                                onClick={closeRequestModal}
-                                disabled={requestSubmitting}
-                            >
-                                Отмена
-                            </button>
+                        </>
+                        )}
 
-                            <button
-                                type="button"
-                                className="request-order-btn primary"
-                                onClick={submitRequestFromModal}
-                                disabled={requestSubmitting || !requestSum}
+                        {hourlyRequest.quote && (
+                            <div className="cc-hourly-request-step">
+                                <HourlyRequestTerms
+                                    agreement={
+                                        hourlyRequest.quote.agreement
+                                    }
+
+                                    accepted={
+                                        hourlyRequest.accepted
+                                    }
+
+                                    onAcceptedChange={
+                                        hourlyRequest.setAccepted
+                                    }
+
+                                    disabled={
+                                        requestSubmitting ||
+                                        hourlyRequest.loading
+                                    }
+                                />
+
+                                <button
+                                    type="button"
+
+                                    className="cc-hourly-request-back"
+
+                                    disabled={requestSubmitting}
+
+                                    onClick={hourlyRequest.reset}
+                                >
+                                    Изменить сумму
+                                </button>
+                            </div>
+                        )}
+
+                        {hourlyRequest.error && (
+                            <p
+                                role="alert"
+
+                                className="cc-hourly-request-error"
                             >
-                                {requestSubmitting ? "Отправляем..." : "Отправить запрос"}
-                            </button>
-                        </div>
+                                {hourlyRequest.error}
+                            </p>
+                        )}
+
+
                     </div>
-                </Modal>
+
+                </BottomSheet>
 
                 <Modal
                     appElement={document.getElementById("root")}

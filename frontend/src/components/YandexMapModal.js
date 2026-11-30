@@ -4,6 +4,8 @@ import "../styles/YandexMapModal.css";
 import {
     getOrderCoordinatesForMap,
 } from "../utils/orderNavigation";
+import { Button } from "./ui";
+import { LocateFixed } from "lucide-react";
 
 const EMPTY_ORDERS = Object.freeze([]);
 
@@ -109,6 +111,8 @@ export default function YandexMapModal({
                                            showOrders = false,
                                            orders = EMPTY_ORDERS,
                                            currentUserId = null,
+                                           embedded = false,
+                                           onOrderSelect,
                                        }) {
     const apiKey = process.env.REACT_APP_YANDEX_API_KEY;
 
@@ -152,15 +156,18 @@ export default function YandexMapModal({
     }, [validInitialCoords]);
 
     useEffect(() => {
-        if (!isOpen) return;
+        if (!isOpen || embedded) return;
 
-        const prevOverflow = document.body.style.overflow;
+        const prevOverflow =
+            document.body.style.overflow;
+
         document.body.style.overflow = "hidden";
 
         return () => {
-            document.body.style.overflow = prevOverflow;
+            document.body.style.overflow =
+                prevOverflow;
         };
-    }, [isOpen]);
+    }, [isOpen, embedded]);
 
     const reverseGeocode = useCallback(async (lat, lng) => {
         const ymaps = ymapsRef.current;
@@ -250,13 +257,38 @@ export default function YandexMapModal({
             const requestId = ++reverseRequestIdRef.current;
 
             if (!userPlacemarkRef.current) {
+                const locationOptions = showOrders
+                    ? {
+                        draggable: false,
+
+                        iconLayout:
+                            ymaps.templateLayoutFactory.createClass(
+                                '<div class="cc-map-user-location">' +
+                                '<div class="cc-map-user-location__halo"></div>' +
+                                '<div class="cc-map-user-location__dot"></div>' +
+                                '</div>'
+                            ),
+
+                        iconShape: {
+                            type: "Circle",
+                            coordinates: [0, 0],
+                            radius: 32,
+                        },
+
+                        openBalloonOnClick: false,
+                        openHintOnHover: false,
+
+                        zIndex: 50,
+                    }
+                    : {
+                        draggable: true,
+                        preset: "islands#redIcon",
+                    };
+
                 const placemark = new ymaps.Placemark(
                     [lat, lng],
                     {},
-                    {
-                        draggable: true,
-                        preset: "islands#redIcon",
-                    }
+                    locationOptions
                 );
 
                 userPlacemarkRef.current = placemark;
@@ -310,6 +342,10 @@ export default function YandexMapModal({
                 );
             }
 
+            if (showOrders) {
+                return;
+            }
+
             const address = await reverseGeocode(lat, lng);
 
             /*
@@ -328,8 +364,37 @@ export default function YandexMapModal({
                 address,
             });
         },
-        [reverseGeocode]
+        [reverseGeocode, showOrders]
     );
+
+    const recenterUserLocation = useCallback(() => {
+        const map = mapRef.current;
+
+        if (!map || !mapReady) return;
+
+        const coords =
+            userPlacemarkRef.current
+                ?.geometry
+                ?.getCoordinates() ||
+            validInitialCoords;
+
+        if (!coords) return;
+
+        const location = getValidCoordinates(
+            coords[0],
+            coords[1]
+        );
+
+        if (!location) return;
+
+        map.setCenter(
+            location,
+            Math.max(map.getZoom(), 14),
+            {
+                duration: 350,
+            }
+        );
+    }, [mapReady, validInitialCoords]);
 
     const renderOrders = useCallback(() => {
         const map = mapRef.current;
@@ -346,6 +411,32 @@ export default function YandexMapModal({
         collection.removeAll();
 
         if (!showOrders || safeOrders.length === 0) return;
+
+        const PriceLayout =
+            ymaps.templateLayoutFactory.createClass(
+                '<div class="cc-map-price-pin ' +
+                '$[properties.priceClass]">' +
+                '{% if properties.isTaxi %}' +
+                '<svg class="cc-map-pin-icon" viewBox="0 0 24 24" ' +
+                'fill="none" stroke="currentColor" stroke-width="1.8" ' +
+                'stroke-linecap="round" stroke-linejoin="round" ' +
+                'aria-hidden="true">' +
+                '<path d="M5 17h14v-7l-3-5H8l-3 5z"/>' +
+                '<path d="M5 10h14M5 17v3M19 17v3M8 14h1M15 14h1"/>' +
+                '</svg>' +
+                '{% endif %}' +
+                '{% if properties.isCourier %}' +
+                '<svg class="cc-map-pin-icon" viewBox="0 0 24 24" ' +
+                'fill="none" stroke="currentColor" stroke-width="1.8" ' +
+                'stroke-linecap="round" stroke-linejoin="round" ' +
+                'aria-hidden="true">' +
+                '<path d="M3 7l9-5 9 5v10l-9 5-9-5z"/>' +
+                '<path d="M3 7l9 5 9-5M12 12v10M7 4.8l9 5"/>' +
+                '</svg>' +
+                '{% endif %}' +
+                '$[properties.priceLabel]' +
+                '</div>'
+            );
 
         safeOrders.forEach((order) => {
             const coords =
@@ -370,6 +461,106 @@ export default function YandexMapModal({
             const isOwnOrder =
                 currentUserId &&
                 Number(order.creatorId) === Number(currentUserId);
+
+            if (onOrderSelect) {
+                const amount = Number(order.proposedSum);
+
+                const priceLabel =
+                    Number.isFinite(amount) && amount >= 0
+                        ? amount.toLocaleString("ru-RU", {
+                            maximumFractionDigits: 2,
+                        }) + " ₽"
+                        : "Цена не указана";
+
+                const promoted = Boolean(
+                    order.is_recommended ||
+                    order.is_highlighted
+                );
+
+                const social = order.mapSocialDiscount === true;
+
+                const expressType = String(
+                    order.expressType || ""
+                ).trim().toLowerCase();
+
+                const isTaxi =
+                    Boolean(order.express) &&
+                    expressType === "taxi";
+
+                const isCourier =
+                    Boolean(order.express) &&
+                    expressType === "courier";
+
+                const priceClass = [
+                    promoted
+                        ? "cc-map-price-pin--priority"
+                        : social
+                            ? "cc-map-price-pin--social"
+                            : isTaxi
+                                ? "cc-map-price-pin--taxi"
+                                : isCourier
+                                    ? "cc-map-price-pin--courier"
+                                    : "cc-map-price-pin--normal",
+
+                    promoted && social
+                        ? "cc-map-price-pin--combined"
+                        : "",
+
+                    isOwnOrder
+                        ? "cc-map-price-pin--own"
+                        : "",
+                ].filter(Boolean).join(" ");
+
+                const width = Math.max(
+                    64,
+                    Math.min(
+                        180,
+                        priceLabel.length * 8 +
+                            22 +
+                            (isTaxi || isCourier ? 22 : 0) +
+                            (promoted && social ? 12 : 0)
+                    )
+                );
+
+                const pricePlacemark = new ymaps.Placemark(
+                    coords,
+                    {
+                        hintContent: title,
+                        priceLabel,
+                        priceClass,
+                        isTaxi,
+                        isCourier,
+                    },
+                    {
+                        iconLayout: PriceLayout,
+
+                        iconShape: {
+                            type: "Rectangle",
+                            coordinates: [
+                                [-width / 2, -36],
+                                [width / 2, 0],
+                            ],
+                        },
+
+                        openBalloonOnClick: false,
+                        openHintOnHover: false,
+
+                        zIndex: promoted
+                            ? 300
+                            : social
+                                ? 200
+                                : 100,
+                    }
+                );
+
+                pricePlacemark.events.add("click", event => {
+                    event.stopPropagation();
+                    onOrderSelect(order);
+                });
+
+                collection.add(pricePlacemark);
+                return;
+            }
 
             const orderUrl = order.express
                 ? `/express-order/${order.expressId}`
@@ -439,9 +630,20 @@ export default function YandexMapModal({
                 placemarkOptions
             );
 
+            if (onOrderSelect) {
+                placemark.options.set(
+                    "openBalloonOnClick",
+                    false
+                );
+
+                placemark.events.add("click", () => {
+                    onOrderSelect(order);
+                });
+            }
+
             collection.add(placemark);
         });
-    }, [safeOrders, showOrders, currentUserId]);
+    }, [safeOrders, showOrders, currentUserId, onOrderSelect]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -526,6 +728,10 @@ export default function YandexMapModal({
                 }
 
                 const clickHandler = async (event) => {
+                    if (showOrders) {
+                        return;
+                    }
+
                     const coords = event.get("coords");
 
                     if (!coords || coords.length < 2) {
@@ -661,6 +867,7 @@ export default function YandexMapModal({
         apiKey,
         initialCenter,
         hasInitialCoords,
+        showOrders,
         setPickedPoint,
         tryCenterByBrowserLocation,
     ]);
@@ -682,6 +889,130 @@ export default function YandexMapModal({
     ]);
 
     if (!isOpen) return null;
+
+    if (embedded) {
+        return (
+            <div className="cc-embedded-map">
+
+                <p className="cc-embedded-map__hint">
+                    {showOrders
+                        ? "Нажмите на ценник, чтобы посмотреть заказ."
+                        : "Нажмите на карту или переместите метку, чтобы указать местоположение."}
+                </p>
+
+                <div className="cc-embedded-map__container">
+
+                    <div
+                        ref={mapNodeRef}
+                        className="cc-embedded-map__canvas"
+                        aria-label="Яндекс.Карта"
+                    />
+
+                    {showOrders && (
+                        <button
+                            type="button"
+                            className="cc-map-recenter"
+                            aria-label="Моё местоположение"
+                            title="Моё местоположение"
+                            disabled={
+                                !mapReady ||
+                                !validInitialCoords
+                            }
+                            onClick={recenterUserLocation}
+                        >
+                            <LocateFixed
+                                size={23}
+                                strokeWidth={2}
+                                aria-hidden="true"
+                            />
+                        </button>
+                    )}
+
+                    {loading && (
+                        <div
+                            className="cc-embedded-map__loading"
+                            role="status"
+                        >
+                            Загрузка карты...
+                        </div>
+                    )}
+
+                </div>
+
+                {error && (
+                    <div
+                        className="cc-ui-error"
+                        role="alert"
+                    >
+                        {error}
+                    </div>
+                )}
+
+
+                {showOrders ? (
+                    <div className="cc-map-legend">
+                        <span>
+                            <i className="cc-map-legend__normal" />
+                            Обычные
+                        </span>
+
+                        <span>
+                            <i className="cc-map-legend__priority" />
+                            Приоритетные
+                        </span>
+
+                        <span>
+                            <i className="cc-map-legend__social" />
+                            Льготные
+                        </span>
+
+                        <span>
+                            <i className="cc-map-legend__taxi" />
+                            Такси
+                        </span>
+
+                        <span>
+                            <i className="cc-map-legend__courier" />
+                            Курьеры
+                        </span>
+                    </div>
+                ) : (
+                    <>
+                        <div className="cc-embedded-map__address">
+
+                <span>
+                    Выбранное местоположение
+                </span>
+
+                    <strong>
+                        {picked?.address ||
+                            "Укажите точку на карте"}
+                    </strong>
+
+                </div>
+
+                <Button
+                    fullWidth
+                    disabled={
+                        !picked ||
+                        loading ||
+                        !!error ||
+                        picked.address ===
+                        "Определяем адрес…"
+                    }
+                    onClick={() =>
+                        onPick?.(picked)
+                    }
+                >
+                    Подтвердить местоположение
+                </Button>
+                    </>
+                )}
+
+
+            </div>
+        );
+    }
 
     return createPortal(
         <div

@@ -446,3 +446,210 @@
         background: #142238;
     }
 }
+
+/* CargoCamp — graphite dark appearance */
+
+@media (prefers-color-scheme: dark) {
+
+    html .cc-my-orders.cc-my-orders-modern {
+
+        --bg1: var(--cc-bg);
+        --bg2: var(--cc-bg);
+
+        --text: var(--cc-text);
+        --muted: var(--cc-muted);
+
+        --glass: var(--cc-surface-soft);
+        --glass-strong: var(--cc-surface-raised);
+        --glass-border: var(--cc-border);
+
+        --primary: var(--cc-primary);
+        --primary-soft: var(--cc-primary-soft);
+
+        background: var(--cc-bg);
+
+        color: var(--cc-text);
+    }
+
+    /* Верхняя панель */
+
+    html .cc-my-orders.cc-my-orders-modern
+    [class*="_topBar__"] {
+        background: transparent;
+
+        border: 0;
+        box-shadow: none;
+    }
+
+    /* Обе категории заказов — единая стилистика */
+
+    html .cc-my-orders.cc-my-orders-modern
+    [class*="_createButton__"] {
+
+        color: #17191d;
+        background: #e5e7eb;
+
+        border: 1px solid #e5e7eb;
+        border-radius: 14px;
+
+        box-shadow: none;
+    }
+
+    html .cc-my-orders.cc-my-orders-modern
+    [class*="_createButton__"]:hover {
+
+        color: #17191d;
+        background: #f3f4f6;
+
+        border-color: #f3f4f6;
+    }
+
+    html .cc-my-orders.cc-my-orders-modern
+    [class*="_expressButton__"] {
+
+        color: #e5e7eb;
+        background: #303640;
+
+        border: 1px solid #414650;
+        border-radius: 14px;
+
+        box-shadow: none;
+    }
+
+    html .cc-my-orders.cc-my-orders-modern
+    [class*="_expressButton__"]:hover {
+
+        background: #3a424e;
+
+        border-color: #69717e;
+    }
+
+    html .cc-my-orders.cc-my-orders-modern
+    [class*="_expressButton__"] > svg {
+        color: #c5d6ef;
+    }
+
+    /* Сохраняем индикацию новых откликов */
+
+    html .cc-my-orders.cc-my-orders-modern
+    [class*="_newRequest__"] {
+        border-color: #eacb86;
+
+        box-shadow:
+                0 0 0 2px rgba(234, 203, 134, 0.22);
+    }
+
+    /* Карточки — без синих и зелёных градиентов */
+
+    html .cc-my-orders.cc-my-orders-modern
+    :is(
+        [class*="_orderCard__"],
+        [class*="_orderCardExpress__"],
+        [class*="_noOrders__"]
+    ) {
+
+        color: var(--cc-text);
+
+        background: var(--cc-surface-soft);
+
+        border: 1px solid var(--cc-border);
+
+        box-shadow: none;
+    }
+
+    html .cc-my-orders.cc-my-orders-modern
+    :is(
+        [class*="_orderCard__"],
+        [class*="_orderCardExpress__"]
+    ):hover {
+        background: var(--cc-surface-soft);
+
+        box-shadow: none;
+    }
+
+    /* Стоимость */
+
+    html .cc-my-orders.cc-my-orders-modern
+    :is(
+        [class*="_financeBadge__"],
+        [class*="_financeBadgeExpress__"]
+    ) {
+        background: transparent;
+
+        border: 0;
+
+        box-shadow: none;
+    }
+
+    html .cc-my-orders.cc-my-orders-modern
+    [class*="_financePrice__"],
+
+    html .cc-my-orders.cc-my-orders-modern
+    [class*="_financeBadgeExpress__"]
+    [class*="_financePrice__"] {
+
+        color: var(--cc-text);
+    }
+
+    html .cc-my-orders.cc-my-orders-modern
+    [class*="_financeType__"] {
+
+        color: var(--cc-muted);
+    }
+
+    /* Дополнительные блоки */
+
+    html .cc-my-orders.cc-my-orders-modern
+    :is(
+        [class*="_metaItem__"],
+        [class*="_routeBox__"]
+    ) {
+        background: transparent;
+
+        border: 0;
+
+        box-shadow: none;
+    }
+
+    html .cc-my-orders.cc-my-orders-modern
+    [class*="_section__"] {
+
+        background: var(--cc-surface);
+
+        border-color: var(--cc-border);
+    }
+
+    html .cc-my-orders.cc-my-orders-modern
+    [class*="_execCard__"] {
+
+        background: var(--cc-surface-soft);
+
+        border-color: var(--cc-border);
+    }
+
+    html .cc-my-orders.cc-my-orders-modern
+    :is(
+        [class*="_orderTypeExpress__"],
+        [class*="_routeValueExpress__"]
+    ) {
+
+        color: var(--cc-text);
+    }
+
+    html .cc-my-orders.cc-my-orders-modern
+    [class*="_linkButton__"] {
+
+        color: var(--cc-info);
+    }
+
+    html .cc-my-orders.cc-my-orders-modern
+    [class*="_ghostBtn__"] {
+
+        color: var(--cc-on-primary);
+
+        background: var(--cc-primary);
+
+        border-color: var(--cc-primary);
+    }
+
+}

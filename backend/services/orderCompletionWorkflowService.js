@@ -2,8 +2,22 @@
 const { Op } = require("sequelize");
 
 const {
+    buildHourlyPayablePrice,
+    getOrderPayablePriceKopecks,
+} = require("./orderPayablePriceService");
+
+const {
+    assertHourlyContractAgreement,
+} = require("./hourlyContractEvidenceService");
+
+const {
+    buildAgreedPriceEvidence,
+} = require("./completionActEvidenceService");
+
+const {
     sequelize,
     Order,
+    Contract,
     Dispute,
     OrderChangeRequest,
     OrderCompletionDecision,
@@ -135,10 +149,14 @@ function parseCash(order, completion) {
         throw fail(400, "Укажите состояние оплаты");
     }
 
-    const fullAmount =
-        Number(order.finalPriceKopecks) > 0
-            ? Number(order.finalPriceKopecks)
-            : Math.round(Number(order.proposedSum || 0) * 100);
+    let fullAmount;
+
+    try {
+        fullAmount =
+            getOrderPayablePriceKopecks(order);
+    } catch (error) {
+        throw fail(409, error.message);
+    }
 
     if (
         !Number.isSafeInteger(fullAmount) ||
@@ -169,6 +187,264 @@ function parseCash(order, completion) {
         cashStatus,
         cashAmountKopecks: amount,
     };
+}
+
+async function validateHourlyPriceEvidence(
+    order,
+    transaction,
+    { required = true } = {}
+) {
+    try {
+        const assignment = await Contract.findOne({
+            where: {
+                orderId: order.id,
+                type: "verified_assignment",
+            },
+            order: [
+                ["version", "DESC"],
+                ["id", "DESC"],
+            ],
+            transaction,
+        });
+
+        const agreement =
+            assertHourlyContractAgreement(
+                order,
+                assignment
+            );
+
+        if (!agreement) {
+            if (
+                required ||
+                order.hourlySettlement != null ||
+                order.settledPriceKopecks != null
+            ) {
+                throw new Error(
+                    "Почасовые условия отсутствуют"
+                );
+            }
+
+            return null;
+        }
+
+        const evidence =
+            await buildAgreedPriceEvidence(
+                order,
+                assignment,
+                transaction
+            );
+
+        return {
+            agreement,
+            agreedPriceKopecks:
+                evidence.finalPrice,
+        };
+    } catch (error) {
+        if (error.httpStatus) {
+            throw error;
+        }
+
+        // Не маскируем ошибки Sequelize
+        // под обычный бизнес-конфликт.
+        if (
+            error.name?.startsWith("Sequelize")
+        ) {
+            throw error;
+        }
+
+        throw fail(409, error.message);
+    }
+}
+
+function readFrozenHourlySettlement(order) {
+    if (
+        !order.workStartedAt ||
+        !order.workEndedAt ||
+        Number(order.workEndedBy) !==
+            Number(order.executorId) ||
+        order.hourlySettlement == null ||
+        order.settledPriceKopecks == null
+    ) {
+        throw fail(
+            409,
+            "Окончательный почасовой расчёт не зафиксирован"
+        );
+    }
+
+    try {
+        return {
+            orderId: Number(order.id),
+
+            workStartedAt:
+                order.workStartedAt,
+
+            workEndedAt:
+                order.workEndedAt,
+
+            hourlySettlement:
+                order.hourlySettlement,
+
+            settledPriceKopecks:
+                getOrderPayablePriceKopecks(order),
+        };
+    } catch (error) {
+        throw fail(409, error.message);
+    }
+}
+
+async function validateCompletionPriceIntegrity(
+    order,
+    transaction
+) {
+    const evidence =
+        await validateHourlyPriceEvidence(
+            order,
+            transaction,
+            { required: false }
+        );
+
+    if (!evidence) {
+        return null;
+    }
+
+    return readFrozenHourlySettlement(order);
+}
+
+async function freezeHourlySettlement({
+    orderId,
+    userId,
+}) {
+    return sequelize.transaction(async (transaction) => {
+        const order = await Order.findByPk(orderId, {
+            transaction,
+            lock: transaction.LOCK.UPDATE,
+        });
+
+        if (!order) {
+            throw fail(404, "Заказ не найден");
+        }
+
+        if (roleOf(order, userId) !== "executor") {
+            throw fail(
+                403,
+                "Зафиксировать завершение может только исполнитель"
+            );
+        }
+
+        if (
+            order.paymentType !== "cash" ||
+            order.hourlyAgreement == null
+        ) {
+            throw fail(
+                409,
+                "Заказ не поддерживает почасовое завершение"
+            );
+        }
+
+        if (
+            order.status !== "active" &&
+            order.status !== "completed"
+        ) {
+            throw fail(
+                409,
+                "Заказ не находится в работе"
+            );
+        }
+
+        const {
+            agreement,
+            agreedPriceKopecks,
+        } = await validateHourlyPriceEvidence(
+            order,
+            transaction
+        );
+
+        if (
+            order.workEndedAt != null ||
+            order.hourlySettlement != null ||
+            order.settledPriceKopecks != null
+        ) {
+            return {
+                ...readFrozenHourlySettlement(order),
+                changed: false,
+            };
+        }
+
+        if (
+            order.status !== "active" ||
+            !order.workStartedAt ||
+            completedIds(order).length > 0
+        ) {
+            throw fail(
+                409,
+                "Некорректное состояние завершения работы"
+            );
+        }
+
+        const pendingChange =
+            await OrderChangeRequest.findOne({
+                where: {
+                    orderId: order.id,
+                    status: {
+                        [Op.in]: [
+                            "pending",
+                            "approved_pending_agreement",
+                        ],
+                    },
+                },
+                transaction,
+            });
+
+        if (pendingChange) {
+            throw fail(
+                409,
+                "Сначала завершите согласование дополнительных работ"
+            );
+        }
+
+        // Sequelize DATE без указания точности
+        // сохраняет время с точностью до секунды.
+        //
+        // Используем одинаковое значение в колонке
+        // workEndedAt и неизменяемом JSON расчёта.
+        const now = new Date(
+            Math.floor(Date.now() / 1000) * 1000
+        );
+
+        let settlement;
+
+        try {
+            settlement = buildHourlyPayablePrice({
+                agreement,
+                agreedPriceKopecks,
+
+                workStartedAt:
+                    order.workStartedAt,
+
+                workEndedAt: now,
+            });
+        } catch (error) {
+            throw fail(409, error.message);
+        }
+
+        order.workEndedAt = now;
+        order.workEndedBy = userId;
+
+        order.hourlySettlement = settlement;
+
+        order.settledPriceKopecks =
+            settlement.payablePriceKopecks;
+
+        const result =
+            readFrozenHourlySettlement(order);
+
+        await order.save({ transaction });
+
+        return {
+            ...result,
+            changed: true,
+        };
+    });
 }
 
 async function submitInitialCompletion({
@@ -203,6 +479,11 @@ async function submitInitialCompletion({
                     "Обнаружено несогласованное состояние подтверждения"
                 );
             }
+
+            await validateCompletionPriceIntegrity(
+                order,
+                transaction
+            );
 
             return {
                 orderId,
@@ -247,6 +528,31 @@ async function submitInitialCompletion({
             );
         }
 
+        // Заказчик принимает результат после того,
+        // как исполнитель подтвердил выполнение.
+        if (role === "creator") {
+            const executorDecision =
+                await OrderCompletionDecision.findOne({
+                    where: {
+                        orderId,
+                        userId: Number(order.executorId),
+                    },
+                    transaction,
+                });
+
+            if (
+                !completedIds(order).includes(
+                    Number(order.executorId)
+                ) ||
+                executorDecision?.partyRole !== "executor"
+            ) {
+                throw fail(
+                    409,
+                    "Дождитесь подтверждения выполнения работы исполнителем"
+                );
+            }
+        }
+
         const qualityDecision = role === "creator"
             ? completion.qualityDecision
             : null;
@@ -280,8 +586,26 @@ async function submitInitialCompletion({
             await assertNoActiveDispute(orderId, transaction);
         }
 
-        const cash = parseCash(order, completion);
         const now = new Date();
+
+        const frozenSettlement =
+            await validateCompletionPriceIntegrity(
+                order,
+                transaction
+            );
+
+        if (
+            frozenSettlement &&
+            completion.acceptedPriceKopecks !==
+                frozenSettlement.settledPriceKopecks
+        ) {
+            throw fail(
+                409,
+                "Подтвердите зафиксированную стоимость заказа"
+            );
+        }
+
+        const cash = parseCash(order, completion);
 
         // Гарантийные выплаты отключены.
         // Завершение заказа не разрешает и не
@@ -313,7 +637,13 @@ async function submitInitialCompletion({
 
         order.completedBy = [...new Set([...ids, userId])];
 
-        if (order.workStartedAt && !order.workEndedAt) {
+        // Время окончания фиксирует исполнитель.
+        // Ранее сохранённые значения не изменяем.
+        if (
+            role === "executor" &&
+            order.workStartedAt &&
+            !order.workEndedAt
+        ) {
             order.workEndedAt = now;
             order.workEndedBy = userId;
         }
@@ -443,6 +773,11 @@ async function submitCorrectionAction({
             throw fail(400, "Неизвестное действие");
         }
 
+        await validateCompletionPriceIntegrity(
+            order,
+            transaction
+        );
+
         await OrderCompletionCorrection.create(
             {
                 orderId,
@@ -476,6 +811,7 @@ async function submitCorrectionAction({
 
 module.exports = {
     getCompletionPhase,
+    freezeHourlySettlement,
     submitInitialCompletion,
     submitCorrectionAction,
 };

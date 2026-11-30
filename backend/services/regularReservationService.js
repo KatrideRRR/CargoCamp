@@ -1,6 +1,14 @@
 const { Op } = require("sequelize");
 
 const {
+    resolveHourlyRequestAgreement,
+} = require("./hourlyRequestConsentService");
+
+const {
+    assertHourlyPartiesVerified,
+} = require("./hourlyIdentityGuard");
+
+const {
     sequelize,
     Order,
     ExpressOrder,
@@ -43,6 +51,7 @@ async function reserveRegularOrder({
                                        orderId,
                                        creatorId,
                                        executorId,
+                                       acceptedHourlyTermsHash = null,
                                    }) {
     const ids = [
         Number(orderId),
@@ -254,6 +263,42 @@ async function reserveRegularOrder({
             );
         }
 
+        const hourlyAgreement =
+            resolveHourlyRequestAgreement({
+                orderId: order.id,
+                request,
+                acceptedHourlyTermsHash,
+            });
+
+        if (hourlyAgreement) {
+            if (order.paymentType !== "cash") {
+                throw reservationError(
+                    409,
+                    "Почасовой заказ требует прямой оплаты"
+                );
+            }
+
+            await assertHourlyPartiesVerified({
+                order,
+
+                executorId,
+
+                transaction,
+            });
+        }
+
+        if (
+            order.hourlySettlement != null ||
+            order.settledPriceKopecks != null
+        ) {
+            throw reservationError(
+                409,
+                "У заказа уже сохранён окончательный расчёт"
+            );
+        }
+
+        order.hourlyAgreement = hourlyAgreement;
+
         order.executorId = Number(executorId);
         order.status = "reserved";
         order.finalPriceKopecks = priceKopecks;
@@ -383,6 +428,7 @@ async function cancelRegularReservation({
         order.status = "pending";
         order.executorId = null;
         order.finalPriceKopecks = 0;
+        order.hourlyAgreement = null;
 
         order.reservationSourceOrderId = null;
         order.reservationAvailableAt = null;

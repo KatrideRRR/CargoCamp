@@ -1,0 +1,288 @@
+/* CargoCamp — Modern Chat */
+
+html .chat-page,
+html .chat-page--web {
+    background: var(--cc-surface);
+    color: var(--cc-text);
+}
+
+html .chat-page .chat-container,
+html .chat-page--android .chat-container,
+html .chat-page .chat-messages {
+    background: var(--cc-surface);
+    color: var(--cc-text);
+}
+
+html .chat-page .chat-header,
+html .chat-page--ios .chat-header,
+html .chat-page .chat-input-container,
+html .chat-page--ios .chat-input-container {
+    background: var(--cc-surface);
+    color: var(--cc-text);
+    border-color: var(--cc-border);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+html .chat-page .chat-header-title,
+html .chat-page .chat-order-title {
+    color: var(--cc-text);
+    letter-spacing: -0.025em;
+}
+
+html .chat-page .chat-header-subtitle {
+    color: var(--cc-muted);
+}
+
+html .chat-page .chat-back-button,
+html .chat-page .chat-compose-reply-close {
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+    box-shadow: none;
+}
+
+html .chat-page .chat-avatar,
+html .chat-page .chat-message-avatar {
+    background: var(--cc-surface-soft);
+    border-color: var(--cc-border);
+}
+
+html .chat-page .chat-avatar-placeholder {
+    background: var(--cc-primary-soft);
+    color: var(--cc-primary);
+}
+
+/* Карточка заказа */
+
+html .chat-page .chat-order-card {
+    background: var(--cc-surface-soft);
+    border: 1px solid var(--cc-border);
+    border-radius: 20px;
+    box-shadow: none;
+}
+
+html .chat-page .chat-order-main {
+    background: transparent;
+    color: var(--cc-text);
+}
+
+html .chat-page .chat-order-btn.route,
+html .chat-page .chat-order-btn.call {
+    background: var(--cc-primary-soft);
+    color: var(--cc-primary);
+    box-shadow: none;
+    font-weight: 650;
+}
+
+html .chat-page .chat-order-btn.dispute {
+    font-weight: 650;
+}
+
+html .chat-page .chat-order-status {
+    background: var(--cc-primary-soft);
+    color: var(--cc-primary);
+}
+
+html .chat-page .chat-order-status.status-active,
+html .chat-page .chat-order-status.status-completed {
+    background: rgba(34, 197, 94, 0.12);
+    color: #15803d;
+}
+
+html .chat-page .chat-order-status.status-expired {
+    background: rgba(239, 68, 68, 0.12);
+    color: #dc2626;
+}
+
+html .chat-page .chat-order-status.status-pending_payment {
+    background: rgba(245, 158, 11, 0.12);
+    color: #b45309;
+}
+
+/* Переписка */
+
+html .chat-page .chat-date-pill {
+    background: var(--cc-surface-soft);
+    color: var(--cc-muted);
+    border-color: var(--cc-border);
+    box-shadow: none;
+    font-weight: 600;
+}
+
+html .chat-page .chat-message {
+    box-shadow: none;
+}
+
+html .chat-page .chat-message-sent {
+    background: var(--cc-primary-soft);
+    color: var(--cc-text);
+    border: 1px solid transparent;
+}
+
+html .chat-page .chat-message-received {
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+    border: 1px solid var(--cc-border);
+}
+
+html .chat-page .chat-message-sent p,
+html .chat-page .chat-message-received p {
+    color: var(--cc-text);
+}
+
+html .chat-page .chat-message-sent .chat-message-time,
+html .chat-page .chat-message-received .chat-message-time {
+    color: var(--cc-muted);
+    font-weight: 500;
+}
+
+html .chat-page .chat-checks,
+html .chat-page .chat-message-sent .chat-checks {
+    color: var(--cc-primary);
+}
+
+/* Цитаты и ответы */
+
+html .chat-page .chat-reply-quote,
+html .chat-page .chat-compose-reply .chat-reply-quote {
+    background: var(--cc-surface);
+    border-left-color: var(--cc-primary);
+}
+
+html .chat-page button.chat-reply-quote:hover {
+    background: var(--cc-primary-soft);
+}
+
+html .chat-page .chat-reply-quote-author,
+html .chat-page .chat-reply-action {
+    color: var(--cc-primary);
+}
+
+html .chat-page .chat-reply-quote-text {
+    color: var(--cc-muted);
+}
+
+html .chat-page .chat-message-highlight .chat-message {
+    outline-color: var(--cc-primary);
+}
+
+/* Поле отправки */
+
+html .chat-page .chat-input,
+html .chat-page .chat-input:focus {
+    background: var(--cc-surface-soft);
+    border-color: var(--cc-border);
+    color: var(--cc-text);
+    box-shadow: none;
+}
+
+html .chat-page .chat-input:focus {
+    border-color: var(--cc-primary);
+}
+
+html .chat-page .chat-input::placeholder {
+    color: var(--cc-muted);
+}
+
+html .chat-page .chat-send-button {
+    background: var(--cc-primary);
+    color: var(--cc-on-primary);
+    box-shadow: none;
+}
+
+html .chat-page .chat-send-button:disabled {
+    background: var(--cc-primary-soft);
+    color: var(--cc-muted);
+    opacity: 0.65;
+}
+
+html .chat-page .chat-loading,
+html .chat-page .chat-empty,
+html .chat-page .chat-empty small {
+    color: var(--cc-muted);
+}
+
+html .chat-page .chat-error {
+    color: #dc2626;
+}
+
+html .chat-page .chat-messages {
+    scrollbar-color: var(--cc-border) transparent;
+}
+
+html .chat-page .chat-messages::-webkit-scrollbar-thumb {
+    background: var(--cc-border);
+}
+
+/* Споры: сохраняем существующую механику окна */
+
+html .chat-dispute-modal {
+    background: var(--cc-surface);
+    color: var(--cc-text);
+    border: 1px solid var(--cc-border);
+}
+
+html .chat-dispute-content,
+html .chat-dispute-title,
+html .chat-dispute-group label {
+    color: var(--cc-text);
+}
+
+html .chat-dispute-order {
+    color: var(--cc-muted);
+}
+
+html .chat-dispute-close,
+html .chat-dispute-cancel {
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+}
+
+html .chat-dispute-input,
+html .chat-dispute-textarea,
+html .chat-dispute-input option {
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+    border-color: var(--cc-border);
+}
+
+html .chat-dispute-input:focus,
+html .chat-dispute-textarea:focus {
+    background: var(--cc-surface-soft);
+    border-color: var(--cc-primary);
+    box-shadow: none;
+}
+
+html .chat-dispute-input::placeholder,
+html .chat-dispute-textarea::placeholder {
+    color: var(--cc-muted);
+}
+
+html .chat-dispute-submit {
+    background: var(--cc-primary);
+    color: var(--cc-on-primary);
+    box-shadow: none;
+}
+
+@media (prefers-color-scheme: dark) {
+    html .chat-page .chat-order-status.status-active,
+    html .chat-page .chat-order-status.status-completed {
+        color: #86efac;
+    }
+
+    html .chat-page .chat-order-status.status-expired,
+    html .chat-page .chat-error {
+        color: #fca5a5;
+    }
+
+    html .chat-page .chat-order-status.status-pending_payment {
+        color: #fcd34d;
+    }
+}
+
+@media (min-width: 769px) {
+    html .chat-page .chat-container {
+        border: 1px solid var(--cc-border);
+        box-shadow: none;
+    }
+}

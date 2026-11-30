@@ -1,6 +1,15 @@
 const { Op } = require("sequelize");
 
 const {
+    resolveHourlyRequestAgreement,
+    resolveReservedHourlyAgreement,
+} = require("./hourlyRequestConsentService");
+
+const {
+    assertHourlyPartiesVerified,
+} = require("./hourlyIdentityGuard");
+
+const {
     sequelize,
     Order,
     ExpressOrder,
@@ -57,6 +66,7 @@ async function assignCashRegularOrder({
                                           actorUserId,
                                           executorId,
                                           activation = false,
+                                          acceptedHourlyTermsHash = null,
                                       }) {
     const id = Number(orderId);
     const actorId = Number(actorUserId);
@@ -198,6 +208,48 @@ async function assignCashRegularOrder({
             throw fail(
                 409,
                 "Стоимость заказа выходит за допустимые пределы"
+            );
+        }
+
+        const hourlyAgreement = activation
+            ? resolveReservedHourlyAgreement({
+                orderId: id,
+                request: matchedRequest,
+                storedAgreement: order.hourlyAgreement,
+            })
+            : resolveHourlyRequestAgreement({
+                orderId: id,
+                request: matchedRequest,
+                acceptedHourlyTermsHash,
+            });
+
+        if (hourlyAgreement) {
+            if (order.paymentType !== "cash") {
+                throw fail(
+                    409,
+                    "Почасовой заказ требует прямой оплаты"
+                );
+            }
+
+            await assertHourlyPartiesVerified({
+                order,
+
+                executorId,
+
+                transaction,
+            });
+        }
+
+        // Не принимаем новый расчёт для заказа,
+        // в котором уже сохранено завершение.
+
+        if (
+            order.hourlySettlement != null ||
+            order.settledPriceKopecks != null
+        ) {
+            throw fail(
+                409,
+                "У заказа уже сохранён окончательный расчёт"
             );
         }
 
@@ -386,6 +438,7 @@ async function assignCashRegularOrder({
 
         order.proposedSum = Math.round(price);
         order.finalPriceKopecks = priceKopecks;
+        order.hourlyAgreement = hourlyAgreement;
 
         order.requestedExecutors =
             JSON.stringify([]);

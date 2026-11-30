@@ -1,0 +1,822 @@
+/* ============================================
+   CARGOCAMP — ORDER HISTORY
+   ============================================ */
+
+html .oh-page.cc-history-modern {
+    min-height: 100dvh;
+
+    color: var(--cc-text);
+    background: var(--cc-bg);
+
+    font-family: var(--cc-font-family);
+}
+
+html .oh-page.cc-history-modern .oh-shell {
+    width: 100%;
+    max-width: 760px;
+
+    min-width: 0;
+
+    margin: 0 auto;
+}
+
+/* Верхняя панель */
+
+html .oh-page.cc-history-modern .oh-header {
+    padding: 8px 0 16px;
+
+    color: var(--cc-text);
+
+    background: transparent;
+
+    border: 0;
+
+    box-shadow: none;
+
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+html .oh-page.cc-history-modern .oh-title-row {
+    display: flex;
+
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 10px;
+}
+
+html .oh-page.cc-history-modern .oh-title {
+    margin: 0;
+
+    color: var(--cc-text);
+
+    font-size: 25px;
+    font-weight: 700;
+
+    letter-spacing: -0.035em;
+}
+
+html .oh-page.cc-history-modern .oh-count {
+    min-width: 29px;
+    min-height: 29px;
+
+    color: var(--cc-text);
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+
+    border-radius: 20px;
+
+    font-size: 13px;
+    font-weight: 600;
+
+    box-shadow: none;
+}
+
+html .oh-page.cc-history-modern .oh-subtitle {
+    margin-top: 6px;
+
+    color: var(--cc-muted);
+
+    font-size: 12px;
+}
+
+/* Сводка истории */
+
+html .oh-page.cc-history-modern
+.oh-history-summary {
+    display: grid;
+
+    grid-template-columns:
+        repeat(2, minmax(0, 1fr));
+
+    gap: 9px;
+
+    width: 100%;
+
+    margin-top: 15px;
+}
+
+html .oh-page.cc-history-modern
+.oh-history-summary__item,
+
+html .oh-page.cc-history-modern
+.oh-history-summary__item--express {
+    display: flex;
+    flex-direction: column;
+
+    align-items: flex-start;
+
+    gap: 6px;
+
+    padding: 13px;
+
+    color: var(--cc-muted);
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 15px;
+
+    box-shadow: none;
+
+    font-size: 12px;
+}
+
+html .oh-page.cc-history-modern
+.oh-history-summary__item strong {
+    color: var(--cc-text);
+
+    font-size: 25px;
+    font-weight: 700;
+
+    font-variant-numeric: tabular-nums;
+}
+
+/* Карточки */
+
+html .oh-page.cc-history-modern .oh-list {
+    display: grid;
+
+    gap: 12px;
+
+    padding: 0;
+
+    min-width: 0;
+}
+
+html .oh-page.cc-history-modern .oh-card,
+
+html .oh-page.cc-history-modern
+.oh-card--express {
+    min-width: 0;
+
+    padding: 14px;
+
+    color: var(--cc-text);
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 20px;
+
+    box-shadow: none;
+
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+html .oh-page.cc-history-modern
+.oh-card::before,
+
+html .oh-page.cc-history-modern
+.oh-card::after {
+    display: none;
+}
+
+html .oh-page.cc-history-modern
+.oh-card-head {
+    display: flex;
+
+    align-items: flex-start;
+    justify-content: space-between;
+
+    gap: 10px;
+
+    min-width: 0;
+}
+
+html .oh-page.cc-history-modern
+.oh-card-head-left {
+    flex: 1;
+    min-width: 0;
+}
+
+html .oh-page.cc-history-modern
+.oh-order-num {
+    color: var(--cc-text);
+
+    font-size: 17px;
+    font-weight: 650;
+}
+
+html .oh-page.cc-history-modern
+.oh-muted {
+    color: var(--cc-muted);
+
+    font-size: 11px;
+}
+
+/* Тип заказа */
+
+html .oh-page.cc-history-modern
+:is(
+    .oh-order-type-badge--regular,
+    .oh-order-type-badge--express
+) {
+    color: var(--cc-text-secondary);
+
+    background: var(--cc-surface-raised);
+
+    border: 1px solid var(--cc-border);
+
+    box-shadow: none;
+
+    font-size: 11px;
+}
+
+/* Статусы */
+
+html .oh-page.cc-history-modern
+.oh-pill--done {
+    color: var(--cc-success);
+
+    background: var(--cc-success-soft);
+
+    border: 1px solid transparent;
+
+    box-shadow: none;
+}
+
+html .oh-page.cc-history-modern
+.oh-pill--muted {
+    color: var(--cc-muted);
+
+    background: var(--cc-surface);
+
+    border: 1px solid var(--cc-border);
+}
+
+/* Стоимость */
+
+html .oh-page.cc-history-modern .oh-price,
+
+html .oh-page.cc-history-modern
+.oh-card--express .oh-price {
+    display: flex;
+
+    align-items: center;
+
+    gap: 6px;
+
+    flex-shrink: 0;
+
+    padding: 4px 0;
+
+    color: var(--cc-text);
+
+    background: transparent;
+
+    border: 0;
+
+    box-shadow: none;
+}
+
+html .oh-page.cc-history-modern
+.oh-price-val {
+    color: var(--cc-text);
+
+    font-size: 23px;
+    font-weight: 700;
+
+    white-space: nowrap;
+
+    font-variant-numeric: tabular-nums;
+}
+
+/* Информация о заказе */
+
+html .oh-page.cc-history-modern .oh-grid {
+    gap: 9px;
+
+    min-width: 0;
+}
+
+html .oh-page.cc-history-modern .oh-kv {
+    min-width: 0;
+
+    padding: 8px;
+
+    color: var(--cc-text);
+}
+
+html .oh-page.cc-history-modern .oh-k {
+    color: var(--cc-muted);
+
+    font-size: 11px;
+}
+
+html .oh-page.cc-history-modern .oh-v {
+    color: var(--cc-text);
+
+    font-size: 13px;
+
+    line-height: 1.45;
+
+    overflow-wrap: anywhere;
+}
+
+html .oh-page.cc-history-modern
+.oh-description-box {
+    padding: 12px;
+
+    background: var(--cc-surface);
+
+    border: 1px solid var(--cc-border);
+
+    border-radius: 13px;
+}
+
+html .oh-page.cc-history-modern
+.oh-link-btn {
+    color: var(--cc-info);
+
+    font-size: 12px;
+    font-weight: 600;
+}
+
+/* Экспресс-маршрут */
+
+html .oh-page.cc-history-modern
+.oh-express-route {
+    background: var(--cc-surface);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 15px;
+
+    box-shadow: none;
+
+    min-width: 0;
+}
+
+html .oh-page.cc-history-modern
+.oh-route-point {
+    min-width: 0;
+}
+
+html .oh-page.cc-history-modern
+.oh-route-point__content {
+    min-width: 0;
+}
+
+html .oh-page.cc-history-modern
+.oh-route-point__icon--from,
+
+html .oh-page.cc-history-modern
+.oh-route-point__icon--to {
+    color: var(--cc-text);
+
+    background: var(--cc-surface-soft);
+
+    border-color: var(--cc-border);
+}
+
+html .oh-page.cc-history-modern
+.oh-route-divider {
+    color: var(--cc-muted);
+
+    border-color: var(--cc-border);
+}
+
+/* Документы */
+
+.cc-history-documents {
+    margin-top: 10px;
+
+    color: var(--cc-text);
+
+    background: var(--cc-surface);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 15px;
+
+    min-width: 0;
+}
+
+.cc-history-documents > summary {
+    display: flex;
+
+    align-items: center;
+
+    gap: 11px;
+
+    padding: 12px;
+
+    cursor: pointer;
+
+    list-style: none;
+}
+
+.cc-history-documents > summary::-webkit-details-marker {
+    display: none;
+}
+
+.cc-history-documents > summary:focus-visible {
+    outline: 2px solid var(--cc-info);
+
+    outline-offset: 3px;
+
+    border-radius: 12px;
+}
+
+.cc-history-documents-icon {
+    display: grid;
+
+    place-items: center;
+
+    width: 42px;
+    height: 42px;
+
+    flex-shrink: 0;
+
+    color: var(--cc-info);
+
+    background: var(--cc-info-soft);
+
+    border-radius: 12px;
+}
+
+.cc-history-documents-text {
+    display: flex;
+    flex-direction: column;
+
+    flex: 1;
+
+    min-width: 0;
+
+    gap: 4px;
+}
+
+.cc-history-documents-text strong {
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.cc-history-documents-text small {
+    color: var(--cc-muted);
+
+    font-size: 11px;
+}
+
+.cc-history-documents-chevron {
+    width: 9px;
+    height: 9px;
+
+    flex-shrink: 0;
+
+    margin-right: 5px;
+
+    border-right:
+            2px solid var(--cc-muted);
+
+    border-bottom:
+            2px solid var(--cc-muted);
+
+    transform: rotate(45deg);
+
+    transition: transform 160ms ease;
+}
+
+.cc-history-documents[open]
+.cc-history-documents-chevron {
+    transform: rotate(225deg);
+}
+
+.cc-history-documents-content {
+    display: flex;
+    flex-direction: column;
+
+    gap: 10px;
+
+    min-width: 0;
+
+    padding: 0 10px 10px;
+}
+
+html .oh-page.cc-history-modern
+:is(
+    .cc-verified-assignment,
+    .cc-va-document,
+    .cc-va-details > div,
+    .order-service-details,
+    .order-service-detail,
+    .order-pricing-details
+) {
+    min-width: 0;
+
+    background: var(--cc-surface-soft);
+
+    border-color: var(--cc-border);
+
+    box-shadow: none;
+}
+
+html .oh-page.cc-history-modern
+.cc-va-details strong {
+    overflow-wrap: anywhere;
+}
+
+/* Основные действия */
+
+html .oh-page.cc-history-modern .oh-actions {
+    display: flex;
+    flex-wrap: wrap;
+
+    gap: 8px;
+
+    margin-top: 12px;
+}
+
+html .oh-page.cc-history-modern
+.oh-actions .btn {
+    display: flex;
+
+    align-items: center;
+    justify-content: center;
+
+    gap: 8px;
+
+    min-height: 46px;
+
+    width: 100%;
+
+    border-radius: 13px;
+
+    font-size: 13px;
+    font-weight: 650;
+
+    box-shadow: none;
+}
+
+html .oh-page.cc-history-modern
+.oh-actions .btn-primary {
+    color: var(--cc-on-primary);
+
+    background: var(--cc-primary);
+
+    border: 1px solid var(--cc-primary);
+}
+
+html .oh-page.cc-history-modern
+.oh-actions .btn-primary:hover {
+    color: var(--cc-on-primary);
+
+    background: var(--cc-primary-hover);
+}
+
+html .oh-page.cc-history-modern
+.oh-actions .btn-ghost {
+    color: var(--cc-text);
+
+    background: var(--cc-surface);
+
+    border: 1px solid var(--cc-border);
+}
+
+/* Пустая история */
+
+html .oh-page.cc-history-modern
+.oh-empty {
+    padding: 28px 16px;
+
+    color: var(--cc-text);
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 18px;
+
+    box-shadow: none;
+}
+
+html .oh-page.cc-history-modern
+.oh-empty-sub {
+    color: var(--cc-muted);
+
+    font-size: 13px;
+}
+
+/* ============================================
+   ШТОРКА ОТЗЫВА
+   ============================================ */
+
+.cc-history-review {
+    display: flex;
+    flex-direction: column;
+
+    align-items: stretch;
+
+    gap: 14px;
+
+    min-width: 0;
+
+    padding: 6px 0;
+}
+
+.cc-history-review > h3 {
+    margin: 0;
+
+    color: var(--cc-text);
+
+    font-size: 18px;
+    font-weight: 650;
+
+    text-align: center;
+}
+
+html .cc-history-review-sheet .oh-stars {
+    display: flex;
+
+    align-items: center;
+    justify-content: center;
+
+    gap: 8px;
+
+    margin: 0;
+
+    padding: 10px 0;
+}
+
+html .cc-history-review-sheet .oh-star {
+    display: grid;
+
+    place-items: center;
+
+    width: 46px;
+    height: 46px;
+
+    padding: 0;
+
+    color: var(--cc-border-strong);
+
+    background: transparent;
+
+    border: 0;
+    border-radius: 10px;
+
+    box-shadow: none;
+
+    cursor: pointer;
+}
+
+html .cc-history-review-sheet
+.oh-star > svg {
+    width: 33px;
+    height: 33px;
+
+    stroke-width: 1.6;
+}
+
+html .cc-history-review-sheet
+.oh-star.selected {
+    color: #d7a940;
+
+    background: transparent;
+
+    box-shadow: none;
+}
+
+html .cc-history-review-sheet
+.oh-star.selected > svg {
+    fill: currentColor;
+}
+
+html .cc-history-review-sheet
+.oh-star:focus-visible {
+    outline: 2px solid var(--cc-info);
+}
+
+.cc-history-rating-label {
+    color: var(--cc-muted);
+
+    font-size: 13px;
+
+    text-align: center;
+}
+
+html .cc-history-review-sheet .oh-textarea {
+    width: 100%;
+
+    min-width: 0;
+    min-height: 105px;
+
+    padding: 13px;
+
+    color: var(--cc-text);
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 14px;
+
+    font-family: var(--cc-font-family);
+    font-size: 16px;
+
+    line-height: 1.5;
+
+    box-shadow: none;
+    box-sizing: border-box;
+
+    resize: vertical;
+}
+
+html .cc-history-review-sheet
+.oh-textarea::placeholder {
+    color: var(--cc-placeholder);
+}
+
+html .cc-history-review-sheet
+.oh-textarea:focus {
+    border-color: var(--cc-info);
+
+    outline: none;
+
+    box-shadow:
+            0 0 0 2px var(--cc-info-soft);
+}
+
+.cc-history-review-clear {
+    align-self: flex-end;
+
+    padding: 6px;
+
+    color: var(--cc-muted);
+
+    background: transparent;
+
+    border: 0;
+
+    font-size: 12px;
+
+    cursor: pointer;
+}
+
+@media (prefers-color-scheme: dark) {
+    html .cc-history-review-sheet
+    .oh-star.selected {
+        color: #eacb86;
+    }
+}
+
+@media (max-width: 400px) {
+    html .oh-page.cc-history-modern
+    .oh-card {
+        padding: 12px;
+    }
+
+    html .oh-page.cc-history-modern
+    .oh-price-val {
+        font-size: 20px;
+    }
+
+    html .cc-history-review-sheet
+    .oh-stars {
+        gap: 5px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cc-history-documents-chevron {
+        transition: none;
+    }
+}
+/* Recovery of missing completion documents */
+
+.cc-history-ensure-act {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+
+    padding: 14px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 14px;
+}
+
+.cc-history-ensure-act > svg {
+    color: var(--cc-muted);
+}
+
+.cc-history-ensure-act > strong {
+    font-size: 15px;
+    font-weight: 650;
+}
+
+.cc-history-ensure-act > p {
+    margin: 0;
+    color: var(--cc-muted);
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+.cc-history-ensure-act .cc-history-act-error {
+    padding: 12px;
+    color: var(--cc-danger);
+    background: var(--cc-danger-soft);
+    border-radius: 10px;
+}

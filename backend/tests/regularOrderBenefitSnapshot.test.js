@@ -108,9 +108,34 @@ function createHarness({
         },
     };
 
+
+    const unverifiedHourlyUsers = new Set();
+
+    const hourlyIdentityGuard = loadIsolatedService(
+        "hourlyIdentityGuard.js",
+        {
+            "./identityStatusService": {
+                async getCurrentVerifiedIdentity(
+                    userId,
+                    { transaction }
+                ) {
+                    assert.ok(transaction);
+
+                    return unverifiedHourlyUsers.has(
+                        Number(userId)
+                    )
+                        ? null
+                        : { userId: Number(userId) };
+                },
+            },
+        }
+    );
+
     const service = loadIsolatedService(
         "regularOrderAssignmentService.js",
         {
+            "./hourlyIdentityGuard": hourlyIdentityGuard,
+            "./hourlyRequestConsentService": require("../services/hourlyRequestConsentService"),
             sequelize: { Op },
 
             "../models": models,

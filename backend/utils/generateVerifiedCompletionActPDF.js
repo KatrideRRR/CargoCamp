@@ -296,6 +296,53 @@ ${details.map((item) =>
 
 ${row("Первоначальная стоимость", money(originalPrice))}
 
+${data.hourlySettlement ? `
+    ${row(
+        "Режим расчёта",
+        "Почасовая оплата"
+    )}
+
+    ${row(
+        "Минимальный оплачиваемый период",
+        data.hourlySettlement.minimumHours + " ч"
+    )}
+
+    ${row(
+        "Фактическая продолжительность",
+        data.hourlySettlement.actualMinutes + " мин"
+    )}
+
+    ${row(
+        "Оплачиваемая продолжительность",
+        data.hourlySettlement.billedHours + " ч"
+    )}
+
+    ${row(
+        "Время сверх минимального периода",
+        data.hourlySettlement.excessHours + " ч"
+    )}
+
+    ${row(
+        "Тариф дополнительного времени",
+        money(
+            data.hourlySettlement.nextHourPriceKopecks
+        ) + "/ч"
+    )}
+
+    ${row(
+        "Согласованная базовая стоимость",
+        money(data.agreedPriceKopecks)
+    )}
+
+    ${row(
+        "Доплата за дополнительное время",
+        money(
+            data.hourlySettlement.excessPriceKopecks
+        )
+    )}
+` : ""}
+
+
 ${addenda.map((item) => `
     <div class="entry">
         <div class="entry-title">

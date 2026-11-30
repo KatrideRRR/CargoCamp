@@ -427,34 +427,99 @@ test.describe("ActiveOrdersPage", () => {
     test(
         "кнопка Позвонить получает телефон и нормализует номер",
         async ({ page }) => {
-            /*
-             * Приложение открывает системную
-             * ссылку tel:, а не пишет телефон
-             * в console.log.
-             */
-            const phoneRequestPromise =
-                page.waitForEvent(
-                    "request",
-                    (request) =>
-                        request.url().startsWith("tel:"),
-                    {
-                        timeout: 10000,
-                    }
-                );
+            let phoneRequests = 0;
 
-            await page.getByRole(
+            let rawPhone =
+                "8 (978) 003-29-78";
+
+            await page.route(
+                "**/api/auth/user/2",
+                async (route) => {
+                    expect(
+                        route.request().method()
+                    ).toBe("GET");
+
+                    phoneRequests++;
+
+                    await route.fulfill({
+                        status: 200,
+
+                        json: {
+                            ...customerUser,
+                            phone: rawPhone,
+                        },
+                    });
+                }
+            );
+
+            // Перехватываем только открытие
+            // внешнего протокола tel:.
+            //
+            // Получение телефона и нормализация
+            // выполняются настоящим кодом приложения.
+
+            await page.evaluate(() => {
+                window.__phoneLinks = [];
+
+                document.addEventListener(
+                    "click",
+                    (event) => {
+                        const link = event.target.closest("a");
+
+                        if (
+                            link &&
+                            link.getAttribute("href")
+                                ?.startsWith("tel:")
+                        ) {
+                            event.preventDefault();
+
+                            window.__phoneLinks.push(
+                                decodeURIComponent(
+                                    link.getAttribute("href")
+                                )
+                            );
+                        }
+                    },
+                    true
+                );
+            });
+
+            const button = page.getByRole(
                 "button",
                 {
-                    name: /Позвонить/i,
+                    name: /^Позвонить$/,
                 }
-            ).click();
+            );
 
-            const request =
-                await phoneRequestPromise;
+            await expect(button).toBeVisible();
 
-            expect(
-                decodeURIComponent(request.url())
-            ).toBe("tel:+79780032978");
+            for (const [index, phone] of [
+                "8 (978) 003-29-78",
+                "9780032978",
+                "+7 978 003-29-78",
+            ].entries()) {
+                rawPhone = phone;
+
+                await button.click();
+
+                await expect.poll(
+                    () => page.evaluate(
+                        () => window.__phoneLinks.length
+                    )
+                ).toBe(index + 1);
+
+                const links = await page.evaluate(
+                    () => window.__phoneLinks
+                );
+
+                expect(links[index]).toBe(
+                    "tel:+79780032978"
+                );
+
+                expect(phoneRequests).toBe(
+                    index + 1
+                );
+            }
         }
     );
 
@@ -524,7 +589,13 @@ test.describe("ActiveOrdersPage", () => {
 
         await expect(modal.getByRole("heading", { name: "Открыть спор" })).toBeVisible();
 
-        await modal.getByRole("button", { name: /Отмена/i }).click({ force: true });
+        await page.getByRole("dialog", {
+            name: "Открыть спор",
+            exact: true,
+        }).getByRole("button", {
+            name: "Закрыть",
+            exact: true,
+        }).click();
 
         await expect(modal.getByRole("heading", { name: "Открыть спор" })).not.toBeVisible();
     });
@@ -791,8 +862,9 @@ test.describe("ActiveOrdersPage", () => {
             await expect(modal).toBeVisible();
 
             await expect(
-                modal.getByRole("heading", {
-                    name: "Завершить заказ?",
+                page.getByRole("dialog", {
+                    name: "Завершение работы",
+                    exact: true,
                 })
             ).toBeVisible();
 
@@ -811,7 +883,7 @@ test.describe("ActiveOrdersPage", () => {
             await modal.getByRole(
                 "button",
                 {
-                    name: "Подтвердить завершение",
+                    name: "Работа выполнена",
                 }
             ).click();
 
@@ -1118,6 +1190,7 @@ test.describe("ActiveOrdersPage", () => {
                 ...regularOrder,
                 creatorId: 1,
                 executorId: 2,
+                completedBy: [2],
             };
 
             await page.route(
@@ -1145,7 +1218,7 @@ test.describe("ActiveOrdersPage", () => {
                         status: 200,
                         json: {
                             ...order,
-                            completedBy: [1],
+                            completedBy: [1, 2],
                             completionPhase: "awaiting_other",
                         },
                     });
@@ -1163,7 +1236,7 @@ test.describe("ActiveOrdersPage", () => {
             }).click();
 
             await page.getByRole("button", {
-                name: "Завершить",
+                name: "Подтвердить завершение",
                 exact: true,
             }).click();
 
@@ -1179,7 +1252,7 @@ test.describe("ActiveOrdersPage", () => {
             ).toHaveCount(0);
 
             await modal.getByLabel(
-                "Работа выполнена, претензий на момент приёмки нет"
+                "Принимаю работу без замечаний"
             ).check();
 
             await modal.getByLabel(
@@ -1187,7 +1260,8 @@ test.describe("ActiveOrdersPage", () => {
             ).check();
 
             await modal.getByRole("button", {
-                name: "Подтвердить завершение",
+                name: "Подтвердить приёмку",
+                exact: true,
             }).click();
 
             await expect.poll(
@@ -1275,7 +1349,7 @@ test.describe("ActiveOrdersPage", () => {
             );
 
             await modal.getByLabel(
-                "Работа завершена, но есть замечания"
+                "Есть замечания к выполненной работе"
             ).check();
 
             await modal.getByPlaceholder(
@@ -1285,20 +1359,15 @@ test.describe("ActiveOrdersPage", () => {
             await modal.getByLabel("Частично").check();
 
             await modal.getByPlaceholder(
-                "Полученная или оплаченная сумма, ₽"
+                "Оплаченная сумма, ₽"
             ).fill("150,25");
 
-            await modal.getByRole("button", {
-                name: "Подтвердить завершение",
-            }).click();
-
-            await expect.poll(
-                () => alerts.some((message) =>
-                    message.includes(
-                        "Опишите замечания: минимум 10 символов"
-                    )
-                )
-            ).toBe(true);
+            await expect(
+                modal.getByRole("button", {
+                    name: "Отправить замечания",
+                    exact: true,
+                })
+            ).toBeDisabled();
 
             expect(requests).toHaveLength(0);
 
@@ -1308,8 +1377,16 @@ test.describe("ActiveOrdersPage", () => {
                 "Исполнитель повредил корпус шкафа при перевозке."
             );
 
+            await expect(
+                modal.getByRole("button", {
+                    name: "Отправить замечания",
+                    exact: true,
+                })
+            ).toBeEnabled();
+
             await modal.getByRole("button", {
-                name: "Подтвердить завершение",
+                name: "Отправить замечания",
+                exact: true,
             }).click();
 
             await expect.poll(
@@ -1672,7 +1749,7 @@ test.describe("ActiveOrdersPage", () => {
             const signingModal = page.getByRole(
                 "dialog",
                 {
-                    name: "Подписание акта завершения",
+                    name: "Акт завершения заказа",
                 }
             );
 
@@ -1983,6 +2060,21 @@ test.describe(
                     }
                 ).click();
 
+            const confirmation = page.getByRole("dialog", {
+                name: "Активировать заказ?",
+                exact: true,
+            });
+
+            await expect(confirmation).toBeVisible();
+
+            expect(state.activationCalls).toBe(0);
+
+            await confirmation.getByRole("button", {
+                name: "Активировать заказ",
+                exact: true,
+            }).click();
+
+
                 await expect.poll(
                     () => state.activationCalls
                 ).toBe(1);
@@ -2014,16 +2106,7 @@ test.describe(
                 const card =
                     await expandReservation(page);
 
-                page.once(
-                    "dialog",
-                    async (dialog) => {
-                        expect(dialog.type()).toBe(
-                            "confirm"
-                        );
 
-                        await dialog.dismiss();
-                    }
-                );
 
                 await card.getByRole(
                     "button",
@@ -2031,6 +2114,23 @@ test.describe(
                         name: "Активировать заказ",
                     }
                 ).click();
+
+            const confirmation = page.getByRole("dialog", {
+                name: "Активировать заказ?",
+                exact: true,
+            });
+
+            await expect(confirmation).toBeVisible();
+
+            expect(state.activationCalls).toBe(0);
+
+            await confirmation.getByRole("button", {
+                name: "Отмена",
+                exact: true,
+            }).click();
+
+            await expect(confirmation).toBeHidden();
+
 
                 expect(
                     state.activationCalls
@@ -2070,6 +2170,21 @@ test.describe(
                         name: "Отменить бронь",
                     }
                 ).click();
+
+            const confirmation = page.getByRole("dialog", {
+                name: "Отменить бронирование?",
+                exact: true,
+            });
+
+            await expect(confirmation).toBeVisible();
+
+            expect(state.cancellationCalls).toBe(0);
+
+            await confirmation.getByRole("button", {
+                name: "Отменить бронь",
+                exact: true,
+            }).click();
+
 
                 await expect.poll(
                     () => state.cancellationCalls
@@ -2122,6 +2237,21 @@ test.describe(
                         name: "Активировать заказ",
                     }
                 ).click();
+
+            const confirmation = page.getByRole("dialog", {
+                name: "Активировать заказ?",
+                exact: true,
+            });
+
+            await expect(confirmation).toBeVisible();
+
+            expect(state.activationCalls).toBe(0);
+
+            await confirmation.getByRole("button", {
+                name: "Активировать заказ",
+                exact: true,
+            }).click();
+
 
                 await expect.poll(
                     () => state.activationCalls
@@ -2947,16 +3077,26 @@ test.describe("ActiveOrdersPage — роли и начало работы", () =
 
             await expect(startButton).toBeVisible();
 
-            page.once("dialog", async (dialog) => {
-                expect(dialog.type()).toBe("confirm");
-                expect(dialog.message()).toContain(
-                    "Отметить работу как начатую?"
-                );
 
-                await dialog.dismiss();
-            });
 
             await startButton.click();
+
+            const confirmation = page.getByRole("dialog", {
+                name: "Начать работу?",
+                exact: true,
+            });
+
+            await expect(confirmation).toBeVisible();
+
+            expect(state.startCalls).toBe(0);
+
+            await confirmation.getByRole("button", {
+                name: "Отмена",
+                exact: true,
+            }).click();
+
+            await expect(confirmation).toBeHidden();
+
 
             expect(state.startCalls).toBe(0);
 
@@ -2977,6 +3117,21 @@ test.describe("ActiveOrdersPage — роли и начало работы", () =
             await card.locator(
                 ".start-main-button"
             ).click();
+
+            const confirmation = page.getByRole("dialog", {
+                name: "Начать работу?",
+                exact: true,
+            });
+
+            await expect(confirmation).toBeVisible();
+
+            expect(state.startCalls).toBe(0);
+
+            await confirmation.getByRole("button", {
+                name: "Начать работу",
+                exact: true,
+            }).click();
+
 
             await expect.poll(
                 () => state.startCalls
@@ -3012,6 +3167,21 @@ test.describe("ActiveOrdersPage — роли и начало работы", () =
             await card.locator(
                 ".start-main-button"
             ).click();
+
+            const confirmation = page.getByRole("dialog", {
+                name: "Начать работу?",
+                exact: true,
+            });
+
+            await expect(confirmation).toBeVisible();
+
+            expect(state.startCalls).toBe(0);
+
+            await confirmation.getByRole("button", {
+                name: "Начать работу",
+                exact: true,
+            }).click();
+
 
             await expect.poll(
                 () => state.startCalls
@@ -3085,6 +3255,580 @@ test.describe("ActiveOrdersPage — роли и начало работы", () =
             await expect(
                 card.locator(".pay-type")
             ).toHaveText("Наличные");
+        }
+    );
+});
+
+
+
+// ============================================================
+// ПОЧАСОВОЕ ЗАВЕРШЕНИЕ И ОКОНЧАТЕЛЬНАЯ СТОИМОСТЬ
+// ============================================================
+
+async function prepareHourlyCompletion(
+    page,
+    {
+        customerView = false,
+        initiallyFrozen = false,
+        rejectFreeze = false,
+    } = {}
+) {
+    const startedAt =
+        "2026-11-29T10:00:00.000Z";
+
+    const endedAt =
+        "2026-11-29T13:00:00.000Z";
+
+    const agreement = {
+        schemaVersion: 1,
+        mode: "hourly",
+        calculator: "cargo_hourly",
+        roundingMinutes: 30,
+
+        minimumHalfHourBlocks: 4,
+        minimumHours: 2,
+
+        agreedMinimumPriceKopecks: 300000,
+
+        firstHourPriceKopecks: 180000,
+        nextHourPriceKopecks: 120000,
+
+        recommendedFirstHourPriceKopecks: 150000,
+        recommendedNextHourPriceKopecks: 100000,
+
+        priceConfigVersion: null,
+    };
+
+    const settlement = {
+        schemaVersion: 1,
+        mode: "hourly",
+        calculator: "cargo_hourly",
+        roundingMinutes: 30,
+
+        workStartedAt: startedAt,
+        workEndedAt: endedAt,
+
+        durationMs: 10800000,
+        actualMinutes: 180,
+
+        minimumHalfHourBlocks: 4,
+        minimumHours: 2,
+
+        billedHalfHourBlocks: 6,
+        billedHours: 3,
+
+        agreedMinimumPriceKopecks: 300000,
+
+        firstHourPriceKopecks: 180000,
+        nextHourPriceKopecks: 120000,
+
+        excessHalfHourBlocks: 2,
+        excessHours: 1,
+        excessPriceKopecks: 120000,
+
+        totalPriceKopecks: 420000,
+
+        originalAgreedPriceKopecks: 300000,
+        agreedPriceKopecks: 380000,
+        agreedAdjustmentKopecks: 80000,
+
+        payablePriceKopecks: 500000,
+    };
+
+    const state = {
+        frozen: initiallyFrozen || customerView,
+
+        freezeCalls: 0,
+
+        completeCalls: 0,
+
+        completeRequestBody: null,
+
+        confirmed: false,
+
+        alerts: [],
+    };
+
+    const getOrder = () => ({
+        ...regularOrder,
+
+        creatorId: customerView ? 1 : 2,
+
+        executorId: customerView ? 2 : 1,
+
+        proposedSum: 3800,
+
+        finalPriceKopecks: 380000,
+
+        hourlyAgreement: agreement,
+
+        workStartedAt: startedAt,
+
+        workEndedAt:
+            state.frozen ? endedAt : null,
+
+        workEndedBy:
+            state.frozen
+                ? (customerView ? 2 : 1)
+                : null,
+
+        hourlySettlement:
+            state.frozen ? settlement : null,
+
+        settledPriceKopecks:
+            state.frozen ? 500000 : null,
+
+        completedBy: customerView
+            ? (state.confirmed ? [2, 1] : [2])
+            : (state.confirmed ? [1] : []),
+
+        completionPhase: state.confirmed
+            ? "awaiting_other"
+            : customerView
+                ? "awaiting_other"
+                : "in_progress",
+
+        serviceDetails: {
+            pricingCalculator: "cargo_hourly",
+            pricingMinimumHours: 2,
+            pricingFirstHourPrice: 1500,
+            pricingNextHourPrice: 1000,
+        },
+    });
+
+    page.on("dialog", async (dialog) => {
+        state.alerts.push(dialog.message());
+        await dialog.accept();
+    });
+
+    await page.route(
+        "**/api/orders/active-orders",
+        async (route) => {
+            await route.fulfill({
+                status: 200,
+
+                json: {
+                    orders: [getOrder()],
+                    notifications: [],
+                },
+            });
+        }
+    );
+
+    await page.route(
+        "**/api/orders/101/hourly-settlement/freeze",
+        async (route) => {
+            expect(route.request().method()).toBe(
+                "POST"
+            );
+
+            state.freezeCalls++;
+
+            if (rejectFreeze) {
+                await route.fulfill({
+                    status: 409,
+
+                    json: {
+                        message:
+                            "Не удалось зафиксировать стоимость",
+                    },
+                });
+
+                return;
+            }
+
+            const changed = !state.frozen;
+
+            state.frozen = true;
+
+            await route.fulfill({
+                status: 200,
+
+                json: {
+                    success: true,
+                    changed,
+
+                    orderId: 101,
+
+                    workStartedAt: startedAt,
+                    workEndedAt: endedAt,
+
+                    hourlySettlement: settlement,
+
+                    settledPriceKopecks: 500000,
+                },
+            });
+        }
+    );
+
+    await page.route(
+        "**/api/orders/complete/101",
+        async (route) => {
+            expect(route.request().method()).toBe(
+                "POST"
+            );
+
+            state.completeCalls++;
+
+            state.completeRequestBody =
+                route.request().postDataJSON();
+
+            state.confirmed = true;
+
+            await route.fulfill({
+                status: 200,
+
+                json: getOrder(),
+            });
+        }
+    );
+
+    await page.reload();
+
+    if (customerView) {
+        await page.getByRole("button", {
+            name: "Мои заказы выполняют",
+        }).click();
+    }
+
+    const card = page.locator(".order-card").first();
+
+    await expect(card).toBeVisible();
+
+    return {
+        state,
+        card,
+
+        modal: page.locator(
+            ".completion-work-modal__content"
+        ),
+
+        async openCompletion() {
+            await card.getByRole("button", {
+                name: customerView
+                    ? "Подтвердить завершение"
+                    : "Завершить",
+
+                exact: true,
+            }).click();
+
+            await expect(
+                page.locator(
+                    ".completion-work-modal__content"
+                )
+            ).toBeVisible();
+        },
+    };
+}
+
+test.describe("ActiveOrdersPage — почасовое завершение", () => {
+    test.beforeEach(async ({ page }) => {
+        await openActiveOrdersPage(page);
+    });
+
+    test(
+        "исполнитель фиксирует стоимость до подтверждения оплаты",
+        async ({ page }) => {
+            const {
+                state,
+                card,
+                modal,
+                openCompletion,
+            } = await prepareHourlyCompletion(page);
+
+            await openCompletion();
+
+            await expect(
+                modal.getByLabel("Да, полностью")
+            ).toBeHidden();
+
+            await expect(
+                modal.getByRole("button", {
+                    name: "Завершить работу",
+                    exact: true,
+                })
+            ).toBeEnabled();
+
+            await modal.getByRole("button", {
+                name: "Завершить работу",
+                exact: true,
+            }).click();
+
+            await expect(
+                modal.getByText(
+                    "Окончательная стоимость",
+                    { exact: true }
+                )
+            ).toBeVisible();
+
+            await expect(
+                modal.locator(
+                    ".cc-completion-total strong"
+                )
+            ).toHaveText(/5\s*000\s*₽/);
+
+            expect(state.freezeCalls).toBe(1);
+            expect(state.completeCalls).toBe(0);
+
+            await expect(
+                card.locator(".pay-price")
+            ).toHaveText(/5\s*000\s*₽/);
+
+            await modal.getByLabel(
+                "Да, полностью"
+            ).check();
+
+            await modal.getByRole("button", {
+                name: "Подтвердить оплату",
+                exact: true,
+            }).click();
+
+            await expect.poll(
+                () => state.completeCalls
+            ).toBe(1);
+
+            expect(state.completeRequestBody).toEqual({
+                completion: {
+                    workConfirmed: true,
+                    qualityDecision: null,
+                    remarks: null,
+                    payoutAuthorized: false,
+                    cashStatus: "full",
+                    cashAmountKopecks: null,
+                    acceptedPriceKopecks: 500000,
+                },
+            });
+
+            expect(state.freezeCalls).toBe(1);
+        }
+    );
+
+    test(
+        "окончательная цена сохраняется после закрытия и перезагрузки",
+        async ({ page }) => {
+            const {
+                state,
+                modal,
+                openCompletion,
+            } = await prepareHourlyCompletion(page);
+
+            await openCompletion();
+
+            await modal.getByRole("button", {
+                name: "Завершить работу",
+                exact: true,
+            }).click();
+
+            await expect(
+                modal.getByRole("button", {
+                    name: "Подтвердить оплату",
+                    exact: true,
+                })
+            ).toBeVisible();
+
+            await modal.getByRole("button", {
+                name: "Отмена",
+                exact: true,
+            }).click();
+
+            await expect(modal).toBeHidden();
+
+            await openCompletion();
+
+            await expect(
+                modal.locator(
+                    ".cc-completion-total strong"
+                )
+            ).toHaveText(/5\s*000\s*₽/);
+
+            expect(state.freezeCalls).toBe(1);
+
+            await page.reload();
+
+            await openCompletion();
+
+            await expect(
+                modal.getByRole("button", {
+                    name: "Завершить работу",
+                    exact: true,
+                })
+            ).toHaveCount(0);
+
+            await expect(
+                modal.getByRole("button", {
+                    name: "Подтвердить оплату",
+                    exact: true,
+                })
+            ).toBeVisible();
+
+            await expect(
+                modal.locator(
+                    ".cc-completion-total strong"
+                )
+            ).toHaveText(/5\s*000\s*₽/);
+
+            expect(state.freezeCalls).toBe(1);
+            expect(state.completeCalls).toBe(0);
+        }
+    );
+
+    test(
+        "ошибка фиксации стоимости не разрешает подтверждение оплаты",
+        async ({ page }) => {
+            const {
+                state,
+                modal,
+                openCompletion,
+            } = await prepareHourlyCompletion(
+                page,
+                { rejectFreeze: true }
+            );
+
+            await openCompletion();
+
+            await modal.getByRole("button", {
+                name: "Завершить работу",
+                exact: true,
+            }).click();
+
+            await expect.poll(
+                () => state.alerts.some(
+                    message => message.includes(
+                        "Не удалось зафиксировать стоимость"
+                    )
+                )
+            ).toBe(true);
+
+            await expect(
+                modal.getByLabel("Да, полностью")
+            ).toBeHidden();
+
+            await expect(
+                modal.getByRole("button", {
+                    name: "Завершить работу",
+                    exact: true,
+                })
+            ).toBeEnabled();
+
+            expect(state.freezeCalls).toBe(1);
+            expect(state.completeCalls).toBe(0);
+            expect(state.frozen).toBe(false);
+        }
+    );
+
+    test(
+        "заказчик подтверждает зафиксированную окончательную стоимость",
+        async ({ page }) => {
+            const {
+                state,
+                modal,
+                openCompletion,
+            } = await prepareHourlyCompletion(
+                page,
+                { customerView: true }
+            );
+
+            await openCompletion();
+
+            await expect(
+                modal.locator(
+                    ".cc-completion-total strong"
+                )
+            ).toHaveText(/5\s*000\s*₽/);
+
+            await modal.getByLabel(
+                "Принимаю работу без замечаний"
+            ).check();
+
+            await modal.getByLabel(
+                "Да, полностью"
+            ).check();
+
+            await modal.getByRole("button", {
+                name: "Подтвердить приёмку",
+                exact: true,
+            }).click();
+
+            await expect.poll(
+                () => state.completeCalls
+            ).toBe(1);
+
+            expect(state.completeRequestBody).toEqual({
+                completion: {
+                    workConfirmed: true,
+                    qualityDecision: "accepted",
+                    remarks: null,
+                    payoutAuthorized: false,
+                    cashStatus: "full",
+                    cashAmountKopecks: null,
+                    acceptedPriceKopecks: 500000,
+                },
+            });
+
+            expect(state.freezeCalls).toBe(0);
+        }
+    );
+
+    test(
+        "частичная оплата проверяется по окончательной стоимости",
+        async ({ page }) => {
+            const {
+                state,
+                modal,
+                openCompletion,
+            } = await prepareHourlyCompletion(
+                page,
+                { initiallyFrozen: true }
+            );
+
+            await openCompletion();
+
+            await modal.getByLabel(
+                "Частично",
+                { exact: true }
+            ).check();
+
+            const amount = modal.getByPlaceholder(
+                "Полученная сумма, ₽"
+            );
+
+            await amount.fill("5000");
+
+            await modal.getByRole("button", {
+                name: "Подтвердить оплату",
+                exact: true,
+            }).click();
+
+            await expect.poll(
+                () => state.alerts.some(
+                    message => message.includes(
+                        "Частичная оплата должна быть больше нуля"
+                    )
+                )
+            ).toBe(true);
+
+            expect(state.completeCalls).toBe(0);
+
+            await amount.fill("4000");
+
+            await modal.getByRole("button", {
+                name: "Подтвердить оплату",
+                exact: true,
+            }).click();
+
+            await expect.poll(
+                () => state.completeCalls
+            ).toBe(1);
+
+            expect(
+                state.completeRequestBody.completion
+            ).toMatchObject({
+                cashStatus: "partial",
+                cashAmountKopecks: 400000,
+                acceptedPriceKopecks: 500000,
+            });
+
+            expect(state.freezeCalls).toBe(0);
         }
     );
 });

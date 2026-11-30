@@ -336,7 +336,15 @@ test.describe("OrderDetailsPage", () => {
         await expect(mainCard).toContainText("20");
         await expect(mainCard).toContainText("Грузоперевозки");
         await expect(mainCard).toContainText("Перевозка мебели");
-        await expect(mainCard).toContainText("2500");
+        const agreedPrice = mainCard.locator(".info-item").filter({
+            hasText: "Согласованная стоимость",
+        });
+
+        await expect(agreedPrice).toHaveCount(1);
+
+        await expect(
+            agreedPrice.locator(".info-value")
+        ).toHaveText(/^2\s500\s₽$/);
         await expect(mainCard).toContainText("cash");
         await expect(mainCard).toContainText("performing");
         await expect(mainCard).toContainText("Перевезти диван");

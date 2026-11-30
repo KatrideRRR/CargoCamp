@@ -92,6 +92,9 @@ test("Бронирование обычных заказов: MySQL", async (t) 
                 requests JSON,
                 proposed_sum INT,
                 final_price_kopecks INT DEFAULT 0,
+                hourlyAgreement JSON NULL,
+                hourlySettlement JSON NULL,
+                settledPriceKopecks INT NULL,
                 creator_hidden BOOLEAN DEFAULT FALSE,
                 admin_deleted BOOLEAN DEFAULT FALSE,
                 reservation_source_order_id INT,
@@ -174,6 +177,12 @@ test("Бронирование обычных заказов: MySQL", async (t) 
                 type: DataTypes.INTEGER,
                 field: "final_price_kopecks",
             },
+
+            hourlyAgreement: DataTypes.JSON,
+
+            hourlySettlement: DataTypes.JSON,
+
+            settledPriceKopecks: DataTypes.INTEGER,
             creatorHidden: {
                 type: DataTypes.BOOLEAN,
                 field: "creator_hidden",
@@ -251,9 +260,34 @@ test("Бронирование обычных заказов: MySQL", async (t) 
             }
         );
 
+
+        const unverifiedHourlyUsers = new Set();
+
+        const hourlyIdentityGuard = loadIsolatedService(
+            "hourlyIdentityGuard.js",
+            {
+                "./identityStatusService": {
+                    async getCurrentVerifiedIdentity(
+                        userId,
+                        { transaction }
+                    ) {
+                        assert.ok(transaction);
+
+                        return unverifiedHourlyUsers.has(
+                            Number(userId)
+                        )
+                            ? null
+                            : { userId: Number(userId) };
+                    },
+                },
+            }
+        );
+
         const reservation = loadIsolatedService(
             "regularReservationService.js",
             {
+                "./hourlyIdentityGuard": hourlyIdentityGuard,
+                "./hourlyRequestConsentService": require("../../services/hourlyRequestConsentService"),
                 sequelize: { Op },
                 "../models": {
                     sequelize,
@@ -267,6 +301,8 @@ test("Бронирование обычных заказов: MySQL", async (t) 
         const assignment = loadIsolatedService(
             "regularOrderAssignmentService.js",
             {
+                "./hourlyIdentityGuard": hourlyIdentityGuard,
+                "./hourlyRequestConsentService": require("../../services/hourlyRequestConsentService"),
                 sequelize: { Op },
                 "../models": {
                     sequelize,
@@ -543,6 +579,262 @@ test("Бронирование обычных заказов: MySQL", async (t) 
                 assert.equal(
                     Number(finalWorker.debt),
                     20000
+                );
+            }
+        );
+
+        await t.test(
+            "Почасовое бронирование требует согласия и сохраняет тариф",
+            async () => {
+                const {
+                    buildHourlyAgreement,
+                } = require("../../services/hourlyAgreementService");
+
+                const {
+                    getHourlyConsentHash,
+                } = require("../../services/hourlyRequestConsentService");
+
+                const agreement = buildHourlyAgreement({
+                    agreedPriceKopecks: 300000,
+
+                    serviceDetails: {
+                        pricingCalculator: "cargo_hourly",
+                        pricingMinimumHours: 2,
+                        pricingFirstHourPrice: 1500,
+                        pricingNextHourPrice: 1000,
+                        pricingConfigVersion: 1,
+                    },
+                });
+
+                const hourlyRequest = {
+                    executorId: 12,
+                    proposedSum: 3000,
+                    sourceOrderId: 10,
+
+                    availableAt: new Date(
+                        Date.now() + 3600000
+                    ).toISOString(),
+
+                    createdAt: new Date().toISOString(),
+
+                    hourlyAgreement: agreement,
+                };
+
+                await Order.bulkCreate([
+                    {
+                        id: 10,
+                        creatorId: 100,
+                        executorId: 12,
+                        status: "active",
+                        paymentType: "cash",
+                        requests: [],
+                        requestedExecutors: [],
+                    },
+                    {
+                        id: 11,
+                        creatorId: 100,
+                        executorId: null,
+                        status: "pending",
+                        paymentType: "cash",
+
+                        requests: [hourlyRequest],
+                        requestedExecutors: [12],
+
+                        finalPriceKopecks: 0,
+                    },
+                ]);
+
+                const reserveHourly = (hash) =>
+                    reservation.reserveRegularOrder({
+                        orderId: 11,
+                        creatorId: 100,
+                        executorId: 12,
+                        acceptedHourlyTermsHash: hash,
+                    });
+
+                await assert.rejects(
+                    () => reserveHourly(undefined),
+                    { httpStatus: 409 }
+                );
+
+                await assert.rejects(
+                    () => reserveHourly("a".repeat(64)),
+                    { httpStatus: 409 }
+                );
+
+                let order = await Order.findByPk(11);
+
+                assert.equal(order.status, "pending");
+                assert.equal(order.hourlyAgreement, null);
+
+                const hash = getHourlyConsentHash(
+                    11,
+                    hourlyRequest
+                );
+
+                // Проверяем обе стороны до бронирования.
+
+                for (const userId of [100, 12]) {
+                    unverifiedHourlyUsers.add(userId);
+
+                    try {
+                        await assert.rejects(
+                            () => reserveHourly(hash),
+
+                            {
+                                httpStatus: 409,
+
+                                code:
+                                    "HOURLY_IDENTITY_REQUIRED",
+                            }
+                        );
+
+                        const unchanged =
+                            await Order.findByPk(11);
+
+                        assert.equal(
+                            unchanged.status,
+                            "pending"
+                        );
+
+                        assert.equal(
+                            unchanged.hourlyAgreement,
+                            null
+                        );
+
+                        assert.equal(
+                            unchanged.executorId,
+                            null
+                        );
+
+                    } finally {
+                        unverifiedHourlyUsers.delete(
+                            userId
+                        );
+                    }
+                }
+
+                await reserveHourly(hash);
+
+                order = await Order.findByPk(11);
+
+                assert.equal(order.status, "reserved");
+
+                assert.deepEqual(
+                    order.hourlyAgreement,
+                    agreement
+                );
+
+                assert.equal(
+                    order.finalPriceKopecks,
+                    300000
+                );
+
+                await Order.update(
+                    { status: "completed" },
+                    { where: { id: 10 } }
+                );
+
+                const activateHourly = () =>
+                    assignment.assignCashRegularOrder({
+                        orderId: 11,
+                        actorUserId: 12,
+                        executorId: 12,
+                        activation: true,
+                    });
+
+                const workerBeforeActivation =
+                    await User.findByPk(12);
+
+                const debtBeforeActivation =
+                    Number(workerBeforeActivation.debt);
+
+                // Верификация может истечь уже
+                // после успешного бронирования.
+
+                for (const userId of [100, 12]) {
+                    unverifiedHourlyUsers.add(userId);
+
+                    try {
+                        await assert.rejects(
+                            activateHourly(),
+
+                            {
+                                httpStatus: 409,
+
+                                code:
+                                    "HOURLY_IDENTITY_REQUIRED",
+                            }
+                        );
+
+                        const unchanged =
+                            await Order.findByPk(11);
+
+                        assert.equal(
+                            unchanged.status,
+                            "reserved"
+                        );
+
+                        assert.equal(
+                            Number(unchanged.executorId),
+                            12
+                        );
+
+                        assert.deepEqual(
+                            unchanged.hourlyAgreement,
+                            agreement
+                        );
+
+                        assert.equal(
+                            unchanged.finalPriceKopecks,
+                            300000
+                        );
+
+                        const worker =
+                            await User.findByPk(12);
+
+                        assert.equal(
+                            Number(worker.debt),
+                            debtBeforeActivation
+                        );
+
+                    } finally {
+                        unverifiedHourlyUsers.delete(
+                            userId
+                        );
+                    }
+                }
+
+                const result =
+                    await activateHourly();
+
+                assert.equal(
+                    result.activatedFromReservation,
+                    true
+                );
+
+                order = await Order.findByPk(11);
+
+                assert.equal(order.status, "active");
+
+                assert.deepEqual(
+                    order.hourlyAgreement,
+                    agreement
+                );
+
+                assert.equal(
+                    order.finalPriceKopecks,
+                    300000
+                );
+
+                assert.equal(
+                    order.hourlySettlement,
+                    null
+                );
+
+                assert.equal(
+                    order.settledPriceKopecks,
+                    null
                 );
             }
         );

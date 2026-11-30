@@ -1,6 +1,4 @@
 import React from 'react';
-import '../styles/ServiceInfoPage.css';
-import '../styles/ServiceInfoPageDark.css';
 import SupportPhoneLink from "../components/SupportPhoneLink";
 
 export default function ServiceInfoPage() {

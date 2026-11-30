@@ -6,10 +6,18 @@ import OrderServiceDetails from "../components/OrderServiceDetails";
 import "../styles/ActiveOrdersPage.css";
 import { useAuth } from "../utils/authContext";
 import { socket, connectSocket } from "../socketClient";
-import { useMediaQuery } from "react-responsive";
 import { FaPhone, FaComments, FaRoute, FaCheck, FaExclamationTriangle, FaPlay } from "react-icons/fa";
 import Modal from "react-modal";
+import { BottomSheet, Button } from "../components/ui";
+import "../styles/ActiveOrdersModern.css";
 import axiosInstance from "../utils/axiosInstance";
+
+import {
+    hasHourlyAgreement,
+    hasFrozenHourlySettlement,
+    getDisplayedPriceKopecks,
+    formatOrderDisplayPrice,
+} from "../utils/orderDisplayPrice";
 import { FaUniversity, FaMoneyBillWave, FaCreditCard, FaQuestionCircle } from "react-icons/fa";
 import ExpressOrderCard from "../components/ExpressOrderCard";
 import RegularReservedOrderCard from "../components/RegularReservedOrderCard";
@@ -31,7 +39,6 @@ import SignatureAgreementPanel
 import {
     FileText,
     X,
-    Timer,
     ChevronLeft,
     ChevronRight,
 } from "lucide-react";
@@ -393,12 +400,14 @@ const ActiveOrdersPage = () => {
     const {
         openCompletionSuccessModal,
     } = useContext(ModalContext);
-    const isMobile = useMediaQuery({ maxWidth: 768 });
 
     const [orders, setOrders] = useState([]);
     const [expressOrders, setExpressOrders] = useState([]);
 
     const [collapsedRegular, setCollapsedRegular] = useState({});
+    const [activeConfirmation, setActiveConfirmation] = useState(null);
+    const [confirmationBusy, setConfirmationBusy] = useState(false);
+
 
     const [activeView, setActiveView] = useState(() => {
         const params = new URLSearchParams(window.location.search);
@@ -474,10 +483,8 @@ const ActiveOrdersPage = () => {
     const [correctionSubmitting, setCorrectionSubmitting] =
         useState(false);
 
-    const [pendingSigningActs, setPendingSigningActs] = useState([]);
-    const [missingCompletionActs, setMissingCompletionActs] =
-        useState([]);
     const [signingAct, setSigningAct] = useState(null);
+
 
     const [photoUploading, setPhotoUploading] = useState({});
     const [startingWork, setStartingWork] = useState({});
@@ -556,7 +563,18 @@ const ActiveOrdersPage = () => {
             return;
         }
 
-        window.location.href = `tel:${encodeURIComponent(phoneForTel)}`;
+        const link = document.createElement("a");
+
+        link.href =
+            `tel:${encodeURIComponent(phoneForTel)}`;
+
+        document.body.appendChild(link);
+
+        try {
+            link.click();
+        } finally {
+            link.remove();
+        }
     };
 
     const buildCompletionPayload = ({ order, orderType }) => {
@@ -582,9 +600,9 @@ const ActiveOrdersPage = () => {
                 `Заказ №${order.id} выполнен.`,
 
             amount:
-                Number(
-                    order.proposedSum || 0
-                ),
+                getDisplayedPriceKopecks(order) == null
+                    ? null
+                    : getDisplayedPriceKopecks(order) / 100,
 
             startedAt:
                 order.workStartedAt ||
@@ -1036,12 +1054,137 @@ const ActiveOrdersPage = () => {
     const openCompletionModal = (order) => {
         if (!order?.id) return;
 
+        const isCreator =
+            Number(order.creatorId) === Number(user?.id);
+
+        let completed = order.completedBy;
+
+        if (typeof completed === "string") {
+            try {
+                completed = JSON.parse(completed);
+            } catch {
+                completed = [];
+            }
+        }
+
+        const completedIds = Array.isArray(completed)
+            ? completed.map(Number)
+            : [];
+
+        if (
+            isCreator &&
+            !completedIds.includes(Number(order.executorId))
+        ) {
+            alert(
+                "Дождитесь подтверждения выполнения работы исполнителем."
+            );
+
+            return;
+        }
+
         setCompletionQuality("");
         setCompletionRemarks("");
         setCompletionCashStatus("");
         setCompletionCashAmount("");
         setCompletionModalOrder(order);
     };
+
+    const freezeCompletionPrice = async () => {
+        const order = completionModalOrder;
+
+        if (
+            completionSubmitting ||
+            !order?.id ||
+            !hasHourlyAgreement(order)
+        ) {
+            return;
+        }
+
+        if (
+            Number(order.executorId) !==
+            Number(user?.id)
+        ) {
+            return;
+        }
+
+        setCompletionSubmitting(true);
+
+        try {
+            const response = await axiosInstance.post(
+                `/orders/${order.id}/hourly-settlement/freeze`
+            );
+
+            const result = response.data;
+
+            if (
+                !result?.success ||
+                Number(result.orderId) !== Number(order.id) ||
+                !result.workEndedAt ||
+                !result.hourlySettlement ||
+                !Number.isSafeInteger(
+                    result.settledPriceKopecks
+                ) ||
+                result.settledPriceKopecks <= 0 ||
+                result.hourlySettlement.payablePriceKopecks !==
+                    result.settledPriceKopecks
+            ) {
+                throw new Error(
+                    "Сервер не подтвердил окончательную стоимость"
+                );
+            }
+
+            const frozenFields = {
+                workStartedAt:
+                    result.workStartedAt,
+
+                workEndedAt:
+                    result.workEndedAt,
+
+                workEndedBy:
+                    Number(user.id),
+
+                hourlySettlement:
+                    result.hourlySettlement,
+
+                settledPriceKopecks:
+                    result.settledPriceKopecks,
+            };
+
+            setCompletionModalOrder(previous =>
+                Number(previous?.id) === Number(order.id)
+                    ? {
+                        ...previous,
+                        ...frozenFields,
+                    }
+                    : previous
+            );
+
+            setOrders(previous =>
+                previous.map(item =>
+                    Number(item.id) === Number(order.id)
+                        ? {
+                            ...item,
+                            ...frozenFields,
+                        }
+                        : item
+                )
+            );
+
+            setCompletionCashStatus("");
+            setCompletionCashAmount("");
+
+        } catch (error) {
+            alert(
+                error.response?.data?.message ||
+                error.message ||
+                "Не удалось зафиксировать стоимость"
+            );
+
+        } finally {
+            setCompletionSubmitting(false);
+        }
+    };
+
 
     const completeOrderRequest =
         async () => {
@@ -1093,6 +1236,17 @@ const ActiveOrdersPage = () => {
                     cashAmountKopecks: null,
                 };
 
+                if (hasHourlyAgreement(order)) {
+                    if (!hasFrozenHourlySettlement(order)) {
+                        throw new Error(
+                            "Сначала зафиксируйте окончательную стоимость"
+                        );
+                    }
+
+                    completion.acceptedPriceKopecks =
+                        order.settledPriceKopecks;
+                }
+
                 if (
                     isCreator &&
                     !["accepted", "remarks"].includes(completionQuality)
@@ -1129,6 +1283,23 @@ const ActiveOrdersPage = () => {
 
                     completion.cashAmountKopecks =
                         Math.round(Number(amount) * 100);
+
+                    if (
+                        hasHourlyAgreement(order) &&
+                        (
+                            !Number.isSafeInteger(
+                                completion.cashAmountKopecks
+                            ) ||
+                            completion.cashAmountKopecks <= 0 ||
+                            completion.cashAmountKopecks >=
+                                order.settledPriceKopecks
+                        )
+                    ) {
+                        throw new Error(
+                            "Частичная оплата должна быть больше нуля " +
+                            "и меньше окончательной стоимости"
+                        );
+                    }
                 }
 
 
@@ -1341,50 +1512,7 @@ const ActiveOrdersPage = () => {
     };
 
 
-    const fetchPendingSigningActs = async () => {
-        try {
-            const response = await axiosInstance.get(
-                "/orders/pending-act-signatures"
-            );
 
-            setPendingSigningActs(
-                Array.isArray(response.data?.acts)
-                    ? response.data.acts
-                    : []
-            );
-
-            setMissingCompletionActs(
-                Array.isArray(response.data?.missingOrderIds)
-                    ? response.data.missingOrderIds
-                    : []
-            );
-        } catch (error) {
-            console.error(
-                "Не удалось загрузить неподписанные акты:",
-                error
-            );
-        }
-    };
-
-    const retryCompletionAct = async (orderId) => {
-        try {
-            const response = await axiosInstance.post(
-                `/orders/${orderId}/ensure-completion-act`,
-                {}
-            );
-
-            await fetchPendingSigningActs();
-
-            if (response.data?.act) {
-                setSigningAct(response.data.act);
-            }
-        } catch (error) {
-            alert(
-                error.response?.data?.message ||
-                "Не удалось сформировать акт"
-            );
-        }
-    };
 
 
     const fetchActiveOrders = async () => {
@@ -1450,7 +1578,6 @@ const ActiveOrdersPage = () => {
 
             setOrders(filteredOrders);
 
-            await fetchPendingSigningActs();
 
             // подгрузим данные по спорам
             const disputeEntries =
@@ -1781,7 +1908,7 @@ const ActiveOrdersPage = () => {
     }
 
     return (
-        <div className={`active-orders active-orders--${platform}`}>
+        <div className={`active-orders cc-active-modern active-orders--${platform}`}>
             <div className="pageContainer">
                 <div className="active-orders-page">
                     <div className="active-orders-container">
@@ -1807,65 +1934,10 @@ const ActiveOrdersPage = () => {
                             )}
 
 
-                            {(pendingSigningActs.length > 0 ||
-                                missingCompletionActs.length > 0) && (
-                                <section className="completion-signing-queue">
-                                    <h3>Оформление завершённых заказов</h3>
 
-                                    <p>
-                                        Эти действия доступны здесь.
-                                        Переходить в историю заказов не требуется.
-                                    </p>
-
-                                    {pendingSigningActs.map((act) => (
-                                        <div
-                                            key={act.id}
-                                            className="completion-signing-queue__item"
-                                        >
-                                            <div>
-                                                <strong>
-                                                    Акт по заказу №{act.orderId}
-                                                </strong>
-
-                                                <small>
-                                                    {act.documentNumber}
-                                                </small>
-                                            </div>
-
-                                            <button
-                                                type="button"
-                                                onClick={() => setSigningAct(act)}
-                                            >
-                                                Открыть акт
-                                            </button>
-                                        </div>
-                                    ))}
-
-                                    {missingCompletionActs.map((orderId) => (
-                                        <div
-                                            key={`missing-${orderId}`}
-                                            className="completion-signing-queue__item"
-                                        >
-                <span>
-                    Документ по заказу №{orderId}
-                    ещё не сформирован
-                </span>
-
-                                            <button
-                                                type="button"
-                                                onClick={() => retryCompletionAct(orderId)}
-                                            >
-                                                Сформировать акт
-                                            </button>
-                                        </div>
-                                    ))}
-                                </section>
-                            )}
-
-
-                            <div className="active-orders-topbar">
+<div className="active-orders-topbar">
                                 <div className="active-orders-title-wrap">
-                                    <div className="active-orders-title">Активные заказы</div>
+                                    <h1 className="active-orders-title">Активные заказы</h1>
                                     <div className="active-orders-subtitle">
                                         {activeView === "performing"
                                             ? "Заказы, которые вы сейчас выполняете"
@@ -1876,6 +1948,7 @@ const ActiveOrdersPage = () => {
                                 <div className="active-orders-switch">
                                     <button
                                         className={`active-switch-btn ${activeView === "performing" ? "active" : ""}`}
+                                        aria-pressed={activeView === "performing"}
                                         onClick={() => setActiveView("performing")}
                                     >
                                         Я выполняю
@@ -1883,6 +1956,7 @@ const ActiveOrdersPage = () => {
 
                                     <button
                                         className={`active-switch-btn ${activeView === "created" ? "active" : ""}`}
+                                        aria-pressed={activeView === "created"}
                                         onClick={() => setActiveView("created")}
                                     >
                                         Мои заказы выполняют
@@ -1915,6 +1989,13 @@ const ActiveOrdersPage = () => {
                                         const isExecutor = Number(order.executorId) === Number(user.id);
                                         const isCreator = Number(order.creatorId) === Number(user.id);
 
+                                        const awaitingExecutorCompletion =
+                                            isCreator &&
+                                            !completedBy.includes(
+                                                Number(order.executorId)
+                                            ) &&
+                                            !isCompletedByUser;
+
                                         const disputeKey =
                                             `regular:${order.id}`;
 
@@ -1939,7 +2020,7 @@ const ActiveOrdersPage = () => {
                                                 ] || null;
 
                                             return (
-                                                <li key={order.id} className="order-card">
+                                                <li key={order.id} className="order-card cc-active-regular-card">
                                                     <button
                                                         type="button"
                                                         className="cc-collapse-toggle"
@@ -1979,6 +2060,18 @@ const ActiveOrdersPage = () => {
                                                                 )}
                                                             </div>
 
+                                                            {awaitingExecutorCompletion && (
+                                                                <div className="cc-completion-awaiting-executor">
+                                                                    <strong>
+                                                                        Ожидается завершение работы
+                                                                    </strong>
+
+                                                                    <span>
+                                                                        Приёмка станет доступна после подтверждения исполнителем.
+                                                                    </span>
+                                                                </div>
+                                                            )}
+
                                                             {isWaitingForOther && (
                                                                 <div className="completion-waiting-box">
                                                                     <strong>Вы подтвердили завершение.</strong>
@@ -1992,7 +2085,9 @@ const ActiveOrdersPage = () => {
                                                                 <div className="completion-waiting-box completion-waiting-box-warning">
                                                                     <strong>Вторая сторона уже подтвердила завершение.</strong>
                                                                     <span>
-            Проверьте результат и нажмите «Подтвердить завершение», если всё в порядке.
+            {isCreator
+                ? "Проверьте выполненную работу и подтвердите приёмку."
+                : "Подтвердите выполнение работы."}
         </span>
                                                                 </div>
                                                             )}
@@ -2004,13 +2099,7 @@ const ActiveOrdersPage = () => {
 
                                                             <div className="pay-right">
                                                                 <div className="pay-price">
-                                                                    {(
-                                                                        Number(order.finalPriceKopecks) > 0
-                                                                            ? Number(order.finalPriceKopecks) / 100
-                                                                            : Number(order.proposedSum ?? 0)
-                                                                    ).toLocaleString("ru-RU", {
-                                                                        maximumFractionDigits: 2,
-                                                                    })} ₽                                                                </div>
+                                                                    {formatOrderDisplayPrice(order)}                                                                </div>
                                                                 <div className="pay-type">{getPaymentLabel(order.paymentType)}</div>
                                                             </div>
                                                         </div>
@@ -2067,7 +2156,8 @@ const ActiveOrdersPage = () => {
                                                                 callPhone(phone);
                                                             }}
                                                         >
-                                                            {isMobile ? <FaPhone /> : "Позвонить"}
+                                                            <FaPhone aria-hidden="true" />
+        <span>Позвонить</span>
                                                         </button>
 
                                                         <button
@@ -2077,7 +2167,8 @@ const ActiveOrdersPage = () => {
                                                                 handleOpenChat(order.id, "regular");
                                                             }}
                                                         >
-                                                            <span className="message-button-content">{isMobile ? <FaComments /> : "Сообщение"}</span>
+                                                            <span className="message-button-content"><FaComments aria-hidden="true" />
+        <span>Сообщение</span></span>
 
                                                             {typeof unreadOrders[order.id] === "number" && unreadOrders[order.id] > 0 && (
                                                                 <span className="notification-badge-ios">
@@ -2094,7 +2185,8 @@ const ActiveOrdersPage = () => {
                                                                     handleRouteClick(order);
                                                                 }}
                                                             >
-                                                                {isMobile ? <FaRoute /> : "Маршрут"}
+                                                                <FaRoute aria-hidden="true" />
+        <span>Маршрут</span>
                                                             </button>
                                                         )}
 
@@ -2124,7 +2216,8 @@ const ActiveOrdersPage = () => {
                                                                     );
                                                                 }}
                                                             >
-                                                                {isMobile ? <FaExclamationTriangle /> : "Спор открыт"}
+                                                                <FaExclamationTriangle aria-hidden="true" />
+        <span>Спор открыт</span>
                                                             </button>
                                                         ) : (
                                                             <button
@@ -2134,7 +2227,8 @@ const ActiveOrdersPage = () => {
                                                                     openDisputeModal(order, "regular");
                                                                 }}
                                                             >
-                                                                {isMobile ? <FaExclamationTriangle /> : "Открыть спор"}
+                                                                <FaExclamationTriangle aria-hidden="true" />
+        <span>Открыть спор</span>
                                                             </button>
                                                         )}
 
@@ -2145,7 +2239,8 @@ const ActiveOrdersPage = () => {
                                                                     disabled
                                                                     title="Ожидаем подтверждение второй стороны"
                                                                 >
-                                                                    {isMobile ? <FaCheck /> : "Ждём подтверждения"}
+                                                                    <FaCheck aria-hidden="true" />
+        <span>Ждём подтверждения</span>
                                                                 </button>
 
                                                                 <button
@@ -2206,23 +2301,23 @@ const ActiveOrdersPage = () => {
                                                                         ? "Начать отсчёт рабочего времени? Таймер запустится у обеих сторон."
                                                                         : "Отметить работу как начатую?";
 
-                                                                    if (!window.confirm(message)) {
-                                                                        return;
-                                                                    }
-
-                                                                    startWork(order.id);
+                                                                    setActiveConfirmation({
+        title: "Начать работу?",
+        message,
+        button: "Начать работу",
+        action: () => startWork(order.id),
+    });
                                                                 }}
                                                                 disabled={
                                                                     startingWork[order.id]
                                                                 }
                                                             >
-                                                                {startingWork[order.id]
-                                                                    ? isMobile
-                                                                        ? <FaPlay />
-                                                                        : "Запуск..."
-                                                                    : isMobile
-                                                                        ? <FaPlay />
-                                                                        : "Начать работу"}
+                                                                <FaPlay aria-hidden="true" />
+        <span>
+            {startingWork[order.id]
+                ? "Запуск..."
+                : "Начать работу"}
+        </span>
                                                             </button>
                                                         ) : (order.workStartedAt || !hourly) ? (
                                                             <button
@@ -2232,7 +2327,12 @@ const ActiveOrdersPage = () => {
                                                                     openCompletionModal(order);
                                                                 }}
                                                             >
-                                                                {isMobile ? <FaCheck /> : isWaitingForMe ? "Подтвердить завершение" : "Завершить"}
+                                                                <FaCheck aria-hidden="true" />
+        <span>
+            {isWaitingForMe
+                ? "Подтвердить завершение"
+                : "Завершить"}
+        </span>
                                                             </button>
                                                         ) : null}
                                                     </div>
@@ -2356,16 +2456,15 @@ const ActiveOrdersPage = () => {
                                                     handleOpenChat(orderId, "regular")
                                                 }
 
-                                                onActivate={async () => {
-                                                    const confirmed = window.confirm(
-                                                        `Активировать заказ №${order.id}?\n\n` +
+                                                onActivate={() => setActiveConfirmation({
+    title: "Активировать заказ?",
+    message: `Активировать заказ №${order.id}?\n\n` +
                                                         "После активации заказ станет выполняемым. " +
-                                                        "Будет применена обычная комиссия CargoCamp."
-                                                    );
-
-                                                    if (!confirmed) return;
-
-                                                    try {
+                                                        "Будет применена обычная комиссия CargoCamp.",
+    button: "Активировать заказ",
+    danger: false,
+    action: async () => {
+        try {
                                                         await axiosInstance.post(
                                                             `/orders/${order.id}/activate-reservation`,
                                                             {}
@@ -2380,16 +2479,16 @@ const ActiveOrdersPage = () => {
                                                             "Не удалось активировать заказ"
                                                         );
                                                     }
-                                                }}
+    },
+})}
 
-                                                onCancel={async () => {
-                                                    const confirmed = window.confirm(
-                                                        `Отменить бронирование заказа №${order.id}?`
-                                                    );
-
-                                                    if (!confirmed) return;
-
-                                                    try {
+                                                onCancel={() => setActiveConfirmation({
+    title: "Отменить бронирование?",
+    message: `Отменить бронирование заказа №${order.id}?`,
+    button: "Отменить бронь",
+    danger: true,
+    action: async () => {
+        try {
                                                         await axiosInstance.post(
                                                             `/orders/${order.id}/cancel-reservation`,
                                                             {}
@@ -2402,7 +2501,8 @@ const ActiveOrdersPage = () => {
                                                             "Не удалось отменить бронирование"
                                                         );
                                                     }
-                                                }}
+    },
+})}
                                             />
                                         ))}
 
@@ -2499,18 +2599,22 @@ const ActiveOrdersPage = () => {
                         </div>
                     </div>
 
-                    <Modal
-                        appElement={document.getElementById("root")}
-                        isOpen={isDisputeModalOpen}
-                        onRequestClose={closeDisputeModal}
-                        contentLabel="Открытие спора"
-                        className="custom-modal dispute-modal"
-                        overlayClassName="custom-modal-overlay"
+                    <BottomSheet
+                        open={isDisputeModalOpen}
+                        busy={disputeLoading}
+                        fullHeight
+                        closeOnBackdrop={false}
+                        onClose={closeDisputeModal}
+                        title={selectedDisputeOrderType === "express"
+            ? disputeIsCreator
+                ? "Проблема с экспресс-заказом"
+                : "Проблема при выполнении заказа"
+            : "Открыть спор"}
+                        className="cc-active-dispute-sheet"
+
                     >
                         <div className="custom-modal-content dispute-modal-content">
-                            <button onClick={closeDisputeModal} aria-label="Закрыть" className="custom-close-button">
-                                <X size={20} aria-hidden="true" />
-                            </button>
+
 
                             <h2 className="dispute-modal-title">
                                 {selectedDisputeOrderType === "express"
@@ -2601,24 +2705,58 @@ const ActiveOrdersPage = () => {
                                 </button>
                             </div>
                         </div>
-                    </Modal>
+                    </BottomSheet>
 
-                    <Modal
-                        appElement={document.getElementById("root")}
-                        isOpen={Boolean(completionModalOrder)}
-                        onRequestClose={() => {
+                    <BottomSheet
+                        open={Boolean(completionModalOrder)}
+                        busy={completionSubmitting}
+                        fullHeight
+                        closeOnBackdrop={false}
+                        onClose={() => {
                             if (completionSubmitting) {
                                 return;
                             }
 
                             setCompletionModalOrder(null);
                         }}
-                        contentLabel="Завершение заказа"
-                        className="completion-work-modal"
-                        overlayClassName="completion-work-modal-overlay"
+                        title={
+                            Number(completionModalOrder?.creatorId) === Number(user?.id)
+                                ? "Приёмка работы"
+                                : "Завершение работы"
+                        }
+                        className="cc-active-completion-sheet"
+
                     >
 
                         {completionModalOrder && (() => {
+                            const isCreator =
+                                Number(completionModalOrder.creatorId) ===
+                                Number(user?.id);
+
+                            const agreedHourly =
+                                hasHourlyAgreement(completionModalOrder);
+
+                            const frozenHourly =
+                                hasFrozenHourlySettlement(
+                                    completionModalOrder
+                                );
+
+                            const needsHourlyFreeze =
+                                agreedHourly &&
+                                !frozenHourly &&
+                                !isCreator;
+
+                            const savedPriceKopecks =
+                                getDisplayedPriceKopecks(
+                                    completionModalOrder
+                                );
+
+                            const agreedPrice =
+                                Number.isFinite(savedPriceKopecks) &&
+                                savedPriceKopecks > 0
+                                    ? savedPriceKopecks / 100
+                                    : 0;
+
                             const hourly =
                                 isHourlyOrder(
                                     completionModalOrder
@@ -2680,37 +2818,44 @@ const ActiveOrdersPage = () => {
 
                             return (
                                 <div className="completion-work-modal__content">
-                                    <button
-                                        type="button"
-                                        className="completion-work-modal__close"
-                                        disabled={
-                                            completionSubmitting
-                                        }
-                                        onClick={() =>
-                                            setCompletionModalOrder(
-                                                null
-                                            )
-                                        }
-                                    >
-                                        <X size={20} aria-hidden="true" />
-                                    </button>
 
-                                    <div className="completion-work-modal__icon" aria-hidden="true">
-                                        <Timer size={25} strokeWidth={1.8} />
+
+                                    <div className="cc-completion-overview">
+
+                                        <div className="cc-completion-order-number">
+                                            Заказ №{completionModalOrder.id}
+                                        </div>
+
+                                        <div className="cc-completion-total">
+
+                                            <span>
+                                                {frozenHourly
+                                                    ? "Окончательная стоимость"
+                                                    : "Согласованная стоимость"}
+                                            </span>
+
+                                            <strong>
+                                                {Number.isFinite(agreedPrice) &&
+                                                agreedPrice > 0
+                                                    ? agreedPrice.toLocaleString("ru-RU") + " ₽"
+                                                    : "Не определена"}
+                                            </strong>
+
+                                        </div>
+
+                                        <p>
+                                            {needsHourlyFreeze
+                                                ? "Завершите работу, чтобы сервер зафиксировал время и окончательную стоимость."
+                                                : frozenHourly
+                                                    ? "Стоимость зафиксирована. Укажите состояние оплаты."
+                                                    : isCreator
+                                                        ? "Проверьте результат работы и укажите состояние оплаты."
+                                                        : "Подтвердите выполнение работы и получение оплаты."}
+                                        </p>
+
                                     </div>
 
-                                    <h2 className="completion-work-modal__title">
-                                        Завершить заказ?
-                                    </h2>
-
-                                    <p className="completion-work-modal__order">
-                                        Заказ №
-                                        {
-                                            completionModalOrder.id
-                                        }
-                                    </p>
-
-
+                                    {(!agreedHourly || frozenHourly) && (
                                     <div className="completion-confirmation-fields">
                                         {Number(completionModalOrder.creatorId) === Number(user?.id) && (
                                             <fieldset>
@@ -2725,7 +2870,7 @@ const ActiveOrdersPage = () => {
                                                             setCompletionQuality("accepted");
                                                         }}
                                                     />
-                                                    Работа выполнена, претензий на момент приёмки нет
+                                                    Принимаю работу без замечаний
                                                 </label>
 
                                                 <label>
@@ -2737,7 +2882,7 @@ const ActiveOrdersPage = () => {
                                                             setCompletionQuality("remarks");
                                                         }}
                                                     />
-                                                    Работа завершена, но есть замечания
+                                                    Есть замечания к выполненной работе
                                                 </label>
 
                                                 {completionQuality === "remarks" && (
@@ -2782,7 +2927,11 @@ const ActiveOrdersPage = () => {
                                                     <input
                                                         type="text"
                                                         inputMode="decimal"
-                                                        placeholder="Полученная или оплаченная сумма, ₽"
+                                                        placeholder={
+                                                            isCreator
+                                                                ? "Оплаченная сумма, ₽"
+                                                                : "Полученная сумма, ₽"
+                                                        }
                                                         value={completionCashAmount}
                                                         onChange={(e) =>
                                                             setCompletionCashAmount(e.target.value)
@@ -2811,9 +2960,85 @@ const ActiveOrdersPage = () => {
                                             </p>
                                         )}
                                     </div>
+                                    )}
 
 
-                                    {hourly &&
+                                    {agreedHourly ? (
+                                        <div className="completion-work-summary">
+
+                                            {completionModalOrder.workStartedAt && (
+                                                <div className="completion-work-summary__row">
+                                                    <span>Продолжительность</span>
+
+                                                    <strong>
+                                                        {formatWorkDurationText(
+                                                            durationMs
+                                                        )}
+                                                    </strong>
+                                                </div>
+                                            )}
+
+                                            {frozenHourly ? (
+                                                <>
+                                                    <div className="completion-work-summary__row">
+                                                        <span>Оплачиваемое время</span>
+
+                                                        <strong>
+                                                            {completionModalOrder
+                                                                .hourlySettlement
+                                                                .billedHours} ч
+                                                        </strong>
+                                                    </div>
+
+                                                    <div className="completion-work-summary__row">
+                                                        <span>Базовая стоимость</span>
+
+                                                        <strong>
+                                                            {(completionModalOrder
+                                                                .hourlySettlement
+                                                                .agreedPriceKopecks / 100)
+                                                                .toLocaleString("ru-RU")} ₽
+                                                        </strong>
+                                                    </div>
+
+                                                    <div className="completion-work-summary__row">
+                                                        <span>Дополнительное время</span>
+
+                                                        <strong>
+                                                            {completionModalOrder
+                                                                .hourlySettlement
+                                                                .excessHours} ч
+                                                        </strong>
+                                                    </div>
+
+                                                    <div className="completion-work-summary__row">
+                                                        <span>Доплата за время</span>
+
+                                                        <strong>
+                                                            {(completionModalOrder
+                                                                .hourlySettlement
+                                                                .excessPriceKopecks / 100)
+                                                                .toLocaleString("ru-RU")} ₽
+                                                        </strong>
+                                                    </div>
+
+                                                    <div
+                                                        className="completion-work-summary__notice"
+                                                        role="status"
+                                                    >
+                                                        Стоимость зафиксирована.
+                                                        Время больше не начисляется.
+                                                    </div>
+                                                </>
+                                            ) : (
+                                                <div className="completion-work-summary__notice">
+                                                    Окончательная стоимость
+                                                    будет рассчитана сервером
+                                                    при завершении работы.
+                                                </div>
+                                            )}
+                                        </div>
+                                    ) : hourly &&
                                     completionModalOrder
                                         .workStartedAt ? (
                                         <div className="completion-work-summary">
@@ -2965,7 +3190,7 @@ const ActiveOrdersPage = () => {
 
                                                     <div className="completion-work-summary__row completion-work-summary__row--price-total">
             <span>
-                Общая сумма
+                Расчётная стоимость по времени
             </span>
 
                                                         <strong>
@@ -2996,54 +3221,79 @@ const ActiveOrdersPage = () => {
                                         </p>
                                     )}
 
-                                    <div className="completion-work-modal__actions">
-                                        <button
-                                            type="button"
-                                            className="completion-work-modal__cancel"
+                                    <div className="cc-completion-actions">
+
+                                        <Button
+                                            fullWidth
+                                            loading={completionSubmitting}
                                             disabled={
-                                                completionSubmitting
+                                                completionSubmitting ||
+                                                (agreedHourly && !frozenHourly &&
+                                                    (
+                                                        isCreator ||
+                                                        !completionModalOrder.workStartedAt
+                                                    )) ||
+                                                (!needsHourlyFreeze && isCreator &&
+                                                    !completionQuality) ||
+                                                (isCreator &&
+                                                    completionQuality === "remarks" &&
+                                                    completionRemarks.trim().length < 10) ||
+                                                (!needsHourlyFreeze &&
+                                                    completionModalOrder.paymentType === "cash" &&
+                                                    !completionCashStatus) ||
+                                                (!needsHourlyFreeze &&
+                                                    completionCashStatus === "partial" &&
+                                                    !completionCashAmount.trim())
                                             }
+                                            onClick={
+                                                needsHourlyFreeze
+                                                    ? freezeCompletionPrice
+                                                    : completeOrderRequest
+                                            }
+                                        >
+                                            {needsHourlyFreeze
+                                                ? "Завершить работу"
+                                                : isCreator
+                                                    ? completionQuality === "remarks"
+                                                        ? "Отправить замечания"
+                                                        : "Подтвердить приёмку"
+                                                    : frozenHourly
+                                                        ? "Подтвердить оплату"
+                                                        : "Работа выполнена"}
+                                        </Button>
+
+                                        <Button
+                                            fullWidth
+                                            variant="secondary"
+                                            disabled={completionSubmitting}
                                             onClick={() =>
-                                                setCompletionModalOrder(
-                                                    null
-                                                )
+                                                setCompletionModalOrder(null)
                                             }
                                         >
                                             Отмена
-                                        </button>
+                                        </Button>
 
-                                        <button
-                                            type="button"
-                                            className="completion-work-modal__submit"
-                                            disabled={
-                                                completionSubmitting
-                                            }
-                                            onClick={
-                                                completeOrderRequest
-                                            }
-                                        >
-                                            {completionSubmitting
-                                                ? "Завершаем..."
-                                                : "Подтвердить завершение"}
-                                        </button>
                                     </div>
                                 </div>
                             );
                         })()}
-                    </Modal>
+                    </BottomSheet>
 
 
-                    <Modal
-                        appElement={document.getElementById("root")}
-                        isOpen={Boolean(correctionOrder)}
-                        onRequestClose={() => {
+                    <BottomSheet
+                        open={Boolean(correctionOrder)}
+                        busy={correctionSubmitting}
+                        closeOnBackdrop={false}
+                        onClose={() => {
                             if (!correctionSubmitting) {
                                 setCorrectionOrder(null);
                             }
                         }}
-                        contentLabel="Исправление замечаний"
-                        className="completion-work-modal"
-                        overlayClassName="completion-work-modal-overlay"
+                        title={correctionOrder?.mode === "submit"
+            ? "Устранение замечаний"
+            : "Проверка исправлений"}
+                        className="cc-active-completion-sheet"
+
                     >
                         {correctionOrder && (
                             <div className="completion-work-modal__content">
@@ -3148,27 +3398,22 @@ const ActiveOrdersPage = () => {
                                 </div>
                             </div>
                         )}
-                    </Modal>
+                    </BottomSheet>
 
 
 
-                    <Modal
-                        appElement={document.getElementById("root")}
-                        isOpen={Boolean(signingAct)}
-                        onRequestClose={() => setSigningAct(null)}
-                        contentLabel="Подписание акта завершения"
-                        className="completion-work-modal"
-                        overlayClassName="completion-work-modal-overlay"
+                    <BottomSheet
+                        open={Boolean(signingAct)}
+                        fullHeight
+                        closeOnBackdrop={false}
+                        onClose={() => setSigningAct(null)}
+                        title={"Акт завершения заказа"}
+                        className="cc-active-completion-sheet"
+
                     >
                         {signingAct && (
                             <div className="completion-work-modal__content">
-                                <button
-                                    type="button"
-                                    className="completion-work-modal__close"
-                                    onClick={() => setSigningAct(null)}
-                                >
-                                    <X size={20} aria-hidden="true" />
-                                </button>
+
 
                                 <h2 className="completion-work-modal__title">
                                     Акт завершения заказа
@@ -3217,7 +3462,10 @@ const ActiveOrdersPage = () => {
                                     key={signingAct.id}
                                     assignment={signingAct}
                                     defaultOpened
-                                    onSigned={fetchPendingSigningActs}
+                                    onSigned={async () => {
+                                        setSigningAct(null);
+                                        await fetchActiveOrders();
+                                    }}
                                 />
 
                                 <button
@@ -3229,10 +3477,69 @@ const ActiveOrdersPage = () => {
                                 </button>
                             </div>
                         )}
-                    </Modal>
+                    </BottomSheet>
 
 
-                    {/* Images Modal */}
+
+                    <BottomSheet
+                        open={Boolean(activeConfirmation)}
+                        title={activeConfirmation?.title}
+                        busy={confirmationBusy}
+                        onClose={() => {
+                            if (!confirmationBusy) {
+                                setActiveConfirmation(null);
+                            }
+                        }}
+                        className="cc-active-confirmation-sheet"
+                        footer={
+                            <div className="cc-active-confirmation-actions">
+                                <Button
+                                    fullWidth
+                                    variant={
+                                        activeConfirmation?.danger
+                                            ? "danger"
+                                            : "primary"
+                                    }
+                                    loading={confirmationBusy}
+                                    disabled={!activeConfirmation || confirmationBusy}
+                                    onClick={async () => {
+                                        if (!activeConfirmation || confirmationBusy) {
+                                            return;
+                                        }
+
+                                        setConfirmationBusy(true);
+
+                                        try {
+                                            await activeConfirmation.action();
+                                        } finally {
+                                            setConfirmationBusy(false);
+                                            setActiveConfirmation(null);
+                                        }
+                                    }}
+                                >
+                                    {activeConfirmation?.button}
+                                </Button>
+
+                                <Button
+                                    fullWidth
+                                    variant="secondary"
+                                    disabled={confirmationBusy}
+                                    onClick={() => setActiveConfirmation(null)}
+                                >
+                                    Отмена
+                                </Button>
+                            </div>
+                        }
+                    >
+                        <p className="cc-active-confirmation-message">
+                            {activeConfirmation?.message}
+                        </p>
+                    </BottomSheet>
+
+
+
+
+{/* Images Modal */}
                     <Modal
                         appElement={document.getElementById("root")}
                         isOpen={isModalOpen}

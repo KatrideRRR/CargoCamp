@@ -1,0 +1,951 @@
+/* ============================================
+   CARGOCAMP — ACTIVE ORDERS MODERN
+   ============================================ */
+
+html .active-orders.cc-active-modern {
+    --ao-bg: var(--cc-bg);
+    --ao-text: var(--cc-text);
+    --ao-muted: var(--cc-muted);
+    --ao-soft-text: var(--cc-text-secondary);
+
+    --ao-primary: var(--cc-info);
+    --ao-primary-soft: var(--cc-info-soft);
+
+    --ao-border: var(--cc-border);
+    --ao-border-blue: var(--cc-border-strong);
+
+    --ao-success: var(--cc-success);
+    --ao-success-soft: var(--cc-success-soft);
+
+    --ao-warning: var(--cc-warning);
+    --ao-warning-soft: var(--cc-warning-soft);
+
+    --ao-danger: var(--cc-danger);
+    --ao-danger-soft: var(--cc-danger-soft);
+
+    --ao-shadow-card: none;
+    --ao-shadow-btn: none;
+
+    background: var(--cc-bg);
+    color: var(--cc-text);
+}
+
+/* Основное содержимое */
+
+html .active-orders.cc-active-modern .pageContainer {
+    background: var(--cc-bg);
+
+    color: var(--cc-text);
+}
+
+html .active-orders.cc-active-modern .contentWrapper {
+    width: 100%;
+    max-width: 760px;
+
+    min-width: 0;
+
+    gap: 12px;
+}
+
+/* Верхняя панель */
+
+html .active-orders.cc-active-modern .active-orders-topbar {
+    display: flex;
+    flex-direction: column;
+
+    align-items: stretch;
+
+    gap: 13px;
+
+    padding: 0 0 12px;
+
+    background: transparent;
+
+    border: 0;
+    box-shadow: none;
+
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+html .active-orders.cc-active-modern
+.active-orders-topbar::before {
+    display: none;
+}
+
+html .active-orders.cc-active-modern
+.active-orders-title {
+    margin: 0;
+
+    color: var(--cc-text);
+
+    font-size: 25px;
+    font-weight: 700;
+
+    letter-spacing: -0.035em;
+}
+
+html .active-orders.cc-active-modern
+.active-orders-subtitle {
+    margin-top: 5px;
+
+    color: var(--cc-muted);
+
+    font-size: 12px;
+}
+
+/* Переключение ролей */
+
+html .active-orders.cc-active-modern
+.active-orders-switch {
+    display: grid;
+
+    grid-template-columns:
+        minmax(0, 1fr)
+        minmax(0, 1fr);
+
+    gap: 5px;
+
+    width: 100%;
+
+    padding: 4px;
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 15px;
+
+    box-sizing: border-box;
+}
+
+html .active-orders.cc-active-modern
+.active-switch-btn {
+    width: 100%;
+    min-width: 0;
+    min-height: 43px;
+
+    padding: 8px 6px;
+
+    color: var(--cc-text-secondary);
+
+    background: transparent;
+
+    border: 1px solid transparent;
+    border-radius: 11px;
+
+    font-size: 12px;
+    font-weight: 600;
+
+    white-space: normal;
+
+    box-shadow: none;
+}
+
+html .active-orders.cc-active-modern
+.active-switch-btn.active {
+    color: var(--cc-on-primary);
+    background: var(--cc-primary);
+
+    border-color: var(--cc-primary);
+
+    box-shadow: none;
+}
+
+/* Карточки обычных и экспресс-заказов */
+
+html .active-orders.cc-active-modern
+.orders-list {
+    display: grid;
+
+    gap: 12px;
+
+    min-width: 0;
+}
+
+html .active-orders.cc-active-modern
+.order-card,
+
+html .active-orders.cc-active-modern
+.order-card.express-card,
+
+html .active-orders.cc-active-modern
+.order-card:hover {
+    min-width: 0;
+
+    padding: 14px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 20px;
+
+    box-shadow: none;
+
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+
+    transform: none;
+}
+
+html .active-orders.cc-active-modern
+.order-card::before,
+
+html .active-orders.cc-active-modern
+.order-card::after {
+    display: none;
+}
+
+/* Сворачивание карточки */
+
+html .active-orders.cc-active-modern
+.cc-collapse-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 8px;
+
+    width: 100%;
+    min-width: 0;
+
+    padding: 10px 0;
+
+    color: var(--cc-text);
+
+    background: transparent;
+
+    border: 0;
+
+    font-size: 13px;
+    font-weight: 600;
+
+    box-shadow: none;
+}
+
+html .active-orders.cc-active-modern
+.cc-collapse-toggle > span:last-child {
+    color: var(--cc-muted);
+
+    font-size: 11px;
+
+    flex-shrink: 0;
+}
+
+/* Заголовки и информация */
+
+html .active-orders.cc-active-modern
+.order-top {
+    gap: 10px;
+
+    min-width: 0;
+}
+
+html .active-orders.cc-active-modern
+.order-title-wrap {
+    flex: 1;
+    min-width: 0;
+}
+
+html .active-orders.cc-active-modern
+.order-title {
+    color: var(--cc-text);
+
+    font-size: 18px;
+    font-weight: 650;
+}
+
+html .active-orders.cc-active-modern
+.order-subline {
+    color: var(--cc-muted);
+
+    border-color: var(--cc-border);
+
+    font-size: 11px;
+}
+
+html .active-orders.cc-active-modern
+.order-header p,
+
+html .active-orders.cc-active-modern
+.order-details p {
+    color: var(--cc-text-secondary);
+
+    font-size: 13px;
+    line-height: 1.5;
+
+    overflow-wrap: anywhere;
+}
+
+html .active-orders.cc-active-modern
+.order-header p strong,
+
+html .active-orders.cc-active-modern
+.order-details p strong {
+    color: var(--cc-text);
+
+    font-weight: 600;
+}
+
+/* Стоимость заказа */
+
+html .active-orders.cc-active-modern
+.pay-box,
+
+html .active-orders.cc-active-modern
+.express-pay {
+    flex-shrink: 0;
+
+    min-width: 0;
+
+    padding: 5px 0;
+
+    color: var(--cc-text);
+
+    background: transparent;
+
+    border: 0;
+
+    box-shadow: none;
+}
+
+html .active-orders.cc-active-modern
+.pay-price {
+    color: var(--cc-text);
+
+    font-size: 21px;
+    font-weight: 700;
+
+    white-space: nowrap;
+
+    font-variant-numeric: tabular-nums;
+}
+
+html .active-orders.cc-active-modern
+.pay-type {
+    color: var(--cc-muted);
+
+    font-size: 11px;
+}
+
+html .active-orders.cc-active-modern
+.pay-icon {
+    color: var(--cc-muted);
+
+    background: transparent;
+    border: 0;
+}
+
+/* Основные действия обычного заказа */
+
+html .active-orders.cc-active-modern
+.cc-active-regular-card .active-buttons {
+    display: grid;
+
+    grid-template-columns:
+        repeat(2, minmax(0, 1fr));
+
+    gap: 8px;
+
+    width: 100%;
+
+    margin-top: 13px;
+}
+
+html .active-orders.cc-active-modern
+.cc-active-regular-card .active-buttons > button {
+    display: flex;
+
+    align-items: center;
+    justify-content: center;
+
+    gap: 7px;
+
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    height: auto;
+
+    padding: 10px 7px;
+
+    color: var(--cc-text);
+
+    background: var(--cc-surface-raised);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+
+    box-shadow: none;
+
+    font-size: 12px;
+    font-weight: 600;
+
+    white-space: normal;
+
+    transform: none;
+}
+
+html .active-orders.cc-active-modern
+.cc-active-regular-card .active-buttons button > svg {
+    width: 16px;
+    height: 16px;
+
+    flex-shrink: 0;
+}
+
+html .active-orders.cc-active-modern
+.message-button-content {
+    display: flex;
+    align-items: center;
+
+    gap: 6px;
+}
+
+/* Главное действие */
+
+html .active-orders.cc-active-modern
+.cc-active-regular-card .active-buttons
+:is(.complete-button, .start-main-button) {
+    grid-column: 1 / -1;
+
+    min-height: 50px;
+
+    color: var(--cc-on-primary);
+    background: var(--cc-primary);
+
+    border-color: var(--cc-primary);
+    border-radius: 14px;
+
+    font-size: 14px;
+    font-weight: 650;
+}
+
+html .active-orders.cc-active-modern
+.cc-active-regular-card .active-buttons
+:is(.complete-button, .start-main-button):hover {
+    color: var(--cc-on-primary);
+    background: var(--cc-primary-hover);
+}
+
+/* Спор и ожидание */
+
+html .active-orders.cc-active-modern
+.cc-active-regular-card .active-buttons
+.dispute-button {
+    color: var(--cc-danger);
+
+    background: var(--cc-danger-soft);
+
+    border-color: var(--cc-border);
+}
+
+html .active-orders.cc-active-modern
+.cc-active-regular-card .active-buttons
+.dispute-opened-button {
+    color: var(--cc-warning);
+
+    background: var(--cc-warning-soft);
+
+    border-color: var(--cc-border);
+}
+
+html .active-orders.cc-active-modern
+.cc-active-regular-card .active-buttons
+.waiting-complete-button,
+
+html .active-orders.cc-active-modern
+.cc-active-regular-card .active-buttons
+.completion-stage-note {
+    grid-column: 1 / -1;
+
+    color: var(--cc-muted);
+}
+
+html .active-orders.cc-active-modern
+.active-buttons button:disabled {
+    opacity: 0.6;
+
+    cursor: not-allowed;
+}
+
+/* Дополнительные параметры */
+
+html .active-orders.cc-active-modern
+.order-details {
+    color: var(--cc-text);
+
+    border-color: var(--cc-border);
+}
+
+html .active-orders.cc-active-modern
+:is(
+    .order-service-details,
+    .order-service-detail,
+    .photo-protocol-card,
+    .work-photo-card,
+    .cc-reserved-order,
+    .cc-verified-assignment,
+    .completion-signing-queue,
+    .completion-signing-queue__item
+) {
+    background: var(--cc-surface);
+
+    border-color: var(--cc-border);
+
+    box-shadow: none;
+}
+
+html .active-orders.cc-active-modern
+:is(
+    .contract-download-button,
+    .express-abItem,
+    .express-driver-vehicle-card,
+    .order-work-timer
+) {
+    color: var(--cc-text);
+
+    background: var(--cc-surface-raised);
+
+    border-color: var(--cc-border);
+
+    box-shadow: none;
+}
+
+/* Главное действие экспресс-заказа */
+
+html .active-orders.cc-active-modern
+.express-btnMain {
+    min-height: 48px;
+
+    color: var(--cc-on-primary);
+
+    background: var(--cc-primary);
+
+    border: 1px solid var(--cc-primary);
+    border-radius: 14px;
+
+    box-shadow: none;
+}
+
+html .active-orders.cc-active-modern
+.express-btnMain:hover {
+    background: var(--cc-primary-hover);
+
+    box-shadow: none;
+}
+
+html .active-orders.cc-active-modern
+.no-orders {
+    padding: 28px 16px;
+
+    color: var(--cc-muted);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 17px;
+
+    box-shadow: none;
+
+    font-size: 14px;
+}
+
+/* ============================================
+   ШТОРКИ
+   ============================================ */
+
+html .cc-active-dispute-sheet
+.dispute-modal-content,
+
+html .cc-active-completion-sheet
+.completion-work-modal__content {
+    width: 100%;
+    max-width: none;
+
+    min-width: 0;
+
+    margin: 0;
+    padding: 0;
+
+    color: var(--cc-text);
+
+    background: transparent;
+
+    border: 0;
+
+    box-shadow: none;
+
+    box-sizing: border-box;
+}
+
+/* Старые заголовки оставляем для тестов
+   и доступности содержимого. */
+
+html .cc-active-dispute-sheet
+.dispute-modal-title,
+
+html .cc-active-completion-sheet
+.completion-work-modal__title {
+    color: var(--cc-text);
+
+    font-size: 19px;
+
+    margin: 0 0 12px;
+}
+
+html .cc-active-dispute-sheet
+.dispute-order-info,
+
+html .cc-active-completion-sheet
+.completion-work-modal__order {
+    color: var(--cc-muted);
+
+    font-size: 12px;
+}
+
+/* Поля ввода */
+
+html .cc-active-dispute-sheet
+:is(.dispute-input, .dispute-textarea),
+
+html .cc-active-completion-sheet
+:is(textarea, input[type="text"], input[type="number"]) {
+    width: 100%;
+
+    min-width: 0;
+    min-height: 46px;
+
+    padding: 12px;
+
+    color: var(--cc-text);
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+
+    font-family: var(--cc-font-family);
+    font-size: 16px;
+
+    box-shadow: none;
+
+    box-sizing: border-box;
+}
+
+html .cc-active-dispute-sheet
+.dispute-form-group label {
+    color: var(--cc-text);
+
+    font-size: 13px;
+    font-weight: 600;
+}
+
+html .cc-active-dispute-sheet
+:is(.dispute-input, .dispute-textarea):focus,
+
+html .cc-active-completion-sheet
+:is(textarea, input[type="text"], input[type="number"]):focus {
+    border-color: var(--cc-info);
+
+    outline: none;
+
+    box-shadow:
+            0 0 0 2px var(--cc-info-soft);
+}
+
+html .cc-active-completion-sheet
+:is(input[type="radio"], input[type="checkbox"]) {
+    accent-color: var(--cc-info);
+}
+
+/* Сводка завершения заказа */
+
+html .cc-active-completion-sheet
+:is(
+    .completion-work-summary,
+    .completion-work-modal__text,
+    .completion-confirmation-fields fieldset,
+    .completion-correction-choices
+) {
+    min-width: 0;
+
+    color: var(--cc-text);
+
+    background: var(--cc-surface-soft);
+
+    border-color: var(--cc-border);
+    border-radius: 13px;
+
+    box-shadow: none;
+}
+
+html .cc-active-completion-sheet
+:is(
+    .completion-work-summary__row--main,
+    .completion-work-summary__row--price-total,
+    .completion-signing-details,
+    .completion-guarantee-info
+) {
+    color: var(--cc-text);
+
+    background: var(--cc-info-soft);
+
+    border-color: var(--cc-border);
+    border-radius: 12px;
+}
+
+html .cc-active-completion-sheet
+:is(
+    .completion-work-summary__notice,
+    .completion-remarks-box
+) {
+    color: var(--cc-warning);
+
+    background: var(--cc-warning-soft);
+
+    border-color: var(--cc-border);
+}
+
+/* Кнопки шторок */
+
+html .cc-active-completion-sheet
+.completion-work-modal__actions,
+
+html .cc-active-dispute-sheet
+.dispute-modal-actions,
+
+.cc-active-confirmation-actions {
+    display: flex;
+    flex-direction: column;
+
+    gap: 8px;
+
+    width: 100%;
+}
+
+html .cc-active-completion-sheet
+.completion-work-modal__submit,
+
+html .cc-active-dispute-sheet
+.dispute-submit-button {
+    order: -1;
+
+    min-height: 48px;
+
+    color: var(--cc-on-primary);
+
+    background: var(--cc-primary);
+
+    border: 1px solid var(--cc-primary);
+    border-radius: 13px;
+
+    box-shadow: none;
+}
+
+html .cc-active-dispute-sheet
+.dispute-submit-button {
+    color: var(--cc-on-danger);
+
+    background: var(--cc-danger);
+
+    border-color: var(--cc-danger);
+}
+
+html .cc-active-completion-sheet
+.completion-work-modal__cancel,
+
+html .cc-active-dispute-sheet
+.dispute-cancel-button {
+    min-height: 46px;
+
+    color: var(--cc-text);
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 13px;
+
+    box-shadow: none;
+}
+
+/* Подтверждение действий */
+
+.cc-active-confirmation-message {
+    margin: 0;
+
+    padding: 8px 4px;
+
+    color: var(--cc-text-secondary);
+
+    font-size: 14px;
+    line-height: 1.6;
+
+    text-align: center;
+
+    white-space: pre-line;
+}
+
+/* Мобильные устройства */
+
+@media (max-width: 600px) {
+    html .active-orders.cc-active-modern
+    .pageContainer {
+        padding-left: 10px;
+        padding-right: 10px;
+    }
+
+    html .active-orders.cc-active-modern
+    .order-card {
+        padding: 12px;
+    }
+
+    html .active-orders.cc-active-modern
+    .pay-price {
+        font-size: 19px;
+    }
+}
+
+@media (max-width: 360px) {
+    html .active-orders.cc-active-modern
+    .active-switch-btn {
+        font-size: 11px;
+    }
+
+    html .active-orders.cc-active-modern
+    .cc-active-regular-card .active-buttons > button {
+        font-size: 11px;
+    }
+}
+
+/* Документы, ожидающие оформления */
+
+html .cc-active-modern
+.cc-active-documents-button {
+    display: flex;
+    align-items: center;
+
+    gap: 12px;
+
+    width: 100%;
+
+    padding: 12px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 15px;
+
+    text-align: left;
+
+    cursor: pointer;
+}
+
+.cc-active-documents-icon {
+    display: grid;
+    place-items: center;
+
+    width: 44px;
+    height: 44px;
+
+    flex-shrink: 0;
+
+    color: var(--cc-info);
+    background: var(--cc-info-soft);
+
+    border-radius: 12px;
+}
+
+.cc-active-documents-text {
+    display: flex;
+    flex-direction: column;
+
+    flex: 1;
+    min-width: 0;
+
+    gap: 5px;
+}
+
+.cc-active-documents-text strong {
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.cc-active-documents-text small {
+    color: var(--cc-muted);
+
+    font-size: 12px;
+}
+
+.cc-active-documents-button > svg {
+    flex-shrink: 0;
+
+    color: var(--cc-muted);
+}
+
+/* Список документов внутри шторки */
+
+.cc-active-documents-list {
+    display: flex;
+    flex-direction: column;
+
+    gap: 10px;
+}
+
+.cc-active-documents-list > p {
+    margin: 0 0 5px;
+
+    color: var(--cc-muted);
+
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+html .cc-active-documents-sheet
+.completion-signing-queue__item {
+    display: flex;
+    flex-direction: column;
+
+    align-items: stretch;
+
+    gap: 10px;
+
+    min-width: 0;
+
+    padding: 13px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 14px;
+
+    overflow-wrap: anywhere;
+}
+
+.cc-active-documents-sheet
+.completion-signing-queue__item small {
+    display: block;
+
+    margin-top: 5px;
+
+    color: var(--cc-muted);
+}
+
+html .cc-active-documents-sheet
+.completion-signing-queue__item button {
+    width: 100%;
+    min-height: 44px;
+
+    padding: 10px;
+
+    color: var(--cc-on-primary);
+    background: var(--cc-primary);
+
+    border: 0;
+    border-radius: 11px;
+
+    font-size: 13px;
+    font-weight: 600;
+
+    cursor: pointer;
+}

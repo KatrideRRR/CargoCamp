@@ -1,0 +1,1850 @@
+/* =========================================================
+   CARGOCAMP — PROFILE REDESIGN
+   ========================================================= */
+
+.cc-profile-group {
+    margin: 0;
+    overflow: hidden;
+}
+
+.cc-profile-group .cc-section__header {
+    margin-bottom: 4px;
+}
+
+.cc-profile-group .cc-section__title {
+    font-size: var(--cc-font-subtitle);
+}
+
+.cc-profile-group .cc-settings-row {
+    min-height: 70px;
+}
+
+
+/* =========================================================
+   SHEET CONTENT
+
+   BottomSheet renders through a portal.
+   Do not depend on .profile-page as an ancestor.
+   ========================================================= */
+
+.cc-profile-sheet-stack {
+    display: flex;
+    flex-direction: column;
+
+    gap: var(--cc-space-4);
+
+    width: 100%;
+    min-width: 0;
+
+    padding: 2px 0 8px;
+
+    color: var(--cc-text);
+}
+
+.cc-profile-section-title {
+    margin: 0;
+
+    color: var(--cc-text);
+
+    font-size: var(--cc-font-body);
+    font-weight: var(--cc-weight-semibold);
+    line-height: 1.4;
+}
+
+.cc-profile-note {
+    margin: 0;
+
+    color: var(--cc-muted);
+
+    font-size: var(--cc-font-small);
+    line-height: 1.55;
+
+    overflow-wrap: anywhere;
+}
+
+
+/* =========================================================
+   PAYMENT CARDS
+   ========================================================= */
+
+.cc-profile-payment-card {
+    display: flex;
+    flex-direction: column;
+
+    gap: var(--cc-space-3);
+
+    padding: var(--cc-space-4);
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-xl);
+}
+
+.cc-profile-payment-card__head {
+    display: flex;
+    align-items: center;
+
+    gap: var(--cc-space-3);
+}
+
+.cc-profile-payment-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+
+    background: var(--cc-primary-soft);
+    color: var(--cc-primary);
+
+    border-radius: var(--cc-radius-md);
+}
+
+.cc-profile-payment-icon--tbank {
+    background: #ffdd2d;
+    color: #111827;
+}
+
+.cc-profile-payment-card__info {
+    display: flex;
+    flex-direction: column;
+
+    gap: 5px;
+
+    min-width: 0;
+}
+
+.cc-profile-payment-card__info strong {
+    color: var(--cc-text);
+
+    font-size: var(--cc-font-subtitle);
+    font-weight: var(--cc-weight-semibold);
+}
+
+.cc-profile-payment-card__info span {
+    color: var(--cc-muted);
+
+    font-size: var(--cc-font-small);
+}
+
+.cc-profile-card-mask {
+    padding: var(--cc-space-2) 0;
+
+    color: var(--cc-text);
+
+    font-size: var(--cc-font-subtitle);
+    font-weight: var(--cc-weight-semibold);
+
+    font-variant-numeric: tabular-nums;
+
+    overflow-wrap: anywhere;
+}
+
+.cc-profile-select {
+    width: 100%;
+    min-width: 0;
+    min-height: var(--cc-control-lg);
+
+    padding: 12px;
+
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-md);
+
+    background: var(--cc-surface);
+    color: var(--cc-text);
+
+    font-family: var(--cc-font-family);
+    font-size: var(--cc-font-body);
+}
+
+.cc-profile-select:focus-visible {
+    outline: 2px solid var(--cc-primary);
+    outline-offset: 2px;
+}
+
+
+/* =========================================================
+   DEBT
+   ========================================================= */
+
+.cc-profile-debt {
+    display: flex;
+    flex-direction: column;
+
+    gap: var(--cc-space-3);
+
+    padding: var(--cc-space-4);
+
+    background: var(--cc-surface);
+
+    border: 1px solid var(--cc-danger);
+    border-radius: var(--cc-radius-xl);
+
+    scroll-margin-top: var(--app-page-top);
+    scroll-margin-bottom: var(--app-page-bottom);
+}
+
+.cc-profile-debt__title {
+    color: var(--cc-danger);
+
+    font-size: var(--cc-font-body);
+    font-weight: var(--cc-weight-semibold);
+}
+
+.cc-profile-debt__amount {
+    color: var(--cc-danger);
+
+    font-size: var(--cc-font-heading);
+    font-weight: var(--cc-weight-bold);
+
+    font-variant-numeric: tabular-nums;
+}
+
+
+/* =========================================================
+   PREMIUM
+   ========================================================= */
+
+.cc-profile-premium-intro {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+
+    gap: var(--cc-space-3);
+
+    padding: var(--cc-space-5);
+
+    background: var(--cc-primary-soft);
+    color: var(--cc-primary);
+
+    border-radius: var(--cc-radius-xl);
+
+    text-align: center;
+}
+
+.cc-profile-premium-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 56px;
+    height: 56px;
+
+    border-radius: var(--cc-radius-lg);
+
+    background: var(--cc-surface);
+    color: var(--cc-primary);
+}
+
+.cc-profile-premium-intro h3 {
+    margin: 0;
+
+    font-size: var(--cc-font-title);
+    font-weight: var(--cc-weight-bold);
+    line-height: 1.3;
+}
+
+.cc-profile-premium-intro p {
+    margin: 0;
+
+    color: var(--cc-text-secondary);
+
+    font-size: var(--cc-font-small);
+    line-height: 1.5;
+}
+
+.cc-profile-premium-plan {
+    display: flex;
+    flex-direction: column;
+
+    gap: var(--cc-space-4);
+
+    padding: var(--cc-space-4);
+
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-xl);
+
+    background: var(--cc-surface-soft);
+}
+
+.cc-profile-premium-plan__duration {
+    color: var(--cc-text-secondary);
+
+    font-size: var(--cc-font-small);
+    font-weight: var(--cc-weight-medium);
+}
+
+.cc-profile-premium-plan__price {
+    margin-top: 6px;
+
+    color: var(--cc-text);
+
+    font-size: var(--cc-font-heading);
+    font-weight: var(--cc-weight-bold);
+
+    font-variant-numeric: tabular-nums;
+}
+
+
+/* =========================================================
+   PROFESSIONS
+   ========================================================= */
+
+.cc-profile-categories {
+    display: flex;
+    flex-direction: column;
+
+    gap: var(--cc-space-2);
+
+    width: 100%;
+    padding: 4px 0;
+}
+
+.cc-profile-category {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: var(--cc-space-3);
+
+    width: 100%;
+    min-height: var(--cc-control-lg);
+
+    padding: 12px 16px;
+
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-lg);
+
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+
+    text-align: left;
+    font: inherit;
+
+    cursor: pointer;
+
+    transition:
+            background-color var(--cc-duration-fast),
+            border-color var(--cc-duration-fast);
+}
+
+.cc-profile-category > span:first-child {
+    min-width: 0;
+
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.cc-profile-category--active {
+    background: var(--cc-primary-soft);
+    border-color: var(--cc-primary);
+    color: var(--cc-primary);
+}
+
+.cc-profile-category__check {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+
+    border: 1px solid var(--cc-border-strong);
+    border-radius: 50%;
+}
+
+.cc-profile-category--active
+.cc-profile-category__check {
+    background: var(--cc-primary);
+    border-color: var(--cc-primary);
+    color: var(--cc-on-primary);
+}
+
+.cc-profile-category:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.cc-profile-category:focus-visible {
+    outline: 2px solid var(--cc-primary);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cc-profile-category {
+        transition: none;
+    }
+}
+
+.cc-profile-debt-free {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+
+    gap: 12px;
+    padding: 24px 12px;
+
+    text-align: center;
+}
+
+.cc-profile-debt-free > svg {
+    color: var(--cc-success);
+}
+
+.cc-profile-debt-free h3 {
+    margin: 0;
+    color: var(--cc-text);
+    font-size: var(--cc-font-title);
+}
+
+.cc-profile-debt-free strong {
+    color: var(--cc-success);
+    font-size: 32px;
+    font-weight: var(--cc-weight-bold);
+}
+
+.cc-profile-debt-free p {
+    margin: 0;
+
+    color: var(--cc-muted);
+    font-size: var(--cc-font-small);
+    line-height: 1.5;
+}
+
+/* CARD BINDING AGREEMENT */
+
+.cc-card-agreement {
+    display: flex;
+    flex-direction: column;
+
+    gap: var(--cc-space-4);
+
+    min-width: 0;
+    width: 100%;
+
+    color: var(--cc-text);
+}
+
+.cc-card-agreement__body {
+    padding: var(--cc-space-4);
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-lg);
+
+    font-size: var(--cc-font-small);
+    line-height: 1.65;
+
+    overflow-wrap: anywhere;
+}
+
+.cc-card-agreement__body p {
+    margin: 0 0 12px;
+}
+
+.cc-card-agreement__body p:last-child {
+    margin-bottom: 0;
+}
+
+.cc-card-agreement__body ul {
+    margin: 0 0 16px;
+    padding-left: 20px;
+}
+
+.cc-card-agreement__body li + li {
+    margin-top: 6px;
+}
+
+.cc-card-agreement__check {
+    display: flex;
+    align-items: flex-start;
+
+    gap: 12px;
+
+    padding: var(--cc-space-4);
+
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-md);
+
+    background: var(--cc-surface);
+
+    color: var(--cc-text);
+
+    font-size: var(--cc-font-small);
+    line-height: 1.5;
+
+    cursor: pointer;
+}
+
+.cc-card-agreement__check input {
+    width: 22px;
+    height: 22px;
+
+    margin: 0;
+    flex-shrink: 0;
+
+    accent-color: var(--cc-primary);
+}
+
+/* PREMIUM PLAN SELECTION */
+
+.cc-premium-plan-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 16px;
+
+    width: 100%;
+    min-height: 100px;
+
+    padding: 18px;
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-xl);
+
+    color: var(--cc-text);
+
+    font: inherit;
+    text-align: left;
+
+    cursor: pointer;
+}
+
+.cc-premium-plan-option > div {
+    display: flex;
+    flex-direction: column;
+
+    gap: 8px;
+}
+
+.cc-premium-plan-option span {
+    color: var(--cc-text-secondary);
+
+    font-size: var(--cc-font-small);
+    font-weight: var(--cc-weight-medium);
+}
+
+.cc-premium-plan-option strong {
+    color: var(--cc-text);
+
+    font-size: var(--cc-font-heading);
+    font-weight: var(--cc-weight-bold);
+
+    font-variant-numeric: tabular-nums;
+}
+
+.cc-premium-plan-option > svg {
+    color: var(--cc-primary);
+    flex-shrink: 0;
+}
+
+.cc-premium-plan-option:focus-visible {
+    outline: 2px solid var(--cc-primary);
+    outline-offset: 2px;
+}
+
+.cc-premium-plan-option:active {
+    background: var(--cc-primary-soft);
+}
+
+/* =========================================================
+   PROFILE ACCOUNT HEADER
+   ========================================================= */
+
+.cc-profile-heading {
+    width: 100%;
+    padding: 4px 4px 0;
+}
+
+.cc-profile-heading h1 {
+    margin: 0;
+
+    color: var(--cc-text);
+
+    font-size: var(--cc-font-heading);
+    font-weight: var(--cc-weight-bold);
+    letter-spacing: -0.035em;
+    line-height: 1.25;
+}
+
+.cc-profile-account {
+    display: flex;
+    align-items: center;
+
+    gap: 18px;
+
+    padding: 20px;
+
+    min-width: 0;
+
+    background: var(--cc-surface);
+    border: 1px solid var(--cc-border);
+
+    border-radius: var(--cc-radius-xl);
+}
+
+.cc-profile-account__avatar {
+    position: relative;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 76px;
+    height: 76px;
+    flex-shrink: 0;
+
+    border-radius: 50%;
+
+    background: var(--cc-primary-soft);
+    color: var(--cc-primary);
+
+    font-size: 30px;
+    font-weight: var(--cc-weight-bold);
+}
+
+.cc-profile-account__avatar > img {
+    display: block;
+
+    width: 100%;
+    height: 100%;
+
+    border-radius: 50%;
+
+    object-fit: cover;
+}
+
+.cc-profile-account__camera {
+    position: absolute;
+
+    right: -3px;
+    bottom: -3px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 32px;
+    height: 32px;
+
+    background: var(--cc-primary);
+    color: var(--cc-on-primary);
+
+    border: 3px solid var(--cc-surface);
+    border-radius: 50%;
+
+    cursor: pointer;
+}
+
+.cc-profile-account__camera input,
+.cc-profile-upload input {
+    position: absolute;
+    inset: 0;
+
+    width: 100%;
+    height: 100%;
+
+    opacity: 0;
+    cursor: pointer;
+}
+
+.cc-profile-account__camera:focus-within,
+.cc-profile-upload:focus-within {
+    outline: 2px solid var(--cc-primary);
+    outline-offset: 3px;
+}
+
+.cc-profile-account__info {
+    display: flex;
+    flex-direction: column;
+
+    gap: 8px;
+
+    min-width: 0;
+    flex: 1;
+}
+
+.cc-profile-account__info h2 {
+    margin: 0;
+
+    color: var(--cc-text);
+
+    font-size: var(--cc-font-title);
+    font-weight: var(--cc-weight-bold);
+
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.cc-profile-account__meta {
+    display: flex;
+    flex-wrap: wrap;
+
+    gap: 5px 12px;
+
+    color: var(--cc-muted);
+
+    font-size: var(--cc-font-small);
+}
+
+
+/* =========================================================
+   LOCATION SHEET
+   ========================================================= */
+
+.cc-profile-address-field {
+    width: 100%;
+    min-width: 0;
+}
+
+.cc-profile-address-suggestions {
+    display: flex;
+    flex-direction: column;
+
+    margin-top: 8px;
+
+    background: var(--cc-surface);
+
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-lg);
+
+    overflow: hidden;
+}
+
+.cc-profile-address-suggestions button {
+    display: flex;
+    align-items: flex-start;
+
+    gap: 10px;
+
+    min-height: 50px;
+
+    padding: 14px;
+
+    background: transparent;
+    border: 0;
+
+    color: var(--cc-text);
+
+    font: inherit;
+    text-align: left;
+    line-height: 1.5;
+
+    cursor: pointer;
+}
+
+.cc-profile-address-suggestions
+button + button {
+    border-top: 1px solid var(--cc-border);
+}
+
+.cc-profile-address-suggestions button > svg {
+    flex-shrink: 0;
+
+    margin-top: 2px;
+
+    color: var(--cc-muted);
+}
+
+.cc-profile-address-suggestions button > span {
+    min-width: 0;
+
+    overflow-wrap: anywhere;
+}
+
+.cc-profile-address-suggestions button:active {
+    background: var(--cc-primary-soft);
+}
+
+.cc-profile-address-suggestions button:focus-visible {
+    outline: 2px solid var(--cc-primary);
+    outline-offset: -2px;
+}
+
+.cc-profile-location-options {
+    overflow: hidden;
+
+    background: var(--cc-surface);
+
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-lg);
+}
+
+
+/* =========================================================
+   VEHICLE SHEET
+   ========================================================= */
+
+.cc-profile-vehicle-status {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+
+    gap: 12px;
+}
+
+.cc-profile-vehicle-form {
+    display: flex;
+    flex-direction: column;
+
+    gap: var(--cc-space-3);
+
+    min-width: 0;
+}
+
+.cc-profile-vehicle-notice {
+    padding: 14px;
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-md);
+
+    color: var(--cc-text-secondary);
+
+    font-size: var(--cc-font-small);
+    line-height: 1.55;
+}
+
+.cc-profile-vehicle-photo {
+    display: flex;
+    flex-direction: column;
+
+    gap: var(--cc-space-3);
+}
+
+.cc-profile-vehicle-image {
+    display: block;
+
+    width: 100%;
+    max-height: 280px;
+
+    object-fit: contain;
+
+    background: var(--cc-surface-soft);
+    border-radius: var(--cc-radius-lg);
+}
+
+.cc-profile-upload {
+    position: relative;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    gap: 12px;
+
+    min-height: 64px;
+
+    padding: 14px;
+
+    background: var(--cc-primary-soft);
+
+    border: 1px dashed var(--cc-primary);
+    border-radius: var(--cc-radius-lg);
+
+    color: var(--cc-primary);
+
+    font-size: var(--cc-font-body);
+    font-weight: var(--cc-weight-medium);
+
+    text-align: center;
+    cursor: pointer;
+}
+
+.cc-profile-upload > svg {
+    flex-shrink: 0;
+}
+
+
+/* =========================================================
+   SUPPORT
+   ========================================================= */
+
+.cc-profile-support-phone {
+    display: flex;
+    flex-direction: column;
+
+    gap: 8px;
+
+    padding: 16px;
+
+    border-top: 1px solid var(--cc-border);
+}
+
+.cc-profile-support-phone > span {
+    color: var(--cc-muted);
+
+    font-size: var(--cc-font-small);
+}
+
+
+/* =========================================================
+   SMALL SCREENS
+   ========================================================= */
+
+@media (max-width: 360px) {
+    .cc-profile-account {
+        gap: 14px;
+        padding: 16px;
+    }
+
+    .cc-profile-account__avatar {
+        width: 64px;
+        height: 64px;
+    }
+
+    .cc-profile-account__info h2 {
+        font-size: var(--cc-font-subtitle);
+    }
+}
+
+/* =========================================================
+   VERIFIED VEHICLE SUMMARY
+   ========================================================= */
+
+.cc-vehicle-summary {
+    display: flex;
+    flex-direction: column;
+
+    min-width: 0;
+
+    overflow: hidden;
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-xl);
+}
+
+.cc-vehicle-summary__photo {
+    display: block;
+
+    width: 100%;
+    height: 210px;
+
+    object-fit: cover;
+}
+
+.cc-vehicle-summary__placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    height: 150px;
+
+    background: var(--cc-primary-soft);
+    color: var(--cc-primary);
+}
+
+.cc-vehicle-summary__body {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+
+    gap: 14px;
+
+    padding: 18px;
+
+    min-width: 0;
+}
+
+.cc-vehicle-summary__body h3 {
+    margin: 0;
+
+    color: var(--cc-text);
+
+    font-size: var(--cc-font-heading);
+    font-weight: var(--cc-weight-bold);
+    line-height: 1.2;
+
+    overflow-wrap: anywhere;
+}
+
+.cc-vehicle-summary__plate {
+    max-width: 100%;
+
+    padding: 8px 14px;
+
+    background: var(--cc-surface);
+
+    border: 1px solid var(--cc-border-strong);
+    border-radius: var(--cc-radius-sm);
+
+    color: var(--cc-text);
+
+    font-size: var(--cc-font-subtitle);
+    font-weight: var(--cc-weight-semibold);
+
+    letter-spacing: 0.06em;
+    font-variant-numeric: tabular-nums;
+
+    overflow-wrap: anywhere;
+}
+
+.cc-vehicle-summary__details {
+    display: grid;
+
+    grid-template-columns:
+        repeat(2, minmax(0, 1fr));
+
+    gap: 12px;
+
+    width: 100%;
+
+    padding-top: 14px;
+
+    border-top: 1px solid var(--cc-border);
+}
+
+.cc-vehicle-summary__details > div {
+    display: flex;
+    flex-direction: column;
+
+    gap: 5px;
+
+    min-width: 0;
+}
+
+.cc-vehicle-summary__details span {
+    color: var(--cc-muted);
+    font-size: var(--cc-font-caption);
+}
+
+.cc-vehicle-summary__details strong {
+    color: var(--cc-text);
+
+    font-size: var(--cc-font-body);
+    font-weight: var(--cc-weight-medium);
+
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 360px) {
+    .cc-vehicle-summary__body {
+        padding: 14px;
+    }
+
+    .cc-vehicle-summary__photo {
+        height: 170px;
+    }
+
+    .cc-vehicle-summary__body h3 {
+        font-size: var(--cc-font-title);
+    }
+}
+
+/* =========================================================
+   VERIFICATION SHEETS
+   ========================================================= */
+
+.cc-benefits-row {
+    min-width: 0;
+    width: 100%;
+}
+
+.cc-profile-group .cc-benefits-row {
+    border-top: 1px solid var(--cc-border);
+    border-bottom: 1px solid var(--cc-border);
+}
+
+.cc-profile-group .cc-benefits-row
+.cc-settings-row {
+    border-radius: 0;
+}
+
+.cc-verification-sheet {
+    display: flex;
+    flex-direction: column;
+
+    gap: 14px;
+
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+
+    padding: 0;
+    margin: 0;
+
+    color: var(--cc-text);
+}
+
+.cc-verification-sheet *,
+.cc-verification-sheet *::before,
+.cc-verification-sheet *::after {
+    box-sizing: border-box;
+}
+
+.cc-verification-sheet
+.verification-info-box,
+.cc-verification-sheet
+.cc-identity-status-detail,
+.cc-verification-info-card {
+    display: flex;
+    flex-direction: column;
+
+    gap: 10px;
+
+    min-width: 0;
+
+    padding: 16px;
+    margin: 0;
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-lg);
+
+    color: var(--cc-text);
+}
+
+.cc-verification-info-card > svg {
+    color: var(--cc-primary);
+}
+
+.cc-verification-info-card > strong,
+.cc-verification-sheet
+.verification-info-box > strong,
+.cc-verification-sheet
+.cc-identity-status-detail > strong {
+    color: var(--cc-text);
+
+    font-size: var(--cc-font-body);
+    font-weight: var(--cc-weight-semibold);
+
+    overflow-wrap: break-word;
+}
+
+.cc-verification-info-card > p,
+.cc-verification-sheet
+.verification-info-box > span,
+.cc-verification-sheet
+.cc-identity-status-detail > p,
+.cc-verification-sheet
+.cc-benefits-intro,
+.cc-verification-sheet
+.cc-identity-note,
+.cc-verification-sheet
+.cc-benefit-description,
+.cc-verification-sheet
+.cc-benefit-date {
+    margin: 0;
+
+    color: var(--cc-text-secondary);
+
+    font-size: var(--cc-font-small);
+    line-height: 1.55;
+
+    overflow-wrap: break-word;
+}
+
+.cc-verification-sheet
+.cc-identity-form {
+    margin: 0;
+    padding: 14px 0 0;
+
+    border-top: 1px solid var(--cc-border);
+}
+
+.cc-verification-sheet
+.cc-identity-field,
+.cc-verification-sheet
+.cc-identity-field-title,
+.cc-verification-sheet
+.cc-benefit-file-label {
+    color: var(--cc-text);
+
+    font-size: var(--cc-font-small);
+    font-weight: var(--cc-weight-medium);
+}
+
+.cc-verification-sheet
+.cc-identity-field select {
+    width: 100%;
+    min-width: 0;
+    min-height: 52px;
+
+    padding: 12px;
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-md);
+
+    color: var(--cc-text);
+
+    font-size: 16px;
+}
+
+.cc-verification-sheet
+.cc-identity-upload {
+    position: relative;
+}
+
+.cc-verification-sheet
+input.cc-identity-file-input[type="file"],
+.cc-verification-sheet
+input.cc-benefit-file-input[type="file"] {
+    position: absolute;
+
+    width: 1px;
+    height: 1px;
+
+    overflow: hidden;
+    opacity: 0;
+}
+
+.cc-verification-sheet
+.cc-identity-file-picker,
+.cc-verification-sheet
+.cc-benefit-file-picker {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    gap: 10px;
+
+    width: 100%;
+    min-height: 52px;
+
+    padding: 12px;
+
+    background: var(--cc-primary-soft);
+
+    border: 1px dashed var(--cc-primary);
+    border-radius: var(--cc-radius-md);
+
+    color: var(--cc-primary);
+
+    font-size: var(--cc-font-body);
+    font-weight: var(--cc-weight-medium);
+
+    cursor: pointer;
+}
+
+.cc-verification-sheet
+.cc-identity-upload small,
+.cc-verification-sheet
+.cc-benefit-file-hint {
+    color: var(--cc-muted);
+
+    font-size: var(--cc-font-caption);
+    line-height: 1.5;
+}
+
+.cc-verification-sheet
+.cc-identity-confirm {
+    display: flex;
+    align-items: flex-start;
+
+    gap: 10px;
+
+    min-width: 0;
+
+    padding: 14px;
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-md);
+
+    color: var(--cc-text);
+
+    font-size: var(--cc-font-small);
+    line-height: 1.5;
+}
+
+.cc-verification-sheet
+.cc-identity-confirm input {
+    width: 20px;
+    height: 20px;
+
+    flex-shrink: 0;
+
+    margin: 0;
+
+    accent-color: var(--cc-primary);
+}
+
+.cc-verification-sheet
+.cc-identity-error,
+.cc-verification-sheet
+.cc-benefits-error,
+.cc-verification-sheet
+.cc-identity-reason {
+    background: var(--cc-danger-soft);
+    color: var(--cc-danger);
+    border: 0;
+
+    font-size: var(--cc-font-small);
+
+    overflow-wrap: break-word;
+}
+
+.cc-verification-sheet
+.cc-identity-success,
+.cc-verification-sheet
+.cc-benefits-success {
+    background: var(--cc-success-soft);
+    color: var(--cc-success);
+    border: 0;
+
+    font-size: var(--cc-font-small);
+}
+
+.cc-verification-sheet
+.cc-benefits-summary {
+    display: flex;
+    flex-wrap: wrap;
+
+    gap: 8px;
+
+    margin: 0;
+}
+
+.cc-verification-sheet
+.cc-benefits-summary span {
+    background: var(--cc-surface-soft);
+    color: var(--cc-muted);
+}
+
+.cc-verification-sheet
+.cc-benefits-summary strong {
+    color: var(--cc-text);
+}
+
+.cc-verification-sheet
+.cc-benefit-item {
+    min-width: 0;
+
+    padding: 16px;
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-lg);
+}
+
+.cc-verification-sheet
+.cc-benefit-icon {
+    background: var(--cc-primary-soft);
+    color: var(--cc-primary);
+}
+
+.cc-verification-sheet
+.cc-benefit-details strong {
+    color: var(--cc-text);
+    overflow-wrap: break-word;
+}
+
+.cc-verification-sheet
+.cc-benefit-details small {
+    color: var(--cc-muted);
+    overflow-wrap: break-word;
+}
+
+.cc-verification-sheet
+.cc-benefit-status {
+    max-width: 100%;
+
+    background: var(--cc-surface);
+    color: var(--cc-muted);
+
+    white-space: normal;
+    overflow-wrap: break-word;
+}
+
+.cc-verification-sheet
+.cc-benefit-status--verified {
+    background: var(--cc-success-soft);
+    color: var(--cc-success);
+}
+
+.cc-verification-sheet
+.cc-benefit-status--pending,
+.cc-verification-sheet
+.cc-benefit-status--expired {
+    background: var(--cc-warning-soft);
+    color: var(--cc-warning);
+}
+
+.cc-verification-sheet
+.cc-benefit-status--rejected,
+.cc-verification-sheet
+.cc-benefit-status--revoked {
+    background: var(--cc-danger-soft);
+    color: var(--cc-danger);
+}
+
+.cc-verification-sheet
+.cc-benefit-upload {
+    border-top-color: var(--cc-border);
+}
+
+.cc-verification-sheet
+.cc-benefit-upload {
+    position: relative;
+}
+
+.cc-verification-sheet
+.cc-identity-submit.cc-button,
+.cc-verification-sheet
+.cc-benefit-submit.cc-button {
+    width: 100%;
+    min-height: var(--cc-control-md);
+
+    background: var(--cc-primary);
+    color: var(--cc-on-primary);
+}
+
+.cc-verification-sheet
+.cc-identity-submit.cc-button:disabled,
+.cc-verification-sheet
+.cc-benefit-submit.cc-button:disabled {
+    opacity: 0.55;
+}
+
+.cc-verification-confirm-icon {
+    display: grid;
+    place-items: center;
+
+    width: 72px;
+    height: 72px;
+
+    margin: 4px auto;
+
+    background: var(--cc-primary-soft);
+    color: var(--cc-primary);
+
+    border-radius: 50%;
+}
+
+.cc-verification-confirm-title {
+    margin: 0;
+
+    color: var(--cc-text);
+
+    font-size: var(--cc-font-title);
+    text-align: center;
+}
+
+.cc-verification-document-summary {
+    display: flex;
+    flex-direction: column;
+
+    gap: 8px;
+
+    min-width: 0;
+
+    padding: 14px;
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-md);
+
+    color: var(--cc-text);
+    overflow-wrap: anywhere;
+}
+
+.cc-verification-document-summary span {
+    color: var(--cc-muted);
+    font-size: var(--cc-font-small);
+}
+
+@media (max-width: 360px) {
+    .cc-verification-sheet {
+        gap: 10px;
+    }
+
+    .cc-verification-sheet
+    .cc-benefit-item,
+    .cc-verification-info-card {
+        padding: 12px;
+    }
+
+    .cc-verification-sheet
+    .cc-benefit-top {
+        gap: 8px;
+    }
+
+    .cc-verification-sheet
+    .cc-benefit-icon {
+        flex-basis: 36px;
+        height: 36px;
+    }
+}
+
+/* =========================================================
+   PROFILE FINAL PAGE
+   ========================================================= */
+
+html .profile-page,
+html .profile-page.profile-page--android,
+html .profile-page.profile-page--ios,
+html .profile-page.profile-page--web {
+    background: var(--cc-bg);
+    color: var(--cc-text);
+}
+
+html .profile-page::before,
+html .profile-page::after {
+    display: none;
+}
+
+.profile-page .profile-shell {
+    width: 100%;
+    max-width: var(--cc-content-width);
+    min-width: 0;
+}
+
+.cc-profile-footer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+
+    gap: 5px;
+
+    padding: 20px 12px 12px;
+
+    color: var(--cc-muted);
+
+    text-align: center;
+}
+
+.cc-profile-footer strong {
+    color: var(--cc-text-secondary);
+
+    font-size: var(--cc-font-body);
+    font-weight: var(--cc-weight-semibold);
+}
+
+.cc-profile-footer span {
+    font-size: var(--cc-font-caption);
+}
+
+
+/* =========================================================
+   LEGAL DOCUMENTS
+   ========================================================= */
+
+.cc-profile-legal-document {
+    min-width: 0;
+
+    width: 100%;
+    max-width: 100%;
+
+    color: var(--cc-text);
+
+    font-size: var(--cc-font-small);
+    line-height: 1.65;
+
+    overflow-wrap: break-word;
+}
+
+.cc-profile-legal-document h1,
+.cc-profile-legal-document h2,
+.cc-profile-legal-document h3,
+.cc-profile-legal-document h4 {
+    color: var(--cc-text);
+    line-height: 1.4;
+
+    overflow-wrap: break-word;
+}
+
+.cc-profile-legal-document p,
+.cc-profile-legal-document li {
+    color: var(--cc-text-secondary);
+}
+
+.cc-profile-legal-document a {
+    color: var(--cc-primary);
+
+    overflow-wrap: anywhere;
+}
+
+.cc-profile-signature-intro {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+
+    gap: 12px;
+
+    padding: 18px;
+
+    background: var(--cc-primary-soft);
+
+    border-radius: var(--cc-radius-xl);
+
+    text-align: center;
+}
+
+.cc-profile-signature-icon {
+    display: grid;
+    place-items: center;
+
+    width: 64px;
+    height: 64px;
+
+    background: var(--cc-surface);
+    color: var(--cc-primary);
+
+    border-radius: var(--cc-radius-lg);
+}
+
+.cc-profile-signature-intro h3 {
+    margin: 0;
+
+    color: var(--cc-text);
+
+    font-size: var(--cc-font-subtitle);
+    font-weight: var(--cc-weight-semibold);
+}
+
+.cc-profile-signature-intro p {
+    margin: 0;
+
+    color: var(--cc-text-secondary);
+
+    font-size: var(--cc-font-small);
+    line-height: 1.5;
+}
+
+
+/* =========================================================
+   ACCOUNT DELETION
+   ========================================================= */
+
+.cc-account-deletion-row {
+    min-width: 0;
+
+    border-top: 1px solid var(--cc-border);
+}
+
+.cc-account-deletion-status {
+    display: flex;
+    align-items: flex-start;
+
+    gap: 12px;
+
+    padding: 16px;
+
+    color: var(--cc-text);
+}
+
+.cc-account-deletion-status > svg {
+    flex-shrink: 0;
+
+    color: var(--cc-primary);
+}
+
+.cc-account-deletion-status > div {
+    min-width: 0;
+    flex: 1;
+}
+
+.cc-account-deletion-status strong {
+    font-size: var(--cc-font-small);
+    font-weight: var(--cc-weight-semibold);
+
+    overflow-wrap: break-word;
+}
+
+.cc-account-deletion-status p {
+    margin: 8px 0 0;
+
+    color: var(--cc-muted);
+
+    font-size: var(--cc-font-small);
+    line-height: 1.5;
+}
+
+.cc-account-deletion-warning {
+    display: flex;
+    flex-direction: column;
+
+    gap: 12px;
+
+    padding: 16px;
+
+    background: var(--cc-danger-soft);
+    color: var(--cc-danger);
+
+    border-radius: var(--cc-radius-lg);
+}
+
+.cc-account-deletion-warning strong {
+    font-size: var(--cc-font-body);
+    font-weight: var(--cc-weight-semibold);
+}
+
+.cc-account-deletion-warning p {
+    margin: 0;
+
+    font-size: var(--cc-font-small);
+    line-height: 1.55;
+}
+
+.cc-account-deletion-confirm {
+    display: flex;
+    align-items: flex-start;
+
+    gap: 12px;
+
+    padding: 14px;
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: var(--cc-radius-md);
+
+    color: var(--cc-text);
+
+    font-size: var(--cc-font-small);
+    line-height: 1.5;
+
+    cursor: pointer;
+}
+
+.cc-account-deletion-confirm input {
+    width: 20px;
+    height: 20px;
+
+    flex-shrink: 0;
+
+    margin: 0;
+
+    accent-color: var(--cc-primary);
+}
+
+.cc-account-deletion-confirm span {
+    min-width: 0;
+
+    overflow-wrap: break-word;
+}
+
+
+/* =========================================================
+   SUGGESTIONS
+   ========================================================= */
+
+.cc-suggestion-reward {
+    display: flex;
+    align-items: flex-start;
+
+    gap: 14px;
+
+    padding: 16px;
+
+    background: var(--cc-primary-soft);
+
+    border-radius: var(--cc-radius-lg);
+}
+
+.cc-suggestion-reward__icon {
+    display: grid;
+    place-items: center;
+
+    width: 44px;
+    height: 44px;
+
+    flex-shrink: 0;
+
+    background: var(--cc-surface);
+    color: var(--cc-primary);
+
+    border-radius: var(--cc-radius-md);
+}
+
+.cc-suggestion-reward__content {
+    min-width: 0;
+    flex: 1;
+}
+
+.cc-suggestion-reward strong {
+    color: var(--cc-text);
+
+    font-size: var(--cc-font-body);
+    font-weight: var(--cc-weight-semibold);
+}
+
+.cc-suggestion-reward p {
+    margin: 7px 0 0;
+
+    color: var(--cc-text-secondary);
+
+    font-size: var(--cc-font-small);
+    line-height: 1.55;
+
+    overflow-wrap: break-word;
+}
+
+.cc-suggestion-counter {
+    margin-top: -6px;
+
+    color: var(--cc-muted);
+
+    font-size: var(--cc-font-caption);
+
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+
+/* =========================================================
+   FINAL RESPONSIVE PROFILE
+   ========================================================= */
+
+.profile-page .cc-section,
+.profile-page .cc-section__content,
+.profile-page .cc-settings-row,
+.profile-page .cc-settings-row__main {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.profile-page .cc-section__header {
+    min-width: 0;
+}
+
+.profile-page .cc-settings-row__title,
+.profile-page .cc-settings-row__description,
+.profile-page .cc-settings-row__value {
+    word-break: normal;
+    overflow-wrap: break-word;
+}
+
+@media (max-width: 420px) {
+    .cc-profile-group .cc-settings-row {
+        min-height: 64px;
+    }
+}
+
+@media (max-width: 360px) {
+    .cc-account-deletion-warning,
+    .cc-account-deletion-confirm,
+    .cc-suggestion-reward {
+        padding: 12px;
+    }
+
+    .cc-suggestion-reward {
+        gap: 10px;
+    }
+
+    .cc-suggestion-reward__icon {
+        width: 36px;
+        height: 36px;
+    }
+
+    .cc-profile-signature-intro {
+        padding: 14px;
+    }
+}

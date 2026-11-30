@@ -188,3 +188,39 @@
         color: #ffffff;
     }
 }
+/* CargoCamp — graphite information page */
+
+@media (prefers-color-scheme: dark) {
+    html .info-page {
+        color: var(--cc-text);
+        background: var(--cc-bg);
+    }
+
+    html .info-page .info-card,
+    html .info-page .info-card:hover,
+    html .info-page .info-footer-card {
+        color: var(--cc-text);
+        background: var(--cc-surface-soft);
+        border-color: var(--cc-border);
+        box-shadow: none;
+        transform: none;
+    }
+
+    html .info-page .info-card::after {
+        display: none;
+    }
+
+    html .info-page .info-back,
+    html .info-page .info-back:hover,
+    html .info-page .info-pill {
+        color: var(--cc-text);
+        background: var(--cc-surface-raised);
+        border-color: var(--cc-border);
+        box-shadow: none;
+    }
+
+    html .info-page .info-chevron,
+    html .info-page .info-offer-archive summary {
+        color: var(--cc-info);
+    }
+}

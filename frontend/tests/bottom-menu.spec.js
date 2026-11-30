@@ -233,7 +233,7 @@ test.describe("BottomMenu", () => {
 
         await expect(page.locator(".bottom-menu")).toBeVisible();
         await expect(page.locator(".bottom-menu__shell")).toBeVisible();
-        await expect(page.locator(".bottom-menu__notch")).toHaveCount(1);
+        await expect(page.locator(".bottom-menu__notch")).toHaveCount(0);
 
         await expect(page.locator(".bottom-menu")).toHaveAttribute(
             "aria-label",

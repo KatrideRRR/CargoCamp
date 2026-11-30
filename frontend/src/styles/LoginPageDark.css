@@ -7,14 +7,14 @@
     /* Основная страница */
 
     html .login-page {
-        --auth-page-bg: #101824;
-        --auth-text: #f1f5f9;
-        --auth-muted: #94a3b8;
-        --auth-soft: #243247;
+        --auth-page-bg: var(--cc-bg);
+        --auth-text: var(--cc-text);
+        --auth-muted: var(--cc-muted);
+        --auth-soft: var(--cc-surface-soft);
 
-        --auth-primary: #93c5fd;
-        --auth-primary-dark: #60a5fa;
-        --auth-primary-soft: rgba(96, 165, 250, 0.15);
+        --auth-primary: var(--cc-info);
+        --auth-primary-dark: var(--cc-info);
+        --auth-primary-soft: var(--cc-info-soft);
 
         --auth-danger: #fca5a5;
         --auth-danger-soft: rgba(248, 113, 113, 0.12);
@@ -23,7 +23,7 @@
         --auth-success-soft: rgba(74, 222, 128, 0.12);
 
         --auth-border: rgba(148, 163, 184, 0.24);
-        --auth-glass: rgba(27, 38, 54, 0.96);
+        --auth-glass: var(--cc-surface-soft);
         --auth-glass-border: rgba(148, 163, 184, 0.18);
 
         --auth-shadow-card:
@@ -40,8 +40,8 @@
                 ),
                 linear-gradient(
                         180deg,
-                        #101824,
-                        #172338
+                        var(--cc-bg),
+                        var(--cc-bg)
                 );
 
         color: var(--auth-text);
@@ -51,7 +51,7 @@
     /* Android */
 
     html .login-page.auth-page--android {
-        background: #101824;
+        background: var(--cc-bg);
     }
 
     /* Декоративные элементы */
@@ -72,8 +72,8 @@
         background:
                 linear-gradient(
                         180deg,
-                        #223147,
-                        #1b2636
+                        var(--cc-surface-soft),
+                        var(--cc-surface-soft)
                 );
 
         border-color: rgba(148, 163, 184, 0.2);
@@ -81,7 +81,7 @@
         box-shadow:
                 0 16px 45px rgba(0, 0, 0, 0.26);
 
-        color: #f1f5f9;
+        color: var(--cc-text);
     }
 
     html .login-page .login-card::before {
@@ -96,25 +96,25 @@
     /* Заголовки */
 
     html .login-page .login-title {
-        color: #f1f5f9;
+        color: var(--cc-text);
     }
 
     html .login-page .login-subtitle {
-        color: #a8b7ca;
+        color: var(--cc-muted);
     }
 
     /* Поля ввода */
 
     html .login-page .label {
-        color: #cbd5e1;
+        color: var(--cc-text-secondary);
     }
 
     html .login-page .input {
-        background: #142238;
+        background: var(--cc-surface);
 
-        border-color: #40516a;
+        border-color: var(--cc-border);
 
-        color: #f1f5f9;
+        color: var(--cc-text);
 
         box-shadow: none;
 
@@ -122,43 +122,43 @@
     }
 
     html .login-page .input:focus {
-        background: #1d2c43;
+        background: var(--cc-surface);
 
-        border-color: #60a5fa;
+        border-color: var(--cc-info);
 
         box-shadow:
                 0 0 0 3px rgba(96, 165, 250, 0.13);
     }
 
     html .login-page .input::placeholder {
-        color: #94a3b8;
+        color: var(--cc-muted);
         opacity: 1;
     }
 
     /* Автозаполнение браузера */
 
     html .login-page .input:-webkit-autofill {
-        -webkit-text-fill-color: #f1f5f9;
+        -webkit-text-fill-color: var(--cc-text);
 
         -webkit-box-shadow:
-                0 0 0 1000px #142238 inset;
+                0 0 0 1000px var(--cc-surface) inset;
 
-        caret-color: #f1f5f9;
+        caret-color: var(--cc-text);
     }
 
     /* Переключатель способа входа */
 
     html .login-page .modeRow {
-        background: #18283d;
-        border-color: #35465d;
+        background: var(--cc-surface);
+        border-color: var(--cc-border);
     }
 
     html .login-page .btn.btn-seg {
-        background: #26364b;
+        background: var(--cc-surface-raised);
 
-        border-color: #40516a;
+        border-color: var(--cc-border);
 
-        color: #cbd5e1;
+        color: var(--cc-text-secondary);
 
         box-shadow: none;
     }
@@ -171,7 +171,7 @@
                         #203e62
                 );
 
-        border-color: #60a5fa;
+        border-color: var(--cc-info);
 
         color: #bfdbfe;
 
@@ -202,11 +202,11 @@
     }
 
     html .login-page .btn.btn-ghost {
-        background: #304157;
+        background: #303640;
 
-        border-color: #475569;
+        border-color: var(--cc-border);
 
-        color: #f1f5f9;
+        color: var(--cc-text);
 
         box-shadow: none;
     }
@@ -234,21 +234,124 @@
     /* Подсказка восстановления пароля */
 
     html .login-page .hintText {
-        background: #26364b;
+        background: var(--cc-surface-raised);
 
-        border-color: #40516a;
+        border-color: var(--cc-border);
 
-        color: #cbd5e1;
+        color: var(--cc-text-secondary);
     }
 
     /* Ссылки */
 
     html .login-page .linkButton,
     html .login-page .registerLink {
-        color: #93c5fd;
+        color: var(--cc-info);
     }
 
     html .login-page .registerText {
-        color: #a8b7ca;
+        color: var(--cc-muted);
+    }
+}
+/* CargoCamp — graphite authentication */
+
+@media (prefers-color-scheme: dark) {
+
+    html .login-page,
+    html .login-page.auth-page--android {
+        background: var(--cc-bg);
+        color: var(--cc-text);
+    }
+
+    html .login-page .auth-bg--one,
+    html .login-page .auth-bg--two {
+        display: none;
+    }
+
+    html .login-page .login-card,
+    html .login-page.auth-page--ios .login-card,
+    html .login-page.auth-page--android .login-card {
+        background: var(--cc-surface-soft);
+
+        border: 1px solid var(--cc-border);
+        border-radius: 22px;
+
+        box-shadow: none;
+
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+
+    html .login-page .login-card::before {
+        display: none;
+    }
+
+    html .login-page .input {
+        background: var(--cc-surface);
+
+        color: var(--cc-text);
+
+        border: 1px solid var(--cc-border);
+        border-radius: 13px;
+
+        font-size: 16px;
+
+        box-shadow: none;
+    }
+
+    html .login-page .input:focus {
+        background: var(--cc-surface);
+
+        border-color: var(--cc-info);
+
+        box-shadow:
+            0 0 0 2px var(--cc-info-soft);
+    }
+
+    html .login-page .btn.btn-primary {
+        color: var(--cc-on-primary);
+        background: var(--cc-primary);
+
+        border: 1px solid var(--cc-primary);
+        border-radius: 13px;
+
+        box-shadow: none;
+    }
+
+    html .login-page .btn.btn-primary:hover {
+        color: var(--cc-on-primary);
+        background: var(--cc-primary-hover);
+
+        box-shadow: none;
+    }
+
+    html .login-page .btn.btn-ghost {
+        color: var(--cc-text);
+
+        background: #303640;
+
+        border: 1px solid var(--cc-border);
+        border-radius: 13px;
+
+        box-shadow: none;
+    }
+
+    html .login-page .btn.btn-seg {
+        color: var(--cc-text-secondary);
+
+        background: #303640;
+
+        border-color: var(--cc-border);
+
+        box-shadow: none;
+    }
+
+    html .login-page .btn.btn-seg-active {
+        color: var(--cc-on-primary);
+
+        background: var(--cc-primary);
+
+        border-color: var(--cc-primary);
+
+        box-shadow: none;
     }
 }

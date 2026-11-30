@@ -183,3 +183,35 @@
         color: #ffffff;
     }
 }
+/* CargoCamp — graphite service tariffs */
+
+@media (prefers-color-scheme: dark) {
+    html .info-page-container {
+        color: var(--cc-text);
+        background: var(--cc-bg);
+    }
+
+    html .info-page-container .info-page-card,
+    html .info-page-container .tariff-item,
+    html .info-page-container .tariff-item:hover {
+        color: var(--cc-text);
+        background: var(--cc-surface-soft);
+        border-color: var(--cc-border);
+        box-shadow: none;
+        transform: none;
+    }
+
+    html .info-page-container .info-page-card::after,
+    html .info-page-container .tariff-item::after {
+        display: none;
+    }
+
+    html .info-page-container .tariff-price {
+        color: var(--cc-text);
+        background: transparent;
+        border: 0;
+        box-shadow: none;
+        padding: 0;
+        font-size: 20px;
+    }
+}

@@ -1,6 +1,14 @@
 const { Op } = require("sequelize");
 
 const {
+    assertHourlyRequestQuote,
+} = require("./hourlyRequestQuoteService");
+
+const {
+    assertHourlyPartiesVerified,
+} = require("./hourlyIdentityGuard");
+
+const {
     sequelize,
     Order,
     ExpressOrder,
@@ -44,6 +52,9 @@ async function createRegularOrderRequest({
                                              proposedSum,
                                              comment,
                                              availableAt,
+                                             acceptHourlyTerms = false,
+                                             acceptedQuoteHash = null,
+                                             transaction: existingTransaction = null,
                                          }) {
     const id = Number(orderId);
     const workerId = Number(executorId);
@@ -110,7 +121,7 @@ async function createRegularOrderRequest({
         );
     }
 
-    return sequelize.transaction(async (transaction) => {
+    const execute = async (transaction) => {
         /*
          * Сначала блокируем исполнителя.
          *
@@ -240,10 +251,74 @@ async function createRegularOrderRequest({
             order.requestedExecutors
         );
 
+        let hourlyAgreement = null;
+        let hourlyQuoteHash = null;
+
+        if (
+            acceptHourlyTerms !== true &&
+            acceptHourlyTerms !== false
+        ) {
+            throw fail(
+                400,
+                "Некорректное подтверждение почасовых условий"
+            );
+        }
+
+        if (
+            acceptedQuoteHash != null &&
+            acceptHourlyTerms !== true
+        ) {
+            throw fail(
+                400,
+                "Подтвердите почасовой режим"
+            );
+        }
+
+        if (acceptHourlyTerms === true) {
+            if (
+                process.env.HOURLY_REQUESTS_ENABLED !== "true"
+            ) {
+                throw fail(
+                    409,
+                    "Почасовые отклики пока недоступны"
+                );
+            }
+
+            const quote = assertHourlyRequestQuote({
+                order,
+
+                executorId: workerId,
+
+                proposedSum: safePrice,
+
+                acceptedQuoteHash,
+            });
+
+            await assertHourlyPartiesVerified({
+                order,
+
+                executorId: workerId,
+
+                transaction,
+            });
+
+            hourlyAgreement = quote.agreement;
+            hourlyQuoteHash = quote.quoteHash;
+        }
+
         requests.push({
             executorId: workerId,
             proposedSum: safePrice,
             comment: safeComment,
+
+            ...(hourlyAgreement
+                ? {
+                    hourlyAgreement,
+                    hourlyQuoteHash,
+                    hourlyTermsAcceptedAt:
+                        new Date().toISOString(),
+                }
+                : {}),
 
             availableAt: parsedAvailableAt
                 ? parsedAvailableAt.toISOString()
@@ -272,9 +347,16 @@ async function createRegularOrderRequest({
             order,
             proposedSum: safePrice,
             comment: safeComment,
+            hourlyAgreement,
             sourceOrderId: activeRegular?.id || null,
         };
-    });
+    };
+
+    if (existingTransaction) {
+        return execute(existingTransaction);
+    }
+
+    return sequelize.transaction(execute);
 }
 
 module.exports = {

@@ -1,0 +1,718 @@
+/* CargoCamp — Order details */
+
+html .order-detail-page {
+    color: var(--cc-text);
+    background: var(--cc-surface);
+
+    min-height: 100dvh;
+
+    padding-bottom:
+            calc(120px + env(safe-area-inset-bottom, 0px));
+
+    font-family: var(--cc-font-family);
+}
+
+html .order-detail-page .orders-shell {
+    width: 100%;
+    max-width: 760px;
+
+    min-width: 0;
+
+    margin: 0 auto;
+}
+
+/* Верхняя панель */
+
+.cc-detail-header {
+    display: flex;
+    align-items: center;
+
+    gap: 12px;
+
+    padding: 12px 0 16px;
+}
+
+.cc-detail-back {
+    display: grid;
+    place-items: center;
+
+    width: 42px;
+    height: 42px;
+
+    flex-shrink: 0;
+
+    padding: 0;
+
+    border: 1px solid var(--cc-border);
+    border-radius: 14px;
+
+    background: var(--cc-surface-soft);
+
+    color: var(--cc-text);
+
+    cursor: pointer;
+}
+
+.cc-detail-header__text {
+    min-width: 0;
+}
+
+.cc-detail-header__text h1 {
+    margin: 0 0 4px;
+
+    font-size: 20px;
+    font-weight: 650;
+
+    letter-spacing: -0.02em;
+}
+
+.cc-detail-header__text > span {
+    font-size: 11px;
+
+    color: var(--cc-muted);
+}
+
+/* Основное содержимое */
+
+html .order-detail-page .orders-list {
+    margin: 0;
+    padding: 0;
+
+    list-style: none;
+}
+
+html .order-detail-page .order-card {
+    display: flex;
+    flex-direction: column;
+
+    gap: 14px;
+
+    min-width: 0;
+
+    padding: 15px;
+
+    color: var(--cc-text);
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 20px;
+
+    box-shadow: none;
+
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+html .order-detail-page .order-card.highlighted {
+    border-color: var(--cc-primary);
+}
+
+.cc-detail-intro {
+    display: flex;
+    flex-direction: column;
+
+    gap: 9px;
+}
+
+.cc-detail-category {
+    font-size: 15px;
+
+    font-weight: 600;
+
+    color: var(--cc-text-secondary);
+
+    overflow-wrap: anywhere;
+}
+
+.cc-detail-amount {
+    font-size: 34px;
+
+    font-weight: 700;
+
+    line-height: 1.15;
+
+    letter-spacing: -0.03em;
+
+    font-variant-numeric: tabular-nums;
+}
+
+.cc-detail-payment {
+    display: flex;
+    align-items: center;
+
+    gap: 7px;
+
+    color: var(--cc-muted);
+
+    font-size: 13px;
+}
+
+html .order-detail-page .order-head {
+    margin: 0;
+    padding: 0;
+
+    border: 0;
+
+    min-width: 0;
+}
+
+html .order-detail-page .order-title-row {
+    display: flex;
+    flex-wrap: wrap;
+
+    gap: 6px;
+}
+
+/* Адрес */
+
+.cc-detail-info-row {
+    display: flex;
+    align-items: center;
+
+    gap: 11px;
+
+    padding: 11px;
+
+    border: 1px solid var(--cc-border);
+    border-radius: 14px;
+
+    background: var(--cc-surface);
+}
+
+.cc-detail-info-row > svg {
+    flex-shrink: 0;
+
+    color: var(--cc-primary);
+}
+
+.cc-detail-info-text {
+    display: flex;
+    flex-direction: column;
+
+    flex: 1;
+    min-width: 0;
+
+    gap: 5px;
+}
+
+.cc-detail-info-text small {
+    color: var(--cc-muted);
+
+    font-size: 11px;
+}
+
+.cc-detail-info-text strong {
+    color: var(--cc-text);
+
+    font-size: 14px;
+
+    font-weight: 600;
+
+    line-height: 1.4;
+
+    overflow-wrap: anywhere;
+}
+
+/* Экспресс-маршрут */
+
+.cc-detail-route {
+    display: flex;
+    flex-direction: column;
+
+    gap: 7px;
+
+    padding: 12px;
+
+    border: 1px solid var(--cc-border);
+    border-radius: 16px;
+
+    background: var(--cc-surface);
+}
+
+.cc-detail-route__point {
+    display: flex;
+    align-items: center;
+
+    gap: 11px;
+}
+
+.cc-detail-route__letter {
+    display: grid;
+    place-items: center;
+
+    width: 28px;
+    height: 28px;
+
+    flex-shrink: 0;
+
+    color: var(--cc-on-primary);
+    background: var(--cc-primary);
+
+    border-radius: 50%;
+
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.cc-detail-route__letter--to {
+    color: var(--cc-surface);
+
+    background: var(--cc-text);
+}
+
+.cc-detail-route__line {
+    height: 15px;
+
+    margin-left: 13px;
+
+    border-left:
+            2px dashed var(--cc-border);
+}
+
+/* Описание */
+
+html .order-detail-page .order-desc {
+    padding: 4px 0;
+
+    min-width: 0;
+
+    background: transparent;
+
+    border: 0;
+}
+
+html .order-detail-page .order-desc .k {
+    display: block;
+
+    margin-bottom: 8px;
+
+    font-size: 12px;
+
+    color: var(--cc-muted);
+}
+
+html .order-detail-page .order-desc .v {
+    color: var(--cc-text);
+
+    font-size: 15px;
+
+    font-weight: 400;
+
+    line-height: 1.6;
+
+    white-space: pre-wrap;
+
+    overflow-wrap: anywhere;
+}
+
+/* Фото */
+
+html .order-detail-page .thumbs {
+    display: flex;
+
+    gap: 8px;
+
+    overflow-x: auto;
+
+    padding-bottom: 4px;
+}
+
+html .order-detail-page .thumb {
+    width: 78px;
+    height: 78px;
+
+    flex-shrink: 0;
+
+    border-radius: 12px;
+
+    object-fit: cover;
+
+    cursor: pointer;
+}
+
+/* Заказчик */
+
+.cc-detail-customer {
+    display: flex;
+    align-items: center;
+
+    gap: 11px;
+
+    padding: 12px;
+
+    background: var(--cc-surface);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 15px;
+}
+
+.cc-detail-customer__avatar {
+    display: grid;
+    place-items: center;
+
+    width: 46px;
+    height: 46px;
+
+    flex-shrink: 0;
+
+    color: var(--cc-muted);
+    background: var(--cc-surface-soft);
+
+    border-radius: 50%;
+}
+
+.cc-detail-customer__text {
+    display: flex;
+    flex-direction: column;
+
+    flex: 1;
+
+    min-width: 0;
+
+    gap: 4px;
+}
+
+.cc-detail-customer__text > small {
+    font-size: 11px;
+
+    color: var(--cc-muted);
+}
+
+.cc-detail-customer__text > strong {
+    color: var(--cc-text);
+
+    font-size: 15px;
+
+    font-weight: 650;
+
+    overflow-wrap: anywhere;
+}
+
+.cc-detail-customer__rating {
+    display: flex;
+    align-items: center;
+
+    gap: 5px;
+
+    color: var(--cc-muted);
+
+    font-size: 12px;
+}
+
+.cc-detail-customer__rating > svg {
+    color: #eab308;
+}
+
+.cc-detail-customer__complaints {
+    display: flex;
+    align-items: center;
+
+    gap: 5px;
+
+    padding: 8px;
+
+    color: var(--cc-muted);
+
+    font-size: 13px;
+
+    text-decoration: none;
+}
+
+/* Закреплённая нижняя панель */
+
+.cc-detail-footer {
+    position: fixed;
+
+    z-index: 20;
+
+    right: 0;
+    bottom: 0;
+    left: 0;
+
+    padding: 12px 16px;
+
+    padding-bottom:
+            calc(12px + env(safe-area-inset-bottom, 0px));
+
+    background: var(--cc-surface);
+
+    border-top:
+            1px solid var(--cc-border);
+}
+
+.cc-detail-footer__inner {
+    display: flex;
+    align-items: center;
+
+    gap: 12px;
+
+    width: 100%;
+    max-width: 760px;
+
+    margin: 0 auto;
+}
+
+.cc-detail-footer__price {
+    display: flex;
+    flex-direction: column;
+
+    flex-shrink: 0;
+
+    gap: 3px;
+}
+
+.cc-detail-footer__price strong {
+    color: var(--cc-text);
+
+    font-size: 19px;
+
+    font-weight: 700;
+
+    white-space: nowrap;
+}
+
+.cc-detail-footer__price small {
+    color: var(--cc-muted);
+
+    font-size: 10px;
+}
+
+.cc-detail-footer__inner .cc-button {
+    flex: 1;
+
+    min-width: 0;
+    min-height: 48px;
+}
+
+/* Шторка отправки отклика */
+
+.cc-order-request {
+    display: flex;
+    flex-direction: column;
+
+    gap: 12px;
+}
+
+.cc-order-request__label {
+    color: var(--cc-muted);
+
+    text-align: center;
+
+    font-size: 12px;
+}
+
+.cc-order-request__price {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    gap: 7px;
+
+    padding: 13px;
+
+    border: 1px solid var(--cc-border);
+    border-radius: 17px;
+
+    background: var(--cc-surface-soft);
+}
+
+html .cc-order-request__price
+.request-order-input {
+    width: 100%;
+    max-width: 180px;
+
+    min-width: 0;
+
+    padding: 0;
+
+    color: var(--cc-text);
+    background: transparent;
+
+    border: 0;
+
+    box-shadow: none;
+
+    font-family: inherit;
+
+    font-size: 34px;
+    font-weight: 650;
+
+    text-align: center;
+}
+
+.cc-order-request__price > span {
+    color: var(--cc-muted);
+
+    font-size: 25px;
+}
+
+html .cc-order-request .request-order-input,
+html .cc-order-request .request-order-textarea {
+    color: var(--cc-text);
+    background: var(--cc-surface);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 13px;
+
+    font-size: 16px;
+
+    box-shadow: none;
+}
+
+html .cc-order-request__price
+.request-order-input {
+    border: 0;
+    background: transparent;
+}
+
+html .cc-order-request .request-order-textarea {
+    min-height: 72px;
+
+    padding: 12px;
+
+    resize: vertical;
+}
+
+html .cc-order-request .request-order-field {
+    margin: 0;
+}
+
+html .cc-order-request .request-order-subtitle {
+    margin: 6px 0 0;
+
+    color: var(--cc-muted);
+
+    font-size: 12px;
+
+    line-height: 1.4;
+}
+
+html .cc-order-request .request-order-field label {
+    color: var(--cc-text);
+
+    font-size: 13px;
+}
+
+/* Проверка автомобиля */
+
+.cc-vehicle-gate-content {
+    display: flex;
+    flex-direction: column;
+
+    align-items: center;
+
+    gap: 15px;
+
+    padding: 8px 0;
+
+    text-align: center;
+}
+
+.cc-vehicle-gate-icon {
+    display: grid;
+    place-items: center;
+
+    width: 72px;
+    height: 72px;
+
+    color: var(--cc-primary);
+
+    background: var(--cc-primary-soft);
+
+    border-radius: 22px;
+}
+
+.cc-vehicle-gate-content p {
+    margin: 0;
+
+    color: var(--cc-text-secondary);
+
+    font-size: 14px;
+
+    line-height: 1.55;
+}
+
+.cc-vehicle-gate-actions {
+    display: flex;
+    flex-direction: column;
+
+    gap: 8px;
+}
+
+@media (max-width: 360px) {
+    .cc-detail-footer__inner {
+        gap: 8px;
+    }
+
+    .cc-detail-footer__price strong {
+        font-size: 16px;
+    }
+
+    html .order-detail-page .order-card {
+        padding: 12px;
+    }
+}
+/* CargoCamp — detail palette consistency */
+
+html .order-detail-page
+:is(
+    .order-card,
+    .order-service-details,
+    .order-service-detail,
+    .order-pricing-details,
+    .order-pricing-details__total,
+    .cc-detail-customer,
+    .cc-detail-route
+) {
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+    border-color: var(--cc-border);
+    box-shadow: none;
+}
+
+html .order-detail-page .order-card::before,
+html .order-detail-page .order-card::after {
+    display: none;
+}
+
+html .order-detail-page
+:is(.pay-box, .pay-icon, .kv, .order-desc) {
+    background: transparent;
+    color: var(--cc-text);
+    border-color: var(--cc-border);
+    box-shadow: none;
+}
+
+html .order-detail-page .cc-detail-amount {
+    color: var(--cc-text);
+}
+
+html .order-detail-page .cc-detail-footer {
+    background: var(--cc-surface-raised);
+    border-color: var(--cc-border);
+    box-shadow: none;
+}
+
+html .order-detail-page .cc-detail-customer__avatar {
+    background: var(--cc-surface-raised);
+    color: var(--cc-text-secondary);
+}
+
+/* CargoCamp — order detail navigation clearance */
+
+html .order-detail-page {
+    padding-bottom:
+        calc(200px + env(safe-area-inset-bottom, 0px));
+}
+
+html .order-detail-page .cc-detail-footer {
+    bottom:
+        calc(92px + env(safe-area-inset-bottom, 0px));
+
+    padding: 12px 16px;
+
+    z-index: 20;
+
+    border-top: 1px solid var(--cc-border);
+}

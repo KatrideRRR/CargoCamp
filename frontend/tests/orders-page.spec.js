@@ -3,7 +3,12 @@ import { test, expect } from "./fixtures/safeTest";
 import {
     mockOrderAssets,
 } from "./utils/mockOrderAssets";
-
+import {
+    mockNotificationSocket,
+} from "./utils/mockNotificationSocket";
+import {
+    mockDebtPayment,
+} from "./utils/mockDebtPayment";
 import { createMockJwt } from "./utils/mockAuthSession";
 
 const FRONT_URL = "http://localhost:3000";
@@ -437,6 +442,54 @@ async function setupOrdersMocks(page, options = {}) {
     });
 }
 
+async function openAvailableOrder(page, orderText) {
+    const card = page
+        .locator(".cc-available-order")
+        .filter({
+            hasText: orderText,
+        });
+
+    await expect(card).toBeVisible();
+
+    await card.locator(
+        ".cc-available-order__button"
+    ).click();
+
+    const dialog = page.getByRole(
+        "dialog",
+        {
+            name: "Подробности заказа",
+            exact: true,
+        }
+    );
+
+    await expect(dialog).toBeVisible();
+
+    await expect(dialog).toContainText(
+        orderText
+    );
+
+    return dialog;
+}
+
+async function openDetailsFromCard(page, card) {
+    await card.locator(
+        ".cc-available-order__button"
+    ).click();
+
+    const dialog = page.getByRole(
+        "dialog",
+        {
+            name: "Подробности заказа",
+            exact: true,
+        }
+    );
+
+    await expect(dialog).toBeVisible();
+
+    return dialog;
+}
+
 async function openOrdersPage(page, options = {}) {
     await setFakeAuth(page, options.profileBody || viewer);
     await setupOrdersMocks(page, options);
@@ -459,7 +512,7 @@ async function openOrdersPage(page, options = {}) {
 }
 
 function orderCard(page, text) {
-    return page.locator(".order-card").filter({
+    return page.locator(".orders-list > .cc-available-order").filter({
         hasText: text,
     });
 }
@@ -467,7 +520,12 @@ function orderCard(page, text) {
 async function openFilters(page) {
     await page.getByRole("button", { name: /Фильтры/i }).click();
 
-    await expect(page.locator(".drawer")).toBeVisible({
+    await expect(
+        page.getByRole("dialog", {
+            name: "Фильтры",
+            exact: true,
+        })
+    ).toBeVisible({
         timeout: 10000,
     });
 }
@@ -475,7 +533,24 @@ async function openFilters(page) {
 async function openRequestModal(page, cardText = "Заказ №101") {
     const card = orderCard(page, cardText);
 
-    await card.getByRole("button", { name: "Запросить выполнение" }).click();
+    await card.locator(
+        ".cc-available-order__button"
+    ).click();
+
+    const details = page.getByRole(
+        "dialog",
+        {
+            name: "Подробности заказа",
+            exact: true,
+        }
+    );
+
+    await expect(details).toBeVisible();
+
+    await details.getByRole("button", {
+        name: "Запросить выполнение",
+        exact: true,
+    }).click();
 
     await expect(page.locator(".request-order-content")).toBeVisible({
         timeout: 10000,
@@ -559,8 +634,20 @@ test.describe("OrdersPage", () => {
                 "Заказ №101"
             );
 
+        await card.locator(
+            ".cc-available-order__button"
+        ).click();
+
+        const details = page.getByRole("dialog", {
+            name: "Подробности заказа",
+            exact: true,
+        });
+
+        await expect(details).toBeVisible();
+
+
             await expect(
-                card.getByRole(
+                details.getByRole(
                     "button",
                     {
                         name: "Запросить выполнение",
@@ -569,7 +656,7 @@ test.describe("OrdersPage", () => {
             ).toBeDisabled();
 
             await expect(
-                card.locator(".blocked-order-hint")
+                details.locator(".blocked-order-hint")
             ).toContainText(
                 "активный экспресс-заказ"
             );
@@ -594,8 +681,20 @@ test.describe("OrdersPage", () => {
                 "Экспресс №201"
             );
 
+        await card.locator(
+            ".cc-available-order__button"
+        ).click();
+
+        const details = page.getByRole("dialog", {
+            name: "Подробности заказа",
+            exact: true,
+        });
+
+        await expect(details).toBeVisible();
+
+
             await expect(
-                card.getByRole(
+                details.getByRole(
                     "button",
                     {
                         name: "Принять",
@@ -604,7 +703,7 @@ test.describe("OrdersPage", () => {
             ).toBeDisabled();
 
             await expect(
-                card.locator(".blocked-order-hint")
+                details.locator(".blocked-order-hint")
             ).toContainText(
                 "активный обычный заказ"
             );
@@ -655,41 +754,191 @@ test.describe("OrdersPage", () => {
     test("свой заказ показывает с бейджем Мой заказ и без кнопки запроса", async ({ page }) => {
         const card = orderCard(page, "Заказ №104");
 
+        await card.locator(
+            ".cc-available-order__button"
+        ).click();
+
+        const details = page.getByRole("dialog", {
+            name: "Подробности заказа",
+            exact: true,
+        });
+
+        await expect(details).toBeVisible();
+
+
         await expect(card).toContainText("Мой заказ");
-        await expect(card.getByRole("button", { name: "Запросить выполнение" })).not.toBeVisible();
+        await expect(details.getByRole("button", { name: "Запросить выполнение" })).not.toBeVisible();
     });
 
     test("чужой обычный pending заказ можно запросить", async ({ page }) => {
         const card = orderCard(page, "Заказ №101");
 
-        await expect(card).toHaveClass(/can-take/);
-        await expect(card).toContainText("Можно взять");
-        await expect(card.getByRole("button", { name: "Запросить выполнение" })).toBeVisible();
-    });
+        await card.locator(
+            ".cc-available-order__button"
+        ).click();
 
-    test("переходит в детальную страницу обычного заказа", async ({ page }) => {
-        const card = orderCard(page, "Заказ №101");
-
-        await card.getByRole("button", { name: "Открыть" }).click();
-
-        await expect(page).toHaveURL(/\/order\/101/);
-    });
-
-    test("переходит в детальную страницу express-заказа", async ({ page }) => {
-        const card = orderCard(page, "Экспресс №201");
-
-        await card.getByRole("button", {
-            name: "Открыть",
+        const details = page.getByRole("dialog", {
+            name: "Подробности заказа",
             exact: true,
-        }).click();
+        });
 
-        await expect(page).toHaveURL(/\/express-order\/201/);
+        await expect(details).toBeVisible();
+
+
+        await expect(details.locator(".order-card")).toHaveClass(/can-take/);
+        await expect(details).toContainText("Можно взять");
+        await expect(details.getByRole("button", { name: "Запросить выполнение" })).toBeVisible();
     });
+
+    test(
+        "открывает подробности обычного заказа без перехода",
+        async ({ page }) => {
+            const previousUrl = page.url();
+
+            const dialog = await openAvailableOrder(
+                page,
+                "Заказ №101"
+            );
+
+            await expect(dialog)
+                .toContainText("500 ₽");
+
+            await expect(page)
+                .toHaveURL(previousUrl);
+
+            await dialog.getByRole("button", {
+                name: "Закрыть",
+                exact: true,
+            }).click();
+
+            await expect(dialog)
+                .not.toBeVisible();
+
+            await expect(page)
+                .toHaveURL(previousUrl);
+        }
+    );
+
+    test(
+        "открывает подробности экспресс-заказа без перехода",
+        async ({ page }) => {
+            const previousUrl = page.url();
+
+            const dialog = await openAvailableOrder(
+                page,
+                "Экспресс №201"
+            );
+
+            await expect(dialog)
+                .toContainText("700 ₽");
+
+            await expect(page)
+                .toHaveURL(previousUrl);
+
+            await dialog.getByRole("button", {
+                name: "Закрыть",
+                exact: true,
+            }).click();
+
+            await expect(dialog)
+                .not.toBeVisible();
+        }
+    );
+
+    test(
+        "показывает предварительную комиссию исполнителя",
+        async ({ page }) => {
+            const card = page
+                .locator(".cc-available-order")
+                .filter({
+                    hasText: "Заказ №101",
+                });
+
+            await expect(card)
+                .toBeVisible();
+
+            await expect(
+                card.locator(
+                    ".cc-available-order__commission"
+                )
+            ).toContainText("Комиссия");
+
+            await expect(
+                card.locator(
+                    ".cc-available-order__commission"
+                )
+            ).toContainText("100 ₽");
+        }
+    );
+
+    test(
+        "выбранная категория сохраняется при повторном открытии фильтров",
+        async ({ page }) => {
+            await openFilters(page);
+
+            const dialog = page.getByRole("dialog", {
+                name: "Фильтры",
+                exact: true,
+            });
+
+            const category = dialog.getByRole("button", {
+                name: "Грузы",
+                exact: true,
+            });
+
+            await category.click();
+
+            await expect(category).toHaveAttribute(
+                "aria-pressed",
+                "true"
+            );
+
+            await expect(
+                dialog.getByRole("switch", {
+                    name: "Мои профессии",
+                    exact: true,
+                })
+            ).not.toBeChecked();
+
+            await dialog.getByRole("button", {
+                name: /^Показать \(\d+\)$/,
+            }).click();
+
+            await expect(dialog).not.toBeVisible();
+
+            await expect(
+                orderCard(page, "Заказ №101")
+            ).toBeVisible();
+
+            await expect(
+                orderCard(page, "Заказ №102")
+            ).toHaveCount(0);
+
+            await openFilters(page);
+
+            await expect(category).toHaveAttribute(
+                "aria-pressed",
+                "true"
+            );
+        }
+    );
 
     test("переходит на страницу жалоб", async ({ page }) => {
         const card = orderCard(page, "Заказ №101");
 
-        const link = card.getByRole("link", {
+        await card.locator(
+            ".cc-available-order__button"
+        ).click();
+
+        const details = page.getByRole("dialog", {
+            name: "Подробности заказа",
+            exact: true,
+        });
+
+        await expect(details).toBeVisible();
+
+
+        const link = details.getByRole("link", {
             name: /Жалобы/i,
         });
 
@@ -720,89 +969,268 @@ test.describe("OrdersPage", () => {
         await expect(page.getByText("Заказ №101")).not.toBeVisible();
     });
 
-    test("открывает и закрывает drawer фильтров", async ({ page }) => {
-        await openFilters(page);
+    test(
+        "открывает и закрывает шторку фильтров",
+        async ({ page }) => {
+            await page.getByRole("button", {
+                name: "Фильтры",
+                exact: true,
+            }).click();
 
-        await expect(page.locator(".drawer-title")).toHaveText("Фильтры");
-        await expect(page.locator(".drawer-sub")).toContainText("Профессии");
+            const dialog = page.getByRole(
+                "dialog",
+                {
+                    name: "Фильтры",
+                    exact: true,
+                }
+            );
 
-        await page.getByRole("button", { name: "Закрыть" }).click();
+            await expect(dialog)
+                .toBeVisible();
 
-        await expect(page.locator(".drawer")).not.toBeVisible();
-    });
+            await expect(dialog)
+                .toContainText("Профессии");
+
+            await dialog.getByRole("button", {
+                name: "Закрыть",
+                exact: true,
+            }).click();
+
+            await expect(dialog)
+                .not.toBeVisible();
+        }
+    );
 
     test("показывает профессии из профиля в фильтрах", async ({ page }) => {
         await openFilters(page);
 
-        await expect(page.locator(".drawer-section-professions")).toContainText("Профессии из профиля");
-        await expect(page.locator(".drawer-section-professions")).toContainText("Грузы");
-        await expect(page.locator(".drawer-status-pill")).toContainText("Включено");
+        await expect(page.locator(".cc-market-filter-professions")).toContainText("Профессии из профиля");
+        await expect(page.locator(".cc-market-filter-professions")).toContainText("Грузы");
+        await expect(
+            page.getByRole("switch", {
+                name: "Мои профессии",
+                exact: true,
+            })
+        ).toBeChecked();
     });
 
-    test("скрывает Такси и Курьер из select категорий", async ({ page }) => {
+    test("не дублирует Такси и Курьер в обычных категориях", async ({ page }) => {
         await openFilters(page);
 
-        const categorySelect = page.locator(".drawer select").first();
+        const categories = page.getByRole("dialog", {
+            name: "Фильтры",
+            exact: true,
+        }).locator(".cc-market-filter-categories");
 
-        await expect(categorySelect).toContainText("Грузы");
-        await expect(categorySelect).toContainText("Ремонт");
-        await expect(categorySelect).not.toContainText("Такси");
-        await expect(categorySelect).not.toContainText("Курьер");
+        for (const name of ["Грузы", "Ремонт"]) {
+            await expect(
+                categories.getByRole("button", {
+                    name,
+                    exact: true,
+                })
+            ).toBeVisible();
+        }
+
+        for (const name of ["Такси", "Курьер"]) {
+            await expect(
+                categories.getByRole("button", {
+                    name,
+                    exact: true,
+                })
+            ).toHaveCount(0);
+        }
     });
 
-    test("фильтрует по категории и подкатегории", async ({ page }) => {
-        await openFilters(page);
+    test(
+        "фильтрует по категории и подкатегории",
+        async ({ page }) => {
+            await openFilters(page);
 
-        const selects = page.locator(".drawer select");
+            const dialog = page.getByRole("dialog", {
+                name: "Фильтры",
+                exact: true,
+            });
 
-        await selects.first().selectOption("1");
+            const category = dialog.getByRole("button", {
+                name: "Грузы",
+                exact: true,
+            });
 
-        await expect(selects.nth(1)).toBeEnabled({
-            timeout: 10000,
-        });
+            await category.click();
 
-        await selects.nth(1).selectOption("10");
-
-        await page.locator(".drawer-foot").getByRole("button", { name: /Показать/i }).click();
-
-        await expect(page.getByText("Заказ №101")).toBeVisible();
-        await expect(page.getByText("Заказ №102")).not.toBeVisible();
-    });
-
-    test("кнопка Сбросить очищает фильтры", async ({ page }) => {
-        await openFilters(page);
-
-        const selects = page.locator(".drawer select");
-
-        await selects.first().selectOption("1");
-        await expect(selects.nth(1)).toBeEnabled();
-
-        await page.evaluate(() => {
-            const buttons = Array.from(
-                document.querySelectorAll(".drawer-foot button")
+            await expect(category).toHaveAttribute(
+                "aria-pressed",
+                "true"
             );
 
-            const resetButton = buttons.find(
-                (button) => button.textContent?.trim() === "Сбросить"
+            const subcategories = dialog.locator(
+                '[aria-label="Выбор подкатегории"]'
             );
 
-            if (!resetButton) {
-                throw new Error("Кнопка Сбросить в drawer-foot не найдена");
-            }
+            await expect(subcategories).toBeVisible();
 
-            resetButton.click();
-        });
+            const furniture = subcategories.getByRole(
+                "button",
+                {
+                    name: "Мебель",
+                    exact: true,
+                }
+            );
 
-        await expect(selects.first()).toHaveValue("");
-        await expect(selects.nth(1)).toHaveValue("");
-    });
+            const garbage = subcategories.getByRole(
+                "button",
+                {
+                    name: "Вывоз мусора",
+                    exact: true,
+                }
+            );
+
+            await expect(furniture).toBeVisible();
+            await expect(garbage).toBeVisible();
+
+            await furniture.click();
+
+            await expect(furniture).toHaveAttribute(
+                "aria-pressed",
+                "true"
+            );
+
+            await expect(garbage).toHaveAttribute(
+                "aria-pressed",
+                "false"
+            );
+
+            await dialog.getByRole("button", {
+                name: /^Показать \(\d+\)$/,
+            }).click();
+
+            await expect(
+                orderCard(page, "Заказ №101")
+            ).toBeVisible();
+
+            await expect(
+                orderCard(page, "Заказ №102")
+            ).toHaveCount(0);
+
+            // Выбираем подкатегорию, в которой нет заказов.
+            // Это подтверждает работу именно подкатегории,
+            // а не только фильтра основной категории.
+
+            await openFilters(page);
+
+            await expect(furniture).toHaveAttribute(
+                "aria-pressed",
+                "true"
+            );
+
+            await garbage.click();
+
+            await expect(garbage).toHaveAttribute(
+                "aria-pressed",
+                "true"
+            );
+
+            await expect(furniture).toHaveAttribute(
+                "aria-pressed",
+                "false"
+            );
+
+            await dialog.getByRole("button", {
+                name: /^Показать \(\d+\)$/,
+            }).click();
+
+            await expect(
+                orderCard(page, "Заказ №101")
+            ).toHaveCount(0);
+
+            await expect(
+                orderCard(page, "Заказ №104")
+            ).toHaveCount(0);
+        }
+    );
+
+    test(
+        "кнопка Все заказы без фильтров очищает фильтры",
+        async ({ page }) => {
+            await openFilters(page);
+
+            const dialog = page.getByRole("dialog", {
+                name: "Фильтры",
+                exact: true,
+            });
+
+            await dialog.getByRole("button", {
+                name: "Грузы",
+                exact: true,
+            }).click();
+
+            const furniture = dialog.locator(
+                '[aria-label="Выбор подкатегории"]'
+            ).getByRole("button", {
+                name: "Мебель",
+                exact: true,
+            });
+
+            await furniture.click();
+
+            await expect(furniture).toHaveAttribute(
+                "aria-pressed",
+                "true"
+            );
+
+            await dialog.getByRole("button", {
+                name: "Все заказы без фильтров",
+                exact: true,
+            }).click();
+
+            await expect(dialog).not.toBeVisible();
+
+            await expect(
+                orderCard(page, "Заказ №101")
+            ).toBeVisible();
+
+            await expect(
+                orderCard(page, "Заказ №102")
+            ).toBeVisible();
+
+            await expect(
+                orderCard(page, "Экспресс №201")
+            ).toBeVisible();
+
+            await openFilters(page);
+
+            await expect(
+                dialog.locator(
+                    '.cc-market-category-option[aria-pressed="true"]'
+                )
+            ).toHaveCount(0);
+
+            await expect(
+                dialog.locator(
+                    '[aria-label="Выбор подкатегории"]'
+                )
+            ).toHaveCount(0);
+
+            await expect(
+                dialog.getByRole("switch", {
+                    name: "Мои профессии",
+                    exact: true,
+                })
+            ).not.toBeChecked();
+        }
+    );
 
     test("сброс профессий временно отключает фильтр по профессиям", async ({ page }) => {
         await openFilters(page);
 
-        await page.getByRole("button", { name: "Сбросить профессии" }).click();
+        const professions = page.getByRole("switch", {
+            name: "Мои профессии",
+            exact: true,
+        });
 
-        await expect(page.locator(".drawer-status-pill")).toContainText("Отключено");
+        await professions.uncheck();
+
+        await expect(professions).not.toBeChecked();
         await expect(page.locator(".orders-subtitle")).toContainText("все категории");
     });
 
@@ -811,7 +1239,18 @@ test.describe("OrdersPage", () => {
 
         await openFilters(page);
 
-        await page.getByRole("button", { name: "Показать всё" }).click();
+        await page.getByRole("button", {
+            name: "Все заказы без фильтров",
+            exact: true,
+        }).click();
+
+        const filters = page.getByRole("dialog", {
+            name: "Фильтры",
+            exact: true,
+        });
+
+        await expect(filters).not.toBeVisible();
+
 
         await expect(page.getByRole("button", { name: "Все" })).toHaveClass(/active/);
         await expect(page.locator(".orders-subtitle")).toContainText("все категории");
@@ -820,7 +1259,12 @@ test.describe("OrdersPage", () => {
     test("открывает модалку запроса выполнения", async ({ page }) => {
         await openRequestModal(page);
 
-        await expect(page.locator(".request-order-title")).toHaveText("Запросить выполнение");
+        await expect(
+            page.getByRole("dialog", {
+                name: "Запросить выполнение",
+                exact: true,
+            })
+        ).toBeVisible();
         await expect(page.getByPlaceholder("Например: 2500")).toBeVisible();
         await expect(page.getByPlaceholder("Например: могу приехать сегодня после 18:00")).toBeVisible();
 
@@ -945,7 +1389,19 @@ test.describe("OrdersPage", () => {
 
         const card = orderCard(page, "Заказ №101");
 
-        await card.getByRole("button", { name: "Запросить выполнение" }).click();
+        await card.locator(
+            ".cc-available-order__button"
+        ).click();
+
+        const details = page.getByRole("dialog", {
+            name: "Подробности заказа",
+            exact: true,
+        });
+
+        await expect(details).toBeVisible();
+
+
+        await details.getByRole("button", { name: "Запросить выполнение" }).click();
 
         await expect(page).toHaveURL(/\/login/);
     });
@@ -968,13 +1424,25 @@ test.describe("OrdersPage", () => {
                 "Заказ №101"
             );
 
+        await card.locator(
+            ".cc-available-order__button"
+        ).click();
+
+        const details = page.getByRole("dialog", {
+            name: "Подробности заказа",
+            exact: true,
+        });
+
+        await expect(details).toBeVisible();
+
+
             await expect(
-                card.locator(".blocked-order-hint")
+                details.locator(".blocked-order-hint")
             ).toContainText(
                 "предварительный отклик"
             );
 
-            const button = card.getByRole(
+            const button = details.getByRole(
                 "button",
                 {
                     name: "Запросить выполнение",
@@ -1077,12 +1545,24 @@ test.describe("OrdersPage", () => {
 
         const card = orderCard(page, "Экспресс №201");
 
+        await card.locator(
+            ".cc-available-order__button"
+        ).click();
+
+        const details = page.getByRole("dialog", {
+            name: "Подробности заказа",
+            exact: true,
+        });
+
+        await expect(details).toBeVisible();
+
+
         page.once("dialog", async (dialog) => {
             expect(dialog.message()).toContain("экспресс-заказ №201");
             await dialog.accept();
         });
 
-        await card.getByRole("button", { name: "Принять" }).click();
+        await details.getByRole("button", { name: "Принять" }).click();
 
         await expect
             .poll(() => acceptCalled, {
@@ -1110,11 +1590,23 @@ test.describe("OrdersPage", () => {
 
         const card = orderCard(page, "Экспресс №201");
 
+        await card.locator(
+            ".cc-available-order__button"
+        ).click();
+
+        const details = page.getByRole("dialog", {
+            name: "Подробности заказа",
+            exact: true,
+        });
+
+        await expect(details).toBeVisible();
+
+
         page.once("dialog", async (dialog) => {
             await dialog.dismiss();
         });
 
-        await card.getByRole("button", { name: "Принять" }).click();
+        await details.getByRole("button", { name: "Принять" }).click();
 
         expect(acceptCalled).toBe(false);
         await expect(page).not.toHaveURL(/\/active-orders/);
@@ -1123,22 +1615,52 @@ test.describe("OrdersPage", () => {
     test("открывает модалку изображения и переключает фото", async ({ page }) => {
         const card = orderCard(page, "Заказ №101");
 
-        await card.locator(".thumb").first().click();
+        await card.locator(
+            ".cc-available-order__button"
+        ).click();
+
+        const details = page.getByRole("dialog", {
+            name: "Подробности заказа",
+            exact: true,
+        });
+
+        await expect(details).toBeVisible();
+
+
+        await details.locator(".thumb").first().click();
 
         const modalImage = page.locator(".img-full");
 
         await expect(modalImage).toBeVisible();
         await expect(modalImage).toHaveAttribute("src", /photo1\.jpg/);
 
-        await clickByDom(page, ".img-nav.right");
+        await page.getByRole("button", {
+            name: "Следующее изображение",
+            exact: true,
+        }).click();
 
         await expect(modalImage).toHaveAttribute("src", /photo2\.jpg/);
 
-        await clickByDom(page, ".img-nav.left");
+        await page.getByRole("button", {
+            name: "Предыдущее изображение",
+            exact: true,
+        }).click();
 
         await expect(modalImage).toHaveAttribute("src", /photo1\.jpg/);
 
-        await clickByDom(page, ".img-close");
+        const photos = page.getByRole("dialog", {
+            name: "Фотографии",
+            exact: true,
+        });
+
+        await photos.getByRole("button", {
+            name: "Закрыть",
+            exact: true,
+        }).click();
+
+        await expect(photos).not.toBeVisible();
+
+        await expect(details).toBeVisible();
 
         await expect(modalImage).not.toBeVisible();
     });
@@ -1185,12 +1707,40 @@ test.describe("OrdersPage", () => {
             },
         });
 
-        await expect(page.locator(".empty-title")).toHaveText("Нужно местоположение");
+        await expect(page.locator(".cc-market-empty__title")).toHaveText("Нужно местоположение");
         await expect(page.getByPlaceholder("Введите адрес")).toBeVisible();
     });
 
     test("ручной адрес геокодится и сохраняется в профиль", async ({ page }) => {
         let saveLocationBody = null;
+        let manualGeocodeCalls = 0;
+
+        // Проверяем ручной ввод адреса независимо
+        // от системного GPS и разрешений браузера.
+        await page.addInitScript(() => {
+            Object.defineProperty(
+                navigator.geolocation,
+                "getCurrentPosition",
+                {
+                    configurable: true,
+
+                    value: (_success, error) => {
+                        if (typeof error === "function") {
+                            error({
+                                code: 1,
+
+                                message:
+                                    "Geolocation permission denied",
+
+                                PERMISSION_DENIED: 1,
+                                POSITION_UNAVAILABLE: 2,
+                                TIMEOUT: 3,
+                            });
+                        }
+                    },
+                }
+            );
+        });
 
         await openOrdersPage(page, {
             profileBody: {
@@ -1201,7 +1751,46 @@ test.describe("OrdersPage", () => {
             },
         });
 
+        await page.route(
+            "https://geocode-maps.yandex.ru/1.x/**",
+            async (route) => {
+                const url = new URL(
+                    route.request().url()
+                );
+
+                expect(
+                    url.searchParams.get("geocode")
+                ).toBe("Симферополь Пушкина 1");
+
+                manualGeocodeCalls++;
+
+                await route.fulfill({
+                    status: 200,
+
+                    json: {
+                        response: {
+                            GeoObjectCollection: {
+                                featureMember: [
+                                    {
+                                        GeoObject: {
+                                            Point: {
+                                                pos: "34.1024 44.9521",
+                                            },
+                                        },
+                                    },
+                                ],
+                            },
+                        },
+                    },
+                });
+            }
+        );
+
         await page.route("**/api/auth/location/me", async (route) => {
+            expect(
+                route.request().method()
+            ).toBe("POST");
+
             saveLocationBody = route.request().postDataJSON();
 
             await route.fulfill({
@@ -1222,13 +1811,27 @@ test.describe("OrdersPage", () => {
         await addressInput.clear();
         await addressInput.fill("Симферополь Пушкина 1");
 
-        await page.getByRole("button", { name: "Применить" }).click();
+        const applyButton =
+            page.getByRole("button", {
+                name: "Применить",
+                exact: true,
+            });
+
+        await expect(addressInput).toHaveValue(
+            "Симферополь Пушкина 1"
+        );
+
+        await expect(applyButton).toBeEnabled();
+
+        await applyButton.click();
 
         await expect
             .poll(() => saveLocationBody, {
                 timeout: 10000,
             })
             .not.toBeNull();
+
+        expect(manualGeocodeCalls).toBe(1);
 
         expect(saveLocationBody).toMatchObject({
             lat: 44.9521,
@@ -1248,24 +1851,58 @@ test.describe("OrdersPage", () => {
     test("открывает меню местоположения и подтягивает адрес из профиля", async ({ page }) => {
         await page.getByLabel("Местоположение").click();
 
-        await expect(page.locator(".loc-menu-panel")).toBeVisible();
+        await expect(page.locator(".cc-market-location__options")).toBeVisible();
 
         await page.getByRole("button", { name: "Из профиля" }).click();
 
-        await expect(page.locator(".orders-location-text")).toContainText(
+        await expect(page.locator(".cc-market-location__text")).toContainText(
             "Симферополь, улица Пушкина, 1"
         );
     });
 
-    test("открывает карту заказов", async ({ page }) => {
-        await page.getByRole("button", { name: /Карта/i }).click();
+    test(
+        "открывает карту заказов внутри шторки",
+        async ({ page }) => {
+            const previousUrl = page.url();
 
-        await expect(page.locator("body")).toContainText(/Карта|Выбрать|Закрыть|Местоположение/i, {
-            timeout: 10000,
-        });
+            await page.getByRole("button", {
+                name: "Карта заказов",
+                exact: true,
+            }).click();
 
-        await expect(page.locator(".orders-title")).toHaveText("Все заказы");
-    });
+            const dialog = page.getByRole(
+                "dialog",
+                {
+                    name: "Заказы на карте",
+                    exact: true,
+                }
+            );
+
+            await expect(dialog)
+                .toBeVisible();
+
+            await expect(
+                dialog.locator(".cc-embedded-map")
+            ).toBeVisible();
+
+            await expect(
+                page.locator(
+                    ".yandex-map-modal-overlay"
+                )
+            ).toHaveCount(0);
+
+            await dialog.getByRole("button", {
+                name: "Закрыть",
+                exact: true,
+            }).click();
+
+            await expect(dialog)
+                .not.toBeVisible();
+
+            await expect(page)
+                .toHaveURL(previousUrl);
+        }
+    );
 
     test("показывает пустое состояние, если доступных заказов нет", async ({ page }) => {
         await openOrdersPage(page, {
@@ -1273,8 +1910,8 @@ test.describe("OrdersPage", () => {
             express: [],
         });
 
-        await expect(page.locator(".empty-title")).toHaveText("Нет доступных заказов");
-        await expect(page.locator(".empty-sub")).toContainText("В радиусе 50 км");
+        await expect(page.locator(".cc-market-empty__title")).toHaveText("Нет доступных заказов");
+        await expect(page.locator(".cc-market-empty__description")).toContainText(/в радиусе 50 км/i);
     });
 
     test("promoReturn чистит URL после проверки платежа", async ({ page }) => {
@@ -1394,7 +2031,6 @@ test.describe("OrdersPage — фильтры, время и ограничени
         async ({ page }) => {
             await openOrdersPage(page);
 
-            // В профиле выбрана только категория «Грузы».
             await expect(
                 orderCard(page, "Заказ №101")
             ).toBeVisible();
@@ -1403,36 +2039,72 @@ test.describe("OrdersPage — фильтры, время и ограничени
                 orderCard(page, "Заказ №102")
             ).toHaveCount(0);
 
-            // Экспресс-заказы остаются доступными.
+            await expect(
+                orderCard(page, "Экспресс №201")
+            ).toBeVisible();
+
+            await expect(
+                orderCard(page, "Экспресс №202")
+            ).toBeVisible();
+
+            await openFilters(page);
+
+            const dialog = page.getByRole("dialog", {
+                name: "Фильтры",
+                exact: true,
+            });
+
+            const professions = dialog.getByRole(
+                "switch",
+                {
+                    name: "Мои профессии",
+                    exact: true,
+                }
+            );
+
+            await expect(professions).toBeChecked();
+
+            await professions.uncheck();
+
+            await expect(professions).not.toBeChecked();
+
+            await dialog.getByRole("button", {
+                name: /^Показать \(\d+\)$/,
+            }).click();
+
+            await expect(
+                orderCard(page, "Заказ №102")
+            ).toBeVisible();
+
             await expect(
                 orderCard(page, "Экспресс №201")
             ).toBeVisible();
 
             await openFilters(page);
 
-            await page.getByRole("button", {
-                name: "Сбросить профессии",
+            await professions.check();
+
+            await expect(professions).toBeChecked();
+
+            await dialog.getByRole("button", {
+                name: /^Показать \(\d+\)$/,
             }).click();
 
             await expect(
-                orderCard(page, "Заказ №102")
+                orderCard(page, "Заказ №101")
             ).toBeVisible();
-
-            await expect(
-                page.locator(".drawer-status-pill")
-            ).toContainText("Отключено");
-
-            await page.getByRole("button", {
-                name: "Включить профессии",
-            }).click();
 
             await expect(
                 orderCard(page, "Заказ №102")
             ).toHaveCount(0);
 
             await expect(
-                page.locator(".drawer-status-pill")
-            ).toContainText("Включено");
+                orderCard(page, "Экспресс №201")
+            ).toBeVisible();
+
+            await expect(
+                orderCard(page, "Экспресс №202")
+            ).toBeVisible();
         }
     );
 
@@ -1504,16 +2176,41 @@ test.describe("OrdersPage — фильтры, время и ограничени
                 "Заказ №102"
             );
 
-            await expect(
-                urgent.locator(".order-time-box--asap")
-            ).toContainText("Как можно скорее");
+
+            await urgent.locator(
+                ".cc-available-order__button"
+            ).click();
+
+            const details = page.getByRole("dialog", {
+                name: "Подробности заказа",
+                exact: true,
+            });
+
+            await expect(details).toBeVisible();
 
             await expect(
-                scheduled.locator(".order-time-box--scheduled")
+                details.locator(".order-time-box--asap")
+            ).toContainText("Как можно скорее");
+
+            await details.getByRole("button", {
+                name: "Закрыть",
+                exact: true,
+            }).click();
+
+            await expect(details).not.toBeVisible();
+
+            await scheduled.locator(
+                ".cc-available-order__button"
+            ).click();
+
+            await expect(details).toBeVisible();
+
+            await expect(
+                details.locator(".order-time-box--scheduled")
             ).toContainText("Выполнить к");
 
             await expect(
-                scheduled.locator(".order-time-box--scheduled")
+                details.locator(".order-time-box--scheduled")
             ).toContainText("2035");
         }
     );
@@ -1618,27 +2315,28 @@ test.describe("OrdersPage — фильтры, время и ограничени
     });
 
     test(
-        "при задолженности не отправляет отклик и сохраняет его до оплаты",
+        "при задолженности передаёт отклик платёжному намерению",
         async ({ page }) => {
             await openOrdersPage(page, {
                 statusDebt: 25000,
+
+                profileBody: {
+                    ...viewer,
+                    debt: 25000,
+
+                    yookassaPaymentMethodId:
+                        "test-saved-card",
+
+                    cardType: "МИР",
+                    cardLastFour: "4832",
+
+                    autoCommissionProvider:
+                        "none",
+                },
             });
 
-            let requestCount = 0;
-
-            await page.route(
-                "**/api/orders/101/request",
-                async (route) => {
-                    requestCount++;
-
-                    await route.fulfill({
-                        status: 200,
-                        json: {
-                            success: true,
-                        },
-                    });
-                }
-            );
+            const payment =
+                await mockDebtPayment(page);
 
             await openRequestModal(
                 page,
@@ -1657,36 +2355,1161 @@ test.describe("OrdersPage — фильтры, время и ограничени
                 name: "Отправить запрос",
             }).click();
 
-            // Вместо отправки отклика открывается
-            // модальное окно погашения долга.
-            await expect(
-                page.locator(".modal-title")
-            ).toHaveText(
-                "Есть задолженность по комиссии"
+            const sheet = page.getByRole(
+                "dialog",
+                {
+                    name: "Оплата задолженности",
+                    exact: true,
+                }
             );
 
+            await expect(sheet).toBeVisible();
+
             await expect(
-                page.locator(".request-order-content")
-            ).not.toBeVisible();
+                sheet.getByRole("heading", {
+                    name: "Задолженность",
+                    exact: true,
+                })
+            ).toBeVisible();
 
-            const savedRequest = await page.evaluate(() => {
-                const raw = sessionStorage.getItem(
-                    "pendingOrderRequestAfterDebtPayment"
-                );
+            // До подтверждения пользователем
+            // банковский платёж не создаётся.
 
-                return raw ? JSON.parse(raw) : null;
+            expect(
+                payment.calls.create
+            ).toBe(0);
+
+            expect(
+                payment.calls.directRequest
+            ).toBe(0);
+
+            await expect(
+                sheet.getByText(
+                    "Включите автосписание комиссии",
+                    {
+                        exact: false,
+                    }
+                )
+            ).toBeVisible();
+
+            await sheet.getByRole("button", {
+                name: "Оплатить и запросить",
+                exact: true,
+            }).click();
+
+            await expect(
+                sheet.getByText(
+                    "Сохранённая карта",
+                    {
+                        exact: true,
+                    }
+                )
+            ).toBeVisible();
+
+            await expect(
+                sheet.getByText(
+                    "МИР •••• 4832"
+                )
+            ).toBeVisible();
+
+            // Даже открытие экрана выбора карты
+            // ещё не инициирует списание.
+
+            expect(
+                payment.calls.create
+            ).toBe(0);
+
+            await sheet.getByRole("button", {
+                name: /Оплатить\s+250/,
+            }).click();
+
+            await expect.poll(
+                () => payment.calls.create
+            ).toBe(1);
+
+            expect(
+                payment.calls.bodies[0]
+            ).toMatchObject({
+                paymentMode: "saved_card",
+
+                expectedAmountKopecks:
+                    25000,
+
+                returnPath:
+                    "/orders",
+
+                request: {
+                    orderId: 101,
+                    proposedSum: 2500,
+
+                    comment:
+                        "Могу приехать вечером",
+
+                    availableAt: null,
+                },
             });
 
-            expect(savedRequest).toMatchObject({
-                orderId: 101,
-                proposedSum: 2500,
-                comment: "Могу приехать вечером",
-                availableAt: null,
+            await expect(
+                sheet.getByRole("heading", {
+                    name: "Проверяем оплату",
+                })
+            ).toBeVisible();
+
+            expect(
+                payment.calls.directRequest
+            ).toBe(0);
+
+            payment.confirm();
+
+            await expect(
+                sheet.getByRole("heading", {
+                    name: "Отклик отправлен",
+                })
+            ).toBeVisible({
+                timeout: 15000,
             });
 
-            // До оплаты запрос не должен
-            // поступить заказчику.
-            expect(requestCount).toBe(0);
+            expect(
+                payment.calls.create
+            ).toBe(1);
+
+            expect(
+                payment.calls.directRequest
+            ).toBe(0);
+
+            await expect.poll(
+                async () =>
+                    page.evaluate(() =>
+                        sessionStorage.getItem(
+                            "pendingOrderRequestAfterDebtPayment"
+                        )
+                    )
+            ).toBeNull();
+
+            await sheet.getByRole("button", {
+                name: "Понятно",
+                exact: true,
+            }).click();
+
+            await expect(sheet).not.toBeVisible();
+        }
+    );
+
+    test(
+        "при отсутствии карты предлагает разовую оплату без привязки",
+        async ({ page }) => {
+            await openOrdersPage(page, {
+                statusDebt: 25000,
+
+                profileBody: {
+                    ...viewer,
+                    debt: 25000,
+
+                    yookassaPaymentMethodId:
+                        null,
+
+                    tbankCardBound: false,
+
+                    autoCommissionProvider:
+                        "none",
+                },
+            });
+
+            const payment =
+                await mockDebtPayment(page);
+
+            await openRequestModal(
+                page,
+                "Заказ №101"
+            );
+
+            await page.getByPlaceholder(
+                "Например: 2500"
+            ).fill("2500");
+
+            await page.getByRole("button", {
+                name: "Отправить запрос",
+            }).click();
+
+            const sheet = page.getByRole(
+                "dialog",
+                {
+                    name: "Оплата задолженности",
+                    exact: true,
+                }
+            );
+
+            await expect(sheet).toBeVisible();
+
+            await expect(
+                sheet.getByText(
+                    "Привяжите карту в профиле",
+                    {
+                        exact: false,
+                    }
+                )
+            ).toBeVisible();
+
+            await sheet.getByRole("button", {
+                name: "Оплатить и запросить",
+            }).click();
+
+            await expect(
+                sheet.getByText(
+                    "Разовая оплата",
+                    {
+                        exact: true,
+                    }
+                )
+            ).toBeVisible();
+
+            await expect(
+                sheet.getByText(
+                    "Сохранённая карта",
+                    {
+                        exact: true,
+                    }
+                )
+            ).toHaveCount(0);
+
+            await expect(
+                sheet.getByRole("button", {
+                    name: /привязать карту/i,
+                })
+            ).toHaveCount(0);
+
+            expect(
+                payment.calls.create
+            ).toBe(0);
+
+            expect(
+                payment.calls.directRequest
+            ).toBe(0);
+
+            await sheet.getByRole("button", {
+                name: "Назад",
+                exact: true,
+            }).click();
+
+            await expect(
+                sheet.getByRole("button", {
+                    name: "Оплатить и запросить",
+                })
+            ).toBeVisible();
         }
     );
 });
+
+test.describe(
+    "Глобальные внутренние уведомления",
+    () => {
+        let notificationSocket;
+
+        const bannerSelector =
+            ".cc-inapp-notification";
+
+        function createNotification(
+            overrides = {}
+        ) {
+            return {
+                id: 7001,
+
+                notificationId: 7001,
+
+                userId: viewer.id,
+
+                type: "order_request",
+
+                title:
+                    "Новый отклик на заказ",
+
+                body:
+                    "Исполнитель хочет выполнить заказ №101.",
+
+                orderId: 101,
+
+                orderType: "regular",
+
+                isRead: false,
+
+                createdAt:
+                    new Date().toISOString(),
+
+                data: {
+                    creatorId: viewer.id,
+
+                    executorId: 8,
+
+                    proposedSum: 2500,
+                },
+
+                ...overrides,
+            };
+        }
+
+        async function sendForeground(
+            page,
+            notification
+        ) {
+            await page.evaluate(
+                (payload) => {
+                    window.dispatchEvent(
+                        new CustomEvent(
+                            "cargocamp:foreground-notification",
+                            {
+                                detail: payload,
+                            }
+                        )
+                    );
+                },
+                notification
+            );
+        }
+
+        test.beforeEach(
+            async ({ page }) => {
+                notificationSocket =
+                    await mockNotificationSocket(
+                        page
+                    );
+
+                await openOrdersPage(page);
+
+                await expect.poll(
+                    () =>
+                        notificationSocket
+                            .isConnected()
+                ).toBe(true);
+            }
+        );
+
+        test(
+            "показывает новый отклик без центрального модального окна",
+            async ({ page }) => {
+                notificationSocket.notification(
+                    createNotification()
+                );
+
+                const banner =
+                    page.locator(
+                        bannerSelector
+                    );
+
+                await expect(
+                    banner
+                ).toBeVisible();
+
+                await expect(
+                    banner.locator(
+                        ".cc-inapp-notification__title"
+                    )
+                ).toHaveText(
+                    "Новый отклик на заказ"
+                );
+
+                await expect(
+                    banner
+                ).toContainText(
+                    "Исполнитель хочет выполнить заказ №101."
+                );
+
+                await expect(
+                    page.locator(
+                        ".modal-overlay"
+                    ).filter({
+                        hasText:
+                            "Новый отклик на заказ",
+                    })
+                ).toHaveCount(0);
+
+                await expect(
+                    page.locator(
+                        ".orders-title"
+                    )
+                ).toBeVisible();
+            }
+        );
+
+        test(
+            "не дублирует одно уведомление из Socket.IO и push",
+            async ({ page }) => {
+                const notification =
+                    createNotification();
+
+                notificationSocket.notification(
+                    notification
+                );
+
+                const banner =
+                    page.locator(
+                        bannerSelector
+                    );
+
+                await expect(
+                    banner
+                ).toBeVisible();
+
+                await sendForeground(
+                    page,
+                    {
+                        ...notification,
+
+                        id:
+                            String(
+                                notification.id
+                            ),
+
+                        notificationId:
+                            String(
+                                notification.notificationId
+                            ),
+                    }
+                );
+
+                notificationSocket.notification(
+                    notification
+                );
+
+                await expect(
+                    banner
+                ).toHaveCount(1);
+
+                await expect(
+                    banner.locator(
+                        ".cc-inapp-notification__counter"
+                    )
+                ).toHaveCount(0);
+
+                await banner.getByRole(
+                    "button",
+                    {
+                        name:
+                            "Скрыть уведомление",
+                    }
+                ).click();
+
+                await expect(
+                    banner
+                ).toHaveCount(0);
+
+                // Повторная доставка после
+                // закрытия баннера также
+                // не должна его восстановить.
+
+                await sendForeground(
+                    page,
+                    notification
+                );
+
+                await expect(
+                    banner
+                ).toHaveCount(0);
+            }
+        );
+
+        test(
+            "последовательно отображает очередь уведомлений",
+            async ({ page }) => {
+                notificationSocket.notification([
+                    createNotification({
+                        id: 7101,
+                        notificationId: 7101,
+
+                        title:
+                            "Первое уведомление",
+                    }),
+
+                    createNotification({
+                        id: 7102,
+                        notificationId: 7102,
+
+                        title:
+                            "Второе уведомление",
+                    }),
+
+                    createNotification({
+                        id: 7103,
+                        notificationId: 7103,
+
+                        title:
+                            "Третье уведомление",
+                    }),
+                ]);
+
+                const banner =
+                    page.locator(
+                        bannerSelector
+                    );
+
+                const title =
+                    banner.locator(
+                        ".cc-inapp-notification__title"
+                    );
+
+                const close =
+                    banner.getByRole(
+                        "button",
+                        {
+                            name:
+                                "Скрыть уведомление",
+                        }
+                    );
+
+                await expect(
+                    title
+                ).toHaveText(
+                    "Первое уведомление"
+                );
+
+                await expect(
+                    banner.locator(
+                        ".cc-inapp-notification__counter"
+                    )
+                ).toHaveText("+2");
+
+                await close.click();
+
+                await expect(
+                    title
+                ).toHaveText(
+                    "Второе уведомление"
+                );
+
+                await close.click();
+
+                await expect(
+                    title
+                ).toHaveText(
+                    "Третье уведомление"
+                );
+
+                await close.click();
+
+                await expect(
+                    banner
+                ).toHaveCount(0);
+            }
+        );
+
+        test(
+            "отображает foreground push без socket-уведомления",
+            async ({ page }) => {
+                await sendForeground(
+                    page,
+                    createNotification({
+                        id: 7201,
+                        notificationId: 7201,
+
+                        title:
+                            "Платёж подтверждён",
+
+                        body:
+                            "Задолженность погашена.",
+
+                        type:
+                            "debt_order_request_sent",
+                    })
+                );
+
+                const banner =
+                    page.locator(
+                        bannerSelector
+                    );
+
+                await expect(
+                    banner
+                ).toBeVisible();
+
+                await expect(
+                    banner
+                ).toContainText(
+                    "Платёж подтверждён"
+                );
+            }
+        );
+
+        test(
+            "игнорирует прочитанные старые и чужие уведомления",
+            async ({ page }) => {
+                await sendForeground(
+                    page,
+                    createNotification({
+                        id: 7301,
+                        notificationId: 7301,
+
+                        isRead: true,
+
+                        title:
+                            "Прочитанное уведомление",
+                    })
+                );
+
+                await sendForeground(
+                    page,
+                    createNotification({
+                        id: 7302,
+                        notificationId: 7302,
+
+                        createdAt:
+                            new Date(
+                                Date.now() -
+                                10 * 60 * 1000
+                            ).toISOString(),
+
+                        title:
+                            "Старое уведомление",
+                    })
+                );
+
+                await sendForeground(
+                    page,
+                    createNotification({
+                        id: 7303,
+                        notificationId: 7303,
+
+                        userId: 9999,
+
+                        title:
+                            "Чужое уведомление",
+                    })
+                );
+
+                // Контрольное корректное
+                // уведомление подтверждает,
+                // что обработчик работает.
+
+                await sendForeground(
+                    page,
+                    createNotification({
+                        id: 7304,
+                        notificationId: 7304,
+
+                        title:
+                            "Разрешённое уведомление",
+                    })
+                );
+
+                const banner =
+                    page.locator(
+                        bannerSelector
+                    );
+
+                await expect(
+                    banner.locator(
+                        ".cc-inapp-notification__title"
+                    )
+                ).toHaveText(
+                    "Разрешённое уведомление"
+                );
+
+                await expect(
+                    banner.locator(
+                        ".cc-inapp-notification__counter"
+                    )
+                ).toHaveCount(0);
+            }
+        );
+
+        test(
+            "автоматически скрывает уведомление",
+            async ({ page }) => {
+                await sendForeground(
+                    page,
+                    createNotification()
+                );
+
+                const banner =
+                    page.locator(
+                        bannerSelector
+                    );
+
+                await expect(
+                    banner
+                ).toBeVisible();
+
+                await expect(
+                    banner
+                ).toHaveCount(
+                    0,
+                    {
+                        timeout: 10000,
+                    }
+                );
+            }
+        );
+
+        test(
+            "скрывает уведомление жестом вверх",
+            async ({ page }) => {
+                await page.emulateMedia({
+                    reducedMotion:
+                        "no-preference",
+                });
+
+                await sendForeground(
+                    page,
+                    createNotification()
+                );
+
+                const banner =
+                    page.locator(
+                        bannerSelector
+                    );
+
+                await expect(
+                    banner
+                ).toBeVisible();
+
+                await expect.poll(
+                    async () => {
+                        const rect =
+                            await banner.boundingBox();
+
+                        return rect?.y ?? -1000;
+                    }
+                ).toBeGreaterThanOrEqual(0);
+
+                const handle =
+                    banner.locator(
+                        ".cc-inapp-notification__handle"
+                    );
+
+                const box =
+                    await handle.boundingBox();
+
+                expect(box).not.toBeNull();
+
+                const startX =
+                    box.x + box.width / 2;
+
+                const startY =
+                    box.y + box.height / 2;
+
+                await page.mouse.move(
+                    startX,
+                    startY
+                );
+
+                await page.mouse.down();
+
+                await page.mouse.move(
+                    startX,
+                    startY - 85,
+                    {
+                        steps: 8,
+                    }
+                );
+
+                await page.mouse.up();
+
+                await expect(
+                    banner
+                ).toHaveCount(0);
+
+                // Жест закрытия не должен
+                // открывать заказ.
+
+                expect(
+                    new URL(
+                        page.url()
+                    ).pathname
+                ).toBe("/orders");
+            }
+        );
+
+        test(
+            "очищает баннеры после изменения аккаунта",
+            async ({ page }) => {
+                await sendForeground(
+                    page,
+                    createNotification()
+                );
+
+                const banner =
+                    page.locator(
+                        bannerSelector
+                    );
+
+                await expect(
+                    banner
+                ).toBeVisible();
+
+                const otherUserToken =
+                    createMockJwt({
+                        ...viewer,
+                        id: 9999,
+                    });
+
+                await page.evaluate(
+                    (token) => {
+                        localStorage.setItem(
+                            "authToken",
+                            token
+                        );
+
+                        window.dispatchEvent(
+                            new Event(
+                                "cargocamp:auth-changed"
+                            )
+                        );
+                    },
+                    otherUserToken
+                );
+
+                await expect(
+                    banner
+                ).toHaveCount(0);
+
+                await sendForeground(
+                    page,
+                    createNotification({
+                        id: 7401,
+                        notificationId: 7401,
+
+                        title:
+                            "Уведомление предыдущего аккаунта",
+                    })
+                );
+
+                await expect(
+                    banner
+                ).toHaveCount(0);
+            }
+        );
+    }
+);
+
+// ============================================================
+// ПОЧАСОВОЙ ОТКЛИК И ОПЛАТА ЗАДОЛЖЕННОСТИ
+// ============================================================
+
+import {
+    hourlyServiceDetails,
+    hourlyQuoteHash,
+    mockHourlyRequestQuote,
+} from "./utils/mockHourlyRequest";
+
+test.describe(
+    "OrdersPage — hourly-enabled",
+    () => {
+        async function prepareHourlyOrder(
+            page,
+            options = {}
+        ) {
+            await openOrdersPage(page, {
+                orders: regularOrders.map(
+                    order => order.id === 101
+                        ? {
+                            ...order,
+
+                            serviceDetails:
+                                hourlyServiceDetails,
+                        }
+                        : order
+                ),
+
+                statusDebt: 25000,
+
+                profileBody: {
+                    ...viewer,
+
+                    debt: 25000,
+
+                    yookassaPaymentMethodId:
+                        "test-hourly-card",
+
+                    cardType:
+                        "МИР",
+
+                    cardLastFour:
+                        "4832",
+
+                    tbankCardBound:
+                        false,
+
+                    autoCommissionProvider:
+                        "none",
+                },
+            });
+
+            const quote =
+                await mockHourlyRequestQuote(
+                    page,
+
+                    {
+                        reject:
+                            options.rejectQuote === true,
+                    }
+                );
+
+            const payment =
+                await mockDebtPayment(
+                    page,
+
+                    {
+                        provider:
+                            "yookassa",
+
+                        requestStatus:
+                            options.requestStatus || "sent",
+                    }
+                );
+
+            await openRequestModal(
+                page,
+                "Заказ №101"
+            );
+
+            await page.getByPlaceholder(
+                "Например: 2500"
+            ).fill("3000");
+
+            await page.getByPlaceholder(
+                "Например: могу приехать сегодня после 18:00"
+            ).fill("Могу приехать вечером");
+
+            return {
+                quote,
+                payment,
+            };
+        }
+
+        test(
+            "ЮKassa сохраняет согласованный тариф при оплате долга",
+            async ({ page }) => {
+                const {
+                    quote,
+                    payment,
+                } = await prepareHourlyOrder(page);
+
+                await page.getByRole("button", {
+                    name: "Проверить тариф",
+                    exact: true,
+                }).click();
+
+                const consent = page.getByRole(
+                    "dialog",
+
+                    {
+                        name: "Условия оплаты",
+                        exact: true,
+                    }
+                );
+
+                await expect(consent).toBeVisible();
+
+                expect(quote.calls).toHaveLength(1);
+
+                const submit =
+                    consent.getByRole("button", {
+                        name: "Отправить запрос",
+                        exact: true,
+                    });
+
+                await expect(submit).toBeDisabled();
+
+                expect(payment.calls.create).toBe(0);
+                expect(payment.calls.directRequest).toBe(0);
+
+                await consent.getByRole("checkbox", {
+                    name:
+                        /Согласен с условиями почасовой оплаты/,
+                }).check();
+
+                await submit.click();
+
+                const sheet = page.getByRole("dialog", {
+                    name: "Оплата задолженности",
+                    exact: true,
+                });
+
+                await expect(sheet).toBeVisible();
+
+                await expect(
+                    sheet.getByLabel(
+                        "Согласованный почасовой тариф"
+                    )
+                ).toBeVisible();
+
+                await expect(
+                    sheet.locator(
+                        ".cc-debt-hourly-summary"
+                    )
+                ).toContainText(
+                    /3\s*000/
+                );
+
+                await expect(
+                    sheet.locator(
+                        ".cc-debt-hourly-summary"
+                    )
+                ).toContainText(
+                    /1\s*200/
+                );
+
+                expect(payment.calls.create).toBe(0);
+
+                await sheet.getByRole("button", {
+                    name: "Оплатить и запросить",
+                    exact: true,
+                }).click();
+
+                await expect(
+                    sheet.getByText("МИР •••• 4832")
+                ).toBeVisible();
+
+                expect(payment.calls.create).toBe(0);
+
+                await sheet.getByRole("button", {
+                    name: /Оплатить\s+250/,
+                }).click();
+
+                await expect.poll(
+                    () => payment.calls.create
+                ).toBe(1);
+
+                expect(
+                    payment.calls.bodies[0]
+                ).toEqual({
+                    paymentMode:
+                        "saved_card",
+
+                    expectedAmountKopecks:
+                        25000,
+
+                    returnPath:
+                        "/orders",
+
+                    request: {
+                        orderId: 101,
+
+                        proposedSum: 3000,
+
+                        comment:
+                            "Могу приехать вечером",
+
+                        availableAt:
+                            null,
+
+                        acceptHourlyTerms:
+                            true,
+
+                        acceptedQuoteHash:
+                            hourlyQuoteHash,
+                    },
+                });
+
+                expect(
+                    payment.calls.directRequest
+                ).toBe(0);
+
+                payment.confirm();
+
+                await expect(
+                    sheet.getByRole("heading", {
+                        name: "Отклик отправлен",
+                        exact: true,
+                    })
+                ).toBeVisible({
+                    timeout: 15000,
+                });
+
+                expect(payment.calls.create).toBe(1);
+                expect(payment.calls.directRequest).toBe(0);
+            }
+        );
+
+        test(
+            "ошибка предварительного тарифа не создаёт платёж",
+            async ({ page }) => {
+                const {
+                    quote,
+                    payment,
+                } = await prepareHourlyOrder(
+                    page,
+
+                    {
+                        rejectQuote: true,
+                    }
+                );
+
+                await page.getByRole("button", {
+                    name: "Проверить тариф",
+                    exact: true,
+                }).click();
+
+                await expect(
+                    page.getByText(
+                        "Почасовой тариф недоступен",
+                        {
+                            exact: true,
+                        }
+                    )
+                ).toBeVisible();
+
+                expect(quote.calls).toHaveLength(1);
+
+                expect(payment.calls.create).toBe(0);
+                expect(payment.calls.directRequest).toBe(0);
+
+                await expect(
+                    page.getByRole("dialog", {
+                        name: "Оплата задолженности",
+                        exact: true,
+                    })
+                ).toBeHidden();
+            }
+        );
+
+        test(
+            "возврат к изменению суммы сбрасывает согласованный тариф",
+            async ({ page }) => {
+                const {
+                    quote,
+                    payment,
+                } = await prepareHourlyOrder(page);
+
+                await page.getByRole("button", {
+                    name: "Проверить тариф",
+                    exact: true,
+                }).click();
+
+                const consent = page.getByRole(
+                    "dialog",
+
+                    {
+                        name: "Условия оплаты",
+                        exact: true,
+                    }
+                );
+
+                await consent.getByRole("checkbox", {
+                    name:
+                        /Согласен с условиями почасовой оплаты/,
+                }).check();
+
+                await consent.getByRole("button", {
+                    name: "Изменить сумму",
+                    exact: true,
+                }).click();
+
+                await page.getByPlaceholder(
+                    "Например: 2500"
+                ).fill("3500");
+
+                await expect(
+                    page.getByRole("button", {
+                        name: "Проверить тариф",
+                        exact: true,
+                    })
+                ).toBeVisible();
+
+                await expect(consent).toBeHidden();
+
+                expect(quote.calls).toHaveLength(1);
+                expect(payment.calls.create).toBe(0);
+                expect(payment.calls.directRequest).toBe(0);
+            }
+        );
+    }
+);

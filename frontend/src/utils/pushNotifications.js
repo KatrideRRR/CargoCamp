@@ -727,26 +727,101 @@ export async function initPushNotifications({ navigate, userId } = {}) {
 
         await FirebaseMessaging.addListener(
             "notificationReceived",
-            async (event) => {
-                console.log(
-                    "FirebaseMessaging notificationReceived foreground:",
-                    event
-                );
+            (event) => {
+                if (
+                    document.visibilityState ===
+                    "hidden"
+                ) {
+                    return;
+                }
 
-                /*
-                 * ВАЖНО:
-                 * Не создаём LocalNotifications.schedule().
-                 *
-                 * Firebase/APNs уже доставляет push.
-                 * Ручное локальное уведомление может создавать
-                 * второй одинаковый push на устройстве.
-                 *
-                 * Обновление страниц и модалок приходит отдельно
-                 * через socket-события new_notification и другие события.
-                 */
+                const currentUserId =
+                    getCurrentUserId();
+
+                if (!currentUserId) {
+                    return;
+                }
+
+                const notification =
+                    event?.notification || {};
+
+                const data =
+                    normalizePushData(
+                        notification.data || {}
+                    );
+
+                const recipientId =
+                    data.targetUserId ||
+                    data.recipientId ||
+                    null;
+
+                if (
+                    recipientId &&
+                    String(recipientId) !==
+                    String(currentUserId)
+                ) {
+                    return;
+                }
+
+                // Для безопасного объединения
+                // Socket.IO и push нужен общий ID.
+
+                if (
+                    !data.notificationId ||
+                    !data.createdAt ||
+                    !recipientId
+                ) {
+                    return;
+                }
+
+                window.dispatchEvent(
+                    new CustomEvent(
+                        "cargocamp:foreground-notification",
+                        {
+                            detail: {
+                                id:
+                                data.notificationId,
+
+                                notificationId:
+                                data.notificationId,
+
+                                userId:
+                                    String(recipientId),
+
+                                type:
+                                data.type,
+
+                                title:
+                                    notification.title ||
+                                    data.title ||
+                                    "CargoCamp",
+
+                                body:
+                                    notification.body ||
+                                    data.body ||
+                                    "",
+
+                                orderId:
+                                data.orderId,
+
+                                orderType:
+                                data.orderType,
+
+                                messageId:
+                                data.messageId,
+
+                                createdAt:
+                                data.createdAt,
+
+                                isRead: false,
+
+                                data,
+                            },
+                        }
+                    )
+                );
             }
         );
-
         await FirebaseMessaging.addListener("notificationActionPerformed", (event) => {
             console.log("FirebaseMessaging notificationActionPerformed:", event);
 

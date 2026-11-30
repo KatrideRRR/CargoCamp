@@ -3,9 +3,9 @@
     width: 100%;
     min-width: 0;
     margin-top: 12px;
-    border: 1px solid #dbeafe;
+    border: 1px solid var(--cc-border);
     border-radius: 14px;
-    background: #fff;
+    background: var(--cc-surface);
     overflow: hidden;
 }
 
@@ -21,8 +21,8 @@
     padding: 13px;
     gap: 12px;
     border: none;
-    background: #f8fbff;
-    color: #0f172a;
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
     font: inherit;
     text-align: left;
     cursor: pointer;
@@ -42,7 +42,7 @@
 
 .cc-signing-toggle small {
     font-size: 11px;
-    color: #64748b;
+    color: var(--cc-muted);
 }
 
 .cc-signing-content {
@@ -51,7 +51,7 @@
     gap: 12px;
     min-width: 0;
     padding: 13px;
-    border-top: 1px solid #e2e8f0;
+    border-top: 1px solid var(--cc-border);
 }
 
 .cc-signing-note,
@@ -65,20 +65,20 @@
 }
 
 .cc-signing-note {
-    color: #475569;
-    background: #f8fafc;
+    color: var(--cc-text-secondary);
+    background: var(--cc-surface-soft);
 }
 
 .cc-signing-error {
-    color: #b91c1c;
-    background: #fef2f2;
-    border: 1px solid #fecaca;
+    color: var(--cc-danger);
+    background: var(--cc-danger-soft);
+    border: 1px solid var(--cc-danger);
 }
 
 .cc-signing-success {
-    color: #15803d;
-    background: #f0fdf4;
-    border: 1px solid #bbf7d0;
+    color: var(--cc-success);
+    background: var(--cc-success-soft);
+    border: 1px solid var(--cc-success);
 }
 
 .cc-signing-consent {
@@ -87,13 +87,13 @@
     gap: 10px;
     font-size: 12px;
     line-height: 1.5;
-    color: #334155;
+    color: var(--cc-text-secondary);
 }
 
 .cc-signing-consent input {
     flex: 0 0 auto;
     margin-top: 2px;
-    accent-color: #2563eb;
+    accent-color: var(--cc-primary);
 }
 
 .cc-signing-code-label {
@@ -102,27 +102,27 @@
     gap: 8px;
     font-size: 12px;
     font-weight: 750;
-    color: #334155;
+    color: var(--cc-text-secondary);
 }
 
 .cc-signing-code-label input {
     width: 100%;
     min-height: 45px;
     padding: 10px 13px;
-    border: 1px solid #bfdbfe;
+    border: 1px solid var(--cc-border);
     border-radius: 11px;
     font: inherit;
     font-size: 18px;
     letter-spacing: 0.18em;
-    color: #0f172a;
+    color: var(--cc-text);
 }
 
 .cc-signing-content button:not(.cc-signing-refresh) {
     min-height: 44px;
-    border: 1px solid #2563eb;
+    border: 1px solid var(--cc-primary);
     border-radius: 12px;
-    background: #2563eb;
-    color: #fff;
+    background: var(--cc-primary);
+    color: var(--cc-surface);
     font: inherit;
     font-size: 13px;
     font-weight: 800;
@@ -136,11 +136,92 @@
 
 .cc-signing-refresh {
     padding: 9px 12px;
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--cc-border);
     border-radius: 10px;
-    background: white;
-    color: #2563eb;
+    background: var(--cc-surface);
+    color: var(--cc-primary);
     font-size: 12px;
     font-weight: 700;
     cursor: pointer;
+}
+
+/* CargoCamp — modern document signing */
+
+html .cc-signing {
+    margin-top: 10px;
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+    border: 1px solid var(--cc-border);
+    border-radius: 15px;
+}
+
+html .cc-signing .cc-signing-toggle {
+    min-height: 64px;
+    padding: 14px;
+    color: var(--cc-text);
+    background: transparent;
+}
+
+html .cc-signing .cc-signing-toggle strong {
+    font-size: 14px;
+    font-weight: 650;
+}
+
+html .cc-signing .cc-signing-toggle small {
+    color: var(--cc-muted);
+    font-size: 12px;
+}
+
+html .cc-signing .cc-signing-content {
+    padding: 14px;
+    gap: 14px;
+    background: var(--cc-surface-soft);
+}
+
+html .cc-signing .cc-signing-note,
+html .cc-signing .cc-signing-success,
+html .cc-signing .cc-signing-error {
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+html .cc-signing .cc-signing-consent {
+    font-size: 13px;
+    color: var(--cc-text-secondary);
+}
+
+html .cc-signing .cc-signing-consent input {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--cc-success);
+}
+
+html .cc-signing .cc-signing-code-label input {
+    min-height: 58px;
+    color: var(--cc-text);
+    background: var(--cc-surface);
+    border: 1px solid var(--cc-border-strong);
+    border-radius: 13px;
+    font-size: 25px;
+    letter-spacing: 8px;
+    text-align: center;
+}
+
+html .cc-signing .cc-signing-content button:not(.cc-signing-refresh) {
+    min-height: 48px;
+    width: 100%;
+    color: var(--cc-on-primary);
+    background: var(--cc-primary);
+    border: 1px solid var(--cc-primary);
+    border-radius: 13px;
+    font-weight: 650;
+}
+
+html .cc-signing .cc-signing-refresh {
+    min-height: 44px;
+    width: 100%;
+    color: var(--cc-text);
+    background: var(--cc-surface);
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
 }

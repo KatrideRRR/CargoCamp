@@ -1,3 +1,4 @@
+import { parseLocationCoordinates } from "../utils/locationCoordinates";
 import React, { useEffect, useMemo, useRef, useState, useCallback, useContext } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Link, useNavigate } from "react-router-dom";
@@ -7,7 +8,6 @@ import { getCurrentLocation, getLocationErrorMessage } from "../utils/getCurrent
 import { ModalContext } from "../components/modalContext";
 import axios from "axios";
 import axiosInstance from "../utils/axiosInstance";
-import Modal from "react-modal";
 import { toast } from "react-toastify";
 import { socket } from "../socketClient";
 import {
@@ -16,13 +16,36 @@ import {
 import TaxiVehicleGateModal from "../components/TaxiVehicleGateModal";
 import "../styles/OrdersPage.css";
 import "../styles/OrdersPageDark.css";
+import AvailableOrderCard
+    from "../components/AvailableOrderCard";
+
+import {
+    BottomSheet,
+    Button,
+} from "../components/ui";
+
+import "../styles/OrdersRedesign.css";
 import YandexMapModal from "../components/YandexMapModal";
 import ExpressRouteButtons from "../components/ExpressRouteButtons";
 import RegularAdvanceTimeField from "../components/RegularAdvanceTimeField";
-import { FaMapMarkedAlt, FaSlidersH, FaLocationArrow } from "react-icons/fa";
+
+import HourlyRequestTerms from "../components/HourlyRequestTerms";
+
+import useHourlyRequestQuote from "../hooks/useHourlyRequestQuote";
+import { FaMapMarkedAlt, FaSlidersH } from "react-icons/fa";
 import { FiAlertTriangle } from "react-icons/fi";
 import { FaUniversity, FaMoneyBillWave, FaCreditCard, FaQuestionCircle } from "react-icons/fa";
-import { Zap, Clock3, X, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+    Zap,
+    Clock3,
+    ChevronLeft,
+    ChevronRight,
+    ChevronDown,
+    MapPin,
+    LocateFixed,
+    UserRound,
+    Map as MapIcon,
+} from "lucide-react";
 import {
     orderHasSocialDiscount,
     getSocialCommissionPreview,
@@ -47,7 +70,6 @@ const publicApi = axios.create({
 });
 
 const RADIUS_KM = 50;
-const HIDE_FROM_DRAWER = new Set(["Такси", "Курьер"]);
 
 function normalizeBoolean(value) {
     if (
@@ -71,38 +93,7 @@ function normalizeBoolean(value) {
     return null;
 }
 
-function parseLocationCoordinates(rawLat, rawLng) {
-    const isMissing = (value) =>
-        value === null ||
-        value === undefined ||
-        (typeof value === "string" && value.trim() === "");
 
-    if (isMissing(rawLat) || isMissing(rawLng)) {
-        return null;
-    }
-
-    if (
-        !["number", "string"].includes(typeof rawLat) ||
-        !["number", "string"].includes(typeof rawLng)
-    ) {
-        return null;
-    }
-
-    const latitude = Number(rawLat);
-    const longitude = Number(rawLng);
-
-    if (
-        !Number.isFinite(latitude) ||
-        !Number.isFinite(longitude) ||
-        Math.abs(latitude) > 90 ||
-        Math.abs(longitude) > 180 ||
-        (latitude === 0 && longitude === 0)
-    ) {
-        return null;
-    }
-
-    return { latitude, longitude };
-}
 
 function getOrderTiming(order) {
     const isAsap = normalizeBoolean(
@@ -243,6 +234,32 @@ const OrdersPage = () => {
     const [drawerOpen, setDrawerOpen] = useState(false);
 
     const [
+        selectedOrderId,
+        setSelectedOrderId,
+    ] = useState(null);
+
+    const [
+        selectedOrderSnapshot,
+        setSelectedOrderSnapshot,
+    ] = useState(null);
+
+    const requestSubmitRef = useRef(false);
+
+    const openOrderDetails = (order) => {
+        setSelectedOrderId(order.id);
+        setSelectedOrderSnapshot(order);
+    };
+
+    const closeOrderDetails = () => {
+        if (requestSubmitRef.current) {
+            return;
+        }
+
+        setSelectedOrderId(null);
+        setSelectedOrderSnapshot(null);
+    };
+
+    const [
         pendingExpressReservation,
         setPendingExpressReservation,
     ] = useState(null);
@@ -258,6 +275,8 @@ const OrdersPage = () => {
     ] = useState("");
 
     const [activeTab, setActiveTab] = useState("all");
+    const [mapSelectedOrder, setMapSelectedOrder] = useState(null);
+
     const [selectedCategory, setSelectedCategory] = useState("");
     const [selectedSubcategory, setSelectedSubcategory] = useState("");
     const [useProfileProfessions, setUseProfileProfessions] = useState(true);
@@ -274,6 +293,14 @@ const OrdersPage = () => {
     const [requestComment, setRequestComment] = useState("");
     const [requestAvailableAt, setRequestAvailableAt] = useState("");
     const [requestSubmitting, setRequestSubmitting] = useState(false);
+
+    const hourlyRequest = useHourlyRequestQuote({
+        order: requestOrder,
+
+        proposedSum: requestSum,
+
+        open: requestModalOpen,
+    });
 
     const { openDebtModal } = useContext(ModalContext);
     const creatorsCacheRef = useRef({});
@@ -606,34 +633,15 @@ const OrdersPage = () => {
         refreshExpressReservation,
     ]);
 
-    const savePendingOrderRequest = ({ orderId, proposedSum, comment, availableAt }) => {
-        sessionStorage.setItem(
-            "pendingOrderRequestAfterDebtPayment",
-            JSON.stringify({
-                orderId,
-                proposedSum,
-                comment: comment || "",
-                createdAt: Date.now(),
-                availableAt: availableAt || null,
-            })
-        );
-    };
-
-    const getPendingOrderRequest = () => {
-        try {
-            const raw = sessionStorage.getItem("pendingOrderRequestAfterDebtPayment");
-            return raw ? JSON.parse(raw) : null;
-        } catch {
-            return null;
-        }
-    };
-
-    const clearPendingOrderRequest = () => {
-        sessionStorage.removeItem("pendingOrderRequestAfterDebtPayment");
-    };
 
     const submitRegularOrderRequest = useCallback(
-        async ({ orderId, proposedSum, comment, availableAt }) => {
+        async ({
+            orderId,
+            proposedSum,
+            comment,
+            availableAt,
+            hourlyConsent = {},
+        }) => {
             const token = localStorage.getItem("authToken");
             if (!token) {
                 toast.info("Войдите, чтобы запросить выполнение");
@@ -646,6 +654,8 @@ const OrdersPage = () => {
                 {
                     proposedSum,
                     comment,
+                    ...hourlyConsent,
+
                     availableAt: availableAt
                         ? new Date(availableAt).toISOString()
                         : null,
@@ -663,6 +673,36 @@ const OrdersPage = () => {
         },
         [fetchBusyState, navigate]
     );
+
+    useEffect(() => {
+        if (!userId) {
+            return undefined;
+        }
+
+        const refreshAfterRequest = () => {
+            void Promise.allSettled([
+                fetchOrders(),
+                fetchBusyState(),
+            ]);
+        };
+
+        window.addEventListener(
+            "cargocamp:order-request-sent",
+            refreshAfterRequest
+        );
+
+        return () => {
+            window.removeEventListener(
+                "cargocamp:order-request-sent",
+                refreshAfterRequest
+            );
+        };
+
+    }, [
+        userId,
+        fetchOrders,
+        fetchBusyState,
+    ]);
 
     useEffect(() => {
         if (!userId) {
@@ -1153,34 +1193,62 @@ const OrdersPage = () => {
                     ? base.filter((o) => !!o.taxi_courier)
                     : base;
 
+        const normalizeName = value =>
+            String(value || "").trim().toLowerCase();
+
+        const findCategory = id =>
+            categories.find(
+                category => String(category.id) === String(id)
+            );
+
+        const matchesCategory = (order, categoryId) => {
+            if (!categoryId) return true;
+
+            if (!order.express) {
+                return String(
+                    order.categoryId ?? order.category?.id
+                ) === String(categoryId);
+            }
+
+            const category = findCategory(categoryId);
+
+            return Boolean(category) &&
+                normalizeName(order.category?.name) ===
+                normalizeName(category.name);
+        };
+
         const professionFiltered =
             useProfileProfessions && preferredCategoryIds.length > 0
-                ? tabFiltered.filter((o) => {
-                    if (o.taxi_courier) return true;
-                    const catId = Number(o.categoryId ?? o.category?.id);
-                    if (!catId) return false;
-                    return preferredCategoryIds.includes(catId);
-                })
+                ? tabFiltered.filter(order =>
+                    order.express ||
+                    preferredCategoryIds.some(
+                        id => matchesCategory(order, id)
+                    )
+                )
                 : tabFiltered;
 
-        const hasDrawerFilters = !!(selectedCategory || selectedSubcategory);
-        const hideTaxiCourierInAllWhenFiltered = activeTab === "all" && hasDrawerFilters;
-
-        const baseForDrawer = hideTaxiCourierInAllWhenFiltered
-            ? professionFiltered.filter((o) => !o.taxi_courier)
+        const byCategory = selectedCategory
+            ? professionFiltered.filter(order =>
+                matchesCategory(order, selectedCategory)
+            )
             : professionFiltered;
 
-        const byCategory = selectedCategory
-            ? baseForDrawer.filter((o) => {
-                if (o.express) return true;
-                return Number(o.categoryId ?? o.category?.id) === Number(selectedCategory);
-            })
-            : baseForDrawer;
-
         const bySubcategory = selectedSubcategory
-            ? byCategory.filter((o) => {
-                if (o.express) return true;
-                return Number(o.subcategoryId ?? o.subcategory?.id) === Number(selectedSubcategory);
+            ? byCategory.filter(order => {
+                if (!order.express) {
+                    return String(
+                        order.subcategoryId ?? order.subcategory?.id
+                    ) === String(selectedSubcategory);
+                }
+
+                const subcategory = subcategories.find(
+                    item => String(item.id) ===
+                        String(selectedSubcategory)
+                );
+
+                return Boolean(subcategory) &&
+                    normalizeName(order.subcategory?.name) ===
+                    normalizeName(subcategory.name);
             })
             : byCategory;
 
@@ -1229,12 +1297,38 @@ const OrdersPage = () => {
     }, [
         allRaw,
         activeTab,
+        categories,
+        subcategories,
         preferredCategoryIds,
         selectedCategory,
         selectedSubcategory,
         userLocation,
         useProfileProfessions,
     ]);
+
+    const selectedOrder = useMemo(() => {
+        if (selectedOrderId === null) {
+            return null;
+        }
+
+        return allRaw.find(
+            order =>
+                String(order.id) ===
+                String(selectedOrderId)
+        ) || null;
+
+    }, [allRaw, selectedOrderId]);
+
+    const selectedOrderForDisplay = selectedOrder
+        ? {
+            ...selectedOrderSnapshot,
+            ...selectedOrder,
+        }
+        : selectedOrderSnapshot;
+
+    const selectedOrderUnavailable =
+        selectedOrderId !== null &&
+        !selectedOrder;
 
     const locationStatusText = useMemo(() => {
         if (locLoading) return "Определяем адрес…";
@@ -1244,65 +1338,6 @@ const OrdersPage = () => {
         return "Не задано";
     }, [locLoading, userLocation, locationDraft]);
 
-    useEffect(() => {
-        const params = new URLSearchParams(window.location.search);
-        const debtReturn = params.get("debtReturn") === "1";
-        const resumeRequest = params.get("resumeRequest") === "1";
-
-        if (!debtReturn || !resumeRequest) return;
-
-        const pendingRequest = getPendingOrderRequest();
-        if (!pendingRequest?.orderId || !pendingRequest?.proposedSum) {
-            params.delete("debtReturn");
-            params.delete("resumeRequest");
-            const newUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
-            window.history.replaceState({}, "", newUrl);
-            return;
-        }
-
-        let cancelled = false;
-
-        const resume = async () => {
-            try {
-                for (let attempt = 0; attempt < 10; attempt++) {
-                    if (cancelled) return;
-
-                    const profileRes = await axiosInstance.get("/auth/profile");
-                    const debt = Number(profileRes.data?.debt || 0);
-
-                    if (debt <= 0) {
-                        await submitRegularOrderRequest({
-                            orderId: pendingRequest.orderId,
-                            proposedSum: pendingRequest.proposedSum,
-                            comment: pendingRequest.comment || "",
-                            availableAt: pendingRequest.availableAt || null,
-                        });
-
-                        clearPendingOrderRequest();
-
-                        params.delete("debtReturn");
-                        params.delete("resumeRequest");
-                        const newUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
-                        window.history.replaceState({}, "", newUrl);
-                        return;
-                    }
-
-                    await new Promise((resolve) => setTimeout(resolve, 1500));
-                }
-
-                toast.info("Оплата ещё обрабатывается. Попробуйте ещё раз через пару секунд.");
-            } catch (e) {
-                console.error("resume request after debt payment error:", e);
-                toast.error("Не удалось автоматически отправить запрос после оплаты");
-            }
-        };
-
-        resume();
-
-        return () => {
-            cancelled = true;
-        };
-    }, [submitRegularOrderRequest]);
 
     const openRequestModal = (order) => {
         const pricing =
@@ -1332,7 +1367,16 @@ const OrdersPage = () => {
         setRequestModalOpen(true);
     };
 
-    const closeRequestModal = () => {
+    const closeRequestModal = (force = false) => {
+        if (
+            force !== true &&
+            requestSubmitRef.current
+        ) {
+            return;
+        }
+
+        hourlyRequest.reset();
+
         setRequestModalOpen(false);
         setRequestOrder(null);
         setRequestSum("");
@@ -1342,6 +1386,8 @@ const OrdersPage = () => {
 
     const handleRequestSumChange = (e) => {
         const onlyDigits = e.target.value.replace(/\D/g, "");
+        hourlyRequest.reset();
+
         setRequestSum(onlyDigits);
     };
 
@@ -1387,7 +1433,34 @@ const OrdersPage = () => {
             return;
         }
 
+        if (
+            requestSubmitting ||
+            hourlyRequest.loading
+        ) {
+            return;
+        }
+
+        if (
+            hourlyRequest.enabled &&
+            !hourlyRequest.quote
+        ) {
+            await hourlyRequest.loadQuote();
+
+            return;
+        }
+
+        if (!hourlyRequest.ready) {
+            toast.info(
+                "Подтвердите условия почасовой оплаты"
+            );
+
+            return;
+        }
+
         try {
+            const hourlyConsent =
+                hourlyRequest.getPayload();
+
             setRequestSubmitting(true);
 
             const statusRes = await axiosInstance.get("/orders/me/status", {
@@ -1397,21 +1470,35 @@ const OrdersPage = () => {
             const debt = Number(statusRes.data?.debt || 0);
 
             if (debt > 0) {
-                savePendingOrderRequest({
+                const pendingRequest = {
                     orderId: requestOrder.id,
                     proposedSum: normalizedSum,
                     comment: requestComment.trim(),
-                    availableAt: requestAvailableAt,
-                });
 
-                closeRequestModal();
+                    ...hourlyConsent,
+
+                    ...(hourlyRequest.enabled
+                        ? {
+                            hourlyAgreement:
+                                hourlyRequest.quote.agreement,
+                        }
+                        : {}),
+                    availableAt: requestAvailableAt
+                        ? new Date(requestAvailableAt).toISOString()
+                        : null,
+                };
+
+                closeRequestModal(true);
 
                 openDebtModal({
-                    title: "Есть задолженность по комиссии",
+                    title: "Задолженность",
                     description:
-                        "Чтобы отправить запрос на этот заказ, сначала оплатите задолженность. После оплаты запрос отправится автоматически.",
+                        hourlyConsent.acceptHourlyTerms
+                            ? "Погасите задолженность. После подтверждения оплаты сервер проверит согласованный тариф и автоматически отправит отклик."
+                            : "Погасите задолженность. После подтверждения оплаты отклик отправится автоматически.",
                     amount: debt,
-                    returnPath: "/orders?debtReturn=1&resumeRequest=1",
+                    returnPath: "/orders",
+                    request: pendingRequest,
                 });
 
                 return;
@@ -1422,13 +1509,23 @@ const OrdersPage = () => {
                 proposedSum: normalizedSum,
                 comment: requestComment.trim(),
                 availableAt: requestAvailableAt,
+
+                hourlyConsent,
             });
 
-            closeRequestModal();
+            closeRequestModal(true);
         } catch (e) {
+            if (
+                hourlyRequest.enabled &&
+                e.response?.status === 409
+            ) {
+                hourlyRequest.reset();
+            }
+
             console.error(e);
             toast.error(e.response?.data?.message || "Ошибка. Попробуйте позже.");
         } finally {
+            requestSubmitRef.current = false;
             setRequestSubmitting(false);
         }
     };
@@ -1455,173 +1552,9 @@ const OrdersPage = () => {
         };
     }, [fetchProfile, fetchOrders, fetchExpress, fetchBusyState]);
 
-    return (
-        <div className={`orders-page orders-page--${platform}`}>
-            <div className="orders-shell">
-                <div className="orders-top glass">
-                    <div className="orders-top-left">
-                        <div className="orders-title">Все заказы</div>
 
-                        <div className="orders-subtitle">
-                            Радиус: <b>{RADIUS_KM} км</b> •{" "}
-                            {useProfileProfessions && preferredCategoryIds.length
-                                ? "по вашим профессиям"
-                                : "все категории"}{" "}
-                            • Найдено: <b>{visibleOrders.length}</b>
-                        </div>
+    const renderOrderDetails = (order) => {
 
-                        <div className="orders-location-row">
-                            <div className="orders-location-pill">
-                                <FaLocationArrow className="orders-location-main-icon" />
-                                <span className="orders-location-text">{locationStatusText}</span>
-                            </div>
-
-                            <details
-                                className="loc-menu"
-                                open={locationMenuOpen}
-                                onToggle={(e) => setLocationMenuOpen(Boolean(e.currentTarget.open))}
-                            >
-                                <summary className="loc-summary" aria-label="Местоположение">
-                                    <FaLocationArrow />
-                                    <span className="loc-summary-text">Местоположение</span>
-                                </summary>
-
-                                <div className="loc-menu-panel">
-                                    <button
-                                        className="btn btn-ghost"
-                                        onClick={pullLocationFromProfile}
-                                        disabled={locLoading}
-                                    >
-                                        Из профиля
-                                    </button>
-
-                                    <button
-                                        className="btn btn-ghost"
-                                        onClick={detectGpsNow}
-                                        disabled={locLoading}
-                                    >
-                                        GPS
-                                    </button>
-
-                                    <button
-                                        className="btn btn-ghost"
-                                        onClick={handleOpenLocationPicker}
-                                    >
-                                        Выбрать на карте
-                                    </button>
-                                </div>
-                            </details>
-                        </div>
-
-                        {(isGeolocationDenied || (!profile?.locationLat && !profile?.locationLng)) && (
-                            <div className="orders-loc-row">
-                                <input
-                                    className="loc-input"
-                                    value={locationDraft}
-                                    onChange={(e) => setLocationDraft(e.target.value)}
-                                    placeholder="Введите адрес"
-                                />
-                                <button
-                                    className="btn btn-primary"
-                                    disabled={locLoading || !locationDraft.trim()}
-                                    onClick={() => geocodeAddress(locationDraft)}
-                                >
-                                    Применить
-                                </button>
-                            </div>
-                        )}
-
-                        {locError && <div className="orders-error">{locError}</div>}
-                    </div>
-                </div>
-
-                <div className="orders-actions-bar glass">
-                    <button className="btn btn-ghost" onClick={handleOpenOrdersMap}>
-                        <FaMapMarkedAlt />
-                        <span>Карта</span>
-                    </button>
-
-                    <button className="btn btn-primary" onClick={() => setDrawerOpen(true)}>
-                        <FaSlidersH />
-                        <span>Фильтры</span>
-                    </button>
-                </div>
-
-                <div className="orders-tabs-row glass">
-                    <button
-                        className={`tab-pill ${activeTab === "all" ? "active" : ""}`}
-                        onClick={() => setActiveTab("all")}
-                    >
-                        Все
-                    </button>
-
-                    <button
-                        className={`tab-pill ${activeTab === "recommended" ? "active" : ""}`}
-                        onClick={() => setActiveTab("recommended")}
-                    >
-                        В приоритете
-                    </button>
-
-                    <button
-                        className={`tab-pill ${activeTab === "courier" ? "active" : ""}`}
-                        onClick={() => setActiveTab("courier")}
-                    >
-                        Курьер / Такси
-                    </button>
-
-                    <span className="tabs-hint">
-        Приоритетные подсвечиваются, но не поднимаются выше остальных.
-    </span>
-                </div>
-
-                {activeTab === "all" && (selectedCategory || selectedSubcategory) && (
-                    <div className="hint-text hint-text-panel">
-                        Во вкладке «Все» при включённых фильтрах заказы «Курьер/Такси» скрываются.
-                    </div>
-                )}
-
-                {pendingExpressReservation && (
-                    <ExpressPendingReservation
-                        request={pendingExpressReservation}
-                        onChanged={() => {
-                            void refreshExpressReservation();
-                            void fetchBusyState();
-                        }}
-                    />
-                )}
-
-                {expressReservationError &&
-                    busyState.canRequestNextExpress && (
-                        <div role="alert">
-                            <p>{expressReservationError}</p>
-
-                            <button
-                                type="button"
-                                onClick={
-                                    refreshExpressReservation
-                                }
-                            >
-                                Повторить
-                            </button>
-                        </div>
-                    )}
-
-                <div className="orders-list-wrap">
-                    {!userLocation?.latitude || !userLocation?.longitude ? (
-                        <div className="empty glass">
-                            <div className="empty-title">Нужно местоположение</div>
-                            <div className="empty-sub">
-                                Чтобы показывать ближайшие заказы в радиусе {RADIUS_KM} км, укажи адрес или выбери точку на карте.
-                            </div>
-                            <div className="empty-actions">
-                                <button className="btn btn-ghost" onClick={handleOpenLocationPicker}>
-                                    Выбрать на карте
-                                </button>
-                            </div>
-                        </div>
-                    ) : visibleOrders.length > 0 ? (
-                        <ul className="orders-list">
-                            {visibleOrders.map((order) => {
                                 const creator = creatorsInfo[order.creatorId] || {};
                                 const isCreator = Number(order.creatorId) === Number(userId);
                                 const isExpress = !!order.express;
@@ -1675,6 +1608,7 @@ const OrdersPage = () => {
                                     "glass",
                                     canTakeOrder ? "can-take" : "",
                                     isCreator ? "my-order" : "",
+                                    isSocialDiscountOrder ? "cc-social-order" : "",
                                     order.is_highlighted ? "highlighted" : "",
                                     order.is_recommended ? "recommended" : "",
                                     order.taxi_courier ? "courier" : "",
@@ -1683,8 +1617,9 @@ const OrdersPage = () => {
                                     .filter(Boolean)
                                     .join(" ");
 
-                                return (
-                                    <li key={order.id} className={cardClass}>
+
+        return (
+                                    <article className={cardClass}>
                                         <div className="order-head">
                                             <div className="order-head-left">
                                                 <div className="order-title-row">
@@ -1824,14 +1759,7 @@ const OrdersPage = () => {
                                             </Link>
 
                                             <div className="order-main-actions">
-                                                <button
-                                                    className="btn btn-ghost"
-                                                    onClick={() =>
-                                                        navigate(isExpress ? `/express-order/${order.expressId}` : `/order/${order.id}`)
-                                                    }
-                                                >
-                                                    Открыть
-                                                </button>
+
 
                                                 {!isExpress && canRequestRegular && (
                                                     <button
@@ -2008,217 +1936,596 @@ const OrdersPage = () => {
                                                 </div>
                                             )}
                                         </div>
-                                    </li>
-                                );
-                            })}
+                                    </article>
+);
+    };
+
+    return (
+        <div className={`orders-page cc-orders-redesign orders-page--${platform}`}>
+            <div className="orders-shell">
+                <div className="orders-top glass">
+                    <div className="orders-top-left">
+                        <div className="cc-orders-heading">
+
+                            <div className="orders-title">
+                                Все заказы
+                            </div>
+
+                            <div className="cc-orders-heading__actions">
+
+                                <button
+                                    type="button"
+                                    className="cc-orders-icon-button"
+                                    aria-label="Карта заказов"
+                                    onClick={handleOpenOrdersMap}
+                                >
+                                    <FaMapMarkedAlt
+                                        size={19}
+                                        aria-hidden="true"
+                                    />
+                                </button>
+
+                                <button
+                                    type="button"
+                                    className="cc-orders-icon-button"
+                                    aria-label="Фильтры"
+                                    onClick={() =>
+                                        setDrawerOpen(true)
+                                    }
+                                >
+                                    <FaSlidersH
+                                        size={19}
+                                        aria-hidden="true"
+                                    />
+                                </button>
+
+                            </div>
+
+                        </div>
+
+                        <div className="orders-subtitle">
+                            Радиус: <b>{RADIUS_KM} км</b> •{" "}
+                            {useProfileProfessions && preferredCategoryIds.length
+                                ? "по вашим профессиям"
+                                : selectedCategory
+                                    ? categories.find(
+                                        category =>
+                                            String(category.id) ===
+                                            String(selectedCategory)
+                                    )?.name || "выбранная категория"
+                                    : "все категории"}{" "}
+                            • Найдено: <b>{visibleOrders.length}</b>
+                        </div>
+
+
+                        <div className="cc-market-location">
+
+                            <button
+                                type="button"
+                                className="cc-market-location__toggle"
+                                aria-label="Местоположение"
+                                aria-expanded={locationMenuOpen}
+                                onClick={() =>
+                                    setLocationMenuOpen(previous => !previous)
+                                }
+                            >
+                                <span className="cc-market-location__icon">
+                                    <MapPin size={22} strokeWidth={1.8} />
+                                </span>
+
+                                <span className="cc-market-location__text">
+                                    <small>Местоположение</small>
+                                    <strong>{locationStatusText}</strong>
+                                </span>
+
+                                <ChevronDown
+                                    size={18}
+                                    className={
+                                        locationMenuOpen
+                                            ? "cc-market-location__arrow is-open"
+                                            : "cc-market-location__arrow"
+                                    }
+                                />
+                            </button>
+
+                            {locationMenuOpen && (
+                                <div className="cc-market-location__options">
+
+                                    <button
+                                        type="button"
+                                        disabled={locLoading}
+                                        onClick={pullLocationFromProfile}
+                                    >
+                                        <UserRound size={20} />
+                                        <span>Из профиля</span>
+                                        <ChevronRight size={16} />
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        disabled={locLoading}
+                                        onClick={detectGpsNow}
+                                    >
+                                        <LocateFixed size={20} />
+                                        <span>Текущее местоположение</span>
+                                        <ChevronRight size={16} />
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        onClick={handleOpenLocationPicker}
+                                    >
+                                        <MapIcon size={20} />
+                                        <span>Выбрать на карте</span>
+                                        <ChevronRight size={16} />
+                                    </button>
+
+                                </div>
+                            )}
+
+                        </div>
+
+                        {(isGeolocationDenied || (!profile?.locationLat && !profile?.locationLng)) && (
+                            <div className="orders-loc-row">
+                                <input
+                                    className="loc-input"
+                                    value={locationDraft}
+                                    onChange={(e) => setLocationDraft(e.target.value)}
+                                    placeholder="Введите адрес"
+                                />
+                                <button
+                                    className="btn btn-primary"
+                                    disabled={locLoading || !locationDraft.trim()}
+                                    onClick={() => geocodeAddress(locationDraft)}
+                                >
+                                    Применить
+                                </button>
+                            </div>
+                        )}
+
+                        {locError && <div className="orders-error">{locError}</div>}
+                    </div>
+                </div>
+
+                <div className="orders-tabs-row glass">
+                    <button
+                        className={`tab-pill ${activeTab === "all" ? "active" : ""}`}
+                        onClick={() => setActiveTab("all")}
+                    >
+                        Все
+                    </button>
+
+                    <button
+                        className={`tab-pill ${activeTab === "recommended" ? "active" : ""}`}
+                        onClick={() => setActiveTab("recommended")}
+                    >
+                        В приоритете
+                    </button>
+
+                    <button
+                        className={`tab-pill ${activeTab === "courier" ? "active" : ""}`}
+                        onClick={() => setActiveTab("courier")}
+                    >
+                        Курьер / Такси
+                    </button>
+
+                </div>
+
+                {pendingExpressReservation && (
+                    <ExpressPendingReservation
+                        request={pendingExpressReservation}
+                        onChanged={() => {
+                            void refreshExpressReservation();
+                            void fetchBusyState();
+                        }}
+                    />
+                )}
+
+                {expressReservationError &&
+                    busyState.canRequestNextExpress && (
+                        <div role="alert">
+                            <p>{expressReservationError}</p>
+
+                            <button
+                                type="button"
+                                onClick={
+                                    refreshExpressReservation
+                                }
+                            >
+                                Повторить
+                            </button>
+                        </div>
+                    )}
+
+                <div className="orders-list-wrap">
+                    {!userLocation?.latitude || !userLocation?.longitude ? (
+                        <div className="cc-market-empty">
+                            <div className="cc-market-empty__title">Нужно местоположение</div>
+                            <div className="cc-market-empty__description">
+                                Чтобы показывать ближайшие заказы в радиусе {RADIUS_KM} км, укажи адрес или выбери точку на карте.
+                            </div>
+                            <div className="cc-market-empty__actions">
+                                <button className="btn btn-ghost" onClick={handleOpenLocationPicker}>
+                                    Выбрать на карте
+                                </button>
+                            </div>
+                        </div>
+                    ) : visibleOrders.length > 0 ? (
+                        <ul className="orders-list">
+                            {visibleOrders.map((order) => (
+        <AvailableOrderCard
+            key={order.id}
+            order={order}
+            creator={creatorsInfo[order.creatorId] || {}}
+            userId={userId}
+            serviceName={buildServiceLine(order)}
+            timing={
+                order.express
+                    ? null
+                    : getOrderTiming(order)
+            }
+            onOpen={openOrderDetails}
+        />
+    ))}
                         </ul>
                     ) : (
-                        <div className="empty glass">
-                            <div className="empty-title">Нет доступных заказов</div>
-                            <div className="empty-sub">
-                                В радиусе {RADIUS_KM} км и по выбранным условиям сейчас пусто. Попробуй изменить фильтры или место.
+                        <div className="cc-market-empty">
+                            <div className="cc-market-empty__icon">
+                                {activeTab === "recommended" ? (
+                                    <Zap size={28} strokeWidth={1.6} />
+                                ) : activeTab === "courier" ? (
+                                    <MapIcon size={28} strokeWidth={1.6} />
+                                ) : (
+                                    <MapPin size={28} strokeWidth={1.6} />
+                                )}
                             </div>
-                            <div className="empty-actions">
+
+                            <div className="cc-market-empty__title">
+                                {activeTab === "recommended"
+                                    ? "Пока нет приоритетных заказов"
+                                    : activeTab === "courier"
+                                        ? "Пока нет экспресс-заказов"
+                                        : "Нет доступных заказов"}
+                            </div>
+                            <div className="cc-market-empty__description">
+                                Сейчас в радиусе {RADIUS_KM} км
+                                нет заказов по выбранным условиям.
+                                Новые заказы появятся здесь.
+                            </div>
+                            <div className="cc-market-empty__actions">
                                 <button className="btn btn-ghost" onClick={() => setDrawerOpen(true)}>
                                     Открыть фильтры
                                 </button>
-                                <button className="btn btn-ghost" onClick={handleOpenLocationPicker}>
-                                    Выбрать место
+                                <button
+                                    type="button"
+                                    className="btn btn-ghost"
+                                    onClick={() => {
+                                        setActiveTab("all");
+                                        setUseProfileProfessions(false);
+                                        setSelectedCategory("");
+                                        setSelectedSubcategory("");
+                                        setSubcategories([]);
+                                    }}
+                                >
+                                    Все заказы
                                 </button>
                             </div>
                         </div>
                     )}
                 </div>
 
-                {drawerOpen && (
-                    <>
-                        <div className="drawer-overlay" onClick={() => setDrawerOpen(false)} />
-                        <div className="drawer glass" role="dialog" aria-modal="true">
-                            <div className="drawer-head">
-                                <div>
-                                    <div className="drawer-title">Фильтры</div>
-                                    <div className="drawer-sub">Профессии берём из профиля, здесь — уточнение</div>
+                <BottomSheet
+                    open={
+                        selectedOrderId !== null &&
+                        !requestModalOpen &&
+                        !isModalOpen
+                    }
+                    onClose={closeOrderDetails}
+                    title="Подробности заказа"
+                    className="cc-market-details-sheet"
+                    fullHeight
+                >
+                    <div className="cc-orders-sheet">
+
+                        {selectedOrderUnavailable ? (
+                            <>
+
+                                <div
+                                    className="cc-ui-error"
+                                    role="alert"
+                                >
+                                    Этот заказ больше недоступен.
+                                    Возможно, он уже принят
+                                    другим исполнителем или отменён.
                                 </div>
-                                <button className="btn btn-ghost" onClick={() => setDrawerOpen(false)}>
-                                    Закрыть
-                                </button>
-                            </div>
 
-                            <div className="drawer-body">
+                                <Button
+                                    fullWidth
+                                    onClick={closeOrderDetails}
+                                >
+                                    Вернуться к заказам
+                                </Button>
 
-                                {profile && (
-                                    <div className="drawer-section drawer-section-professions">
-                                        <div className="drawer-section-head">
-                                            <div>
-                                                <div className="drawer-section-title">
-                                                    Профессии из профиля
-                                                </div>
+                            </>
+                        ) : selectedOrderForDisplay ? (
+                            renderOrderDetails(
+                                selectedOrderForDisplay
+                            )
+                        ) : null}
 
-                                                <div className="drawer-section-sub">
-                                                    {preferredCategoryIds.length > 0
-                                                        ? "Показываем заказы по выбранным направлениям. Такси и курьер остаются видимыми."
-                                                        : "Выберите направления в профиле, чтобы видеть более подходящие заказы."}
-                                                </div>
-                                            </div>
+                    </div>
+                </BottomSheet>
 
-                                            {preferredCategoryIds.length > 0 && (
-                                                <span className={`drawer-status-pill ${useProfileProfessions ? "active" : ""}`}>
-                    {useProfileProfessions ? "Включено" : "Отключено"}
-                </span>
-                                            )}
-                                        </div>
 
-                                        {preferredCategoryIds.length > 0 ? (
-                                            <>
-                                                <div className="pref-bar__chips drawer-profession-chips">
-                                                    {preferredCategoryIds.map((id) => {
-                                                        const found = preferredCategories.find(
-                                                            (c) => Number(c.id) === Number(id)
-                                                        );
 
-                                                        return (
-                                                            <span key={id} className="pref-chip" title={found?.name || ""}>
-                                {found?.name || `Категория #${id}`}
+        <BottomSheet
+            open={drawerOpen}
+            onClose={() => setDrawerOpen(false)}
+            title="Фильтры"
+            className="cc-market-filter-sheet"
+            footer={
+                <div className="cc-market-filter-footer">
+
+                    <Button
+                        fullWidth
+                        onClick={() => setDrawerOpen(false)}
+                    >
+                        Показать ({visibleOrders.length})
+                    </Button>
+
+                    <button
+                        type="button"
+                        className="cc-market-filter-reset"
+                        onClick={() => {
+                            setUseProfileProfessions(false);
+                            setActiveTab("all");
+                            setSelectedCategory("");
+                            setSelectedSubcategory("");
+                            setSubcategories([]);
+                            setDrawerOpen(false);
+                        }}
+                    >
+                        Все заказы без фильтров
+                    </button>
+
+                </div>
+            }
+        >
+
+            <div className="cc-market-filters">
+
+                {profile && (
+                    <section className="cc-market-filter-professions">
+
+                        <label className="cc-market-filter-switch">
+
+                            <span>
+                                <strong>Профессии из профиля</strong>
+                                <small>
+                                    Показывать заказы по профессиям
+                                    из вашего профиля
+                                </small>
                             </span>
-                                                        );
-                                                    })}
-                                                </div>
 
-                                                <div className="drawer-profession-actions">
-                                                    <button
-                                                        className="btn btn-ghost"
-                                                        onClick={() => navigate("/profile")}
-                                                    >
-                                                        Изменить
-                                                    </button>
+                            <input
+                                type="checkbox"
+                                role="switch"
+                                aria-label="Мои профессии"
+                                checked={
+                                    useProfileProfessions &&
+                                    preferredCategoryIds.length > 0
+                                }
+                                disabled={
+                                    preferredCategoryIds.length === 0
+                                }
+                                onChange={event => {
+                                    const enabled = event.target.checked;
 
-                                                    <button
-                                                        className="btn btn-ghost"
-                                                        onClick={() => {
-                                                            setUseProfileProfessions(false);
-                                                            toast.info("Профессии из профиля временно отключены.");
-                                                        }}
-                                                    >
-                                                        Сбросить профессии
-                                                    </button>
+                                    setUseProfileProfessions(enabled);
 
-                                                    <button
-                                                        className="btn btn-ghost"
-                                                        onClick={() => {
-                                                            setSelectedCategory("");
-                                                            setSelectedSubcategory("");
-                                                            setSubcategories([]);
-                                                            setActiveTab("all");
-                                                            setUseProfileProfessions(false);
-                                                            toast.info("Все фильтры сброшены.");
-                                                        }}
-                                                    >
-                                                        Показать всё
-                                                    </button>
-
-                                                    {!useProfileProfessions && (
-                                                        <button
-                                                            className="btn btn-primary"
-                                                            onClick={() => {
-                                                                setUseProfileProfessions(true);
-                                                                toast.info("Фильтр по профессиям из профиля включен.");
-                                                            }}
-                                                        >
-                                                            Включить профессии
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            </>
-                                        ) : (
-                                            <div className="drawer-profession-empty">
-                                                <div className="drawer-profession-empty-text">
-                                                    Пока профессии не выбраны. Сейчас отображаются все категории.
-                                                </div>
-
-                                                <button
-                                                    className="btn btn-primary"
-                                                    onClick={() => navigate("/profile")}
-                                                >
-                                                    Выбрать в профиле
-                                                </button>
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
-
-                                <div className="field">
-                                    <label>Категория</label>
-                                    <select
-                                        value={selectedCategory}
-                                        onChange={(e) => {
-                                            const v = e.target.value;
-                                            setSelectedCategory(v);
-                                            setSelectedSubcategory("");
-                                            fetchSubcategories(v);
-                                        }}
-                                    >
-                                        <option value="">Все</option>
-                                        {categories
-                                            .filter((c) => !HIDE_FROM_DRAWER.has(String(c.name || "").trim()))
-                                            .map((c) => (
-                                                <option key={c.id} value={c.id}>
-                                                    {c.name}
-                                                </option>
-                                            ))}
-                                    </select>
-                                    <div className="hint-text">Фильтры применяются поверх текущей вкладки</div>
-                                </div>
-
-                                <div className="field">
-                                    <label>Подкатегория</label>
-                                    <select
-                                        value={selectedSubcategory}
-                                        onChange={(e) => setSelectedSubcategory(e.target.value)}
-                                        disabled={!selectedCategory}
-                                    >
-                                        <option value="">Все</option>
-                                        {subcategories.map((s) => (
-                                            <option key={s.id} value={s.id}>
-                                                {s.name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-
-                                <div className="field-inline">
-                                    <div className="radius-pill">
-                                        Радиус фиксированный: <b>{RADIUS_KM} км</b>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="drawer-foot">
-                                <button
-                                    className="btn btn-ghost"
-                                    onClick={() => {
+                                    if (enabled) {
                                         setSelectedCategory("");
                                         setSelectedSubcategory("");
                                         setSubcategories([]);
-                                    }}
-                                >
-                                    Сбросить
-                                </button>
+                                    }
+                                }}
+                            />
 
-                                <button className="btn btn-primary" onClick={() => setDrawerOpen(false)}>
-                                    Показать ({visibleOrders.length})
-                                </button>
+                            <span
+                                className="cc-market-switch-track"
+                                aria-hidden="true"
+                            />
+
+                        </label>
+
+                        {preferredCategories.length > 0 ? (
+                            <div className="cc-market-filter-chips">
+                                {preferredCategories.map(category => (
+                                    <span
+                                        key={category.id}
+                                        className={
+                                            useProfileProfessions
+                                                ? "is-active"
+                                                : ""
+                                        }
+                                    >
+                                        {useProfileProfessions && (
+                                            <span aria-hidden="true">✓ </span>
+                                        )}
+                                        {category.name}
+                                    </span>
+                                ))}
                             </div>
-                        </div>
-                    </>
+                        ) : (
+                            <p className="cc-market-filter-note">
+                                Профессии пока не выбраны.
+                            </p>
+                        )}
+
+                    </section>
                 )}
 
-                <YandexMapModal
+
+                <section className="cc-market-filter-manual">
+
+                    <h3>Выбрать категорию</h3>
+
+                    <p className="cc-market-filter-note">
+                        Выберите категорию или используйте
+                        профессии из профиля.
+                    </p>
+
+                    <div
+                        className="cc-market-filter-categories"
+                        aria-label="Выбор категории"
+                    >
+                        {categories.filter(category =>
+                            !["такси", "курьер"].includes(
+                                String(category.name || "")
+                                    .trim()
+                                    .toLowerCase()
+                            )
+                        ).map(category => {
+                            const id = String(category.id);
+
+                            const active =
+                                !useProfileProfessions &&
+                                String(selectedCategory) === id;
+
+                            return (
+                                <button
+                                    key={id}
+                                    type="button"
+                                    className={
+                                        "cc-market-category-option" +
+                                        (active ? " is-active" : "")
+                                    }
+                                    aria-pressed={active}
+                                    onClick={() => {
+                                        const next = active ? "" : id;
+
+                                        setUseProfileProfessions(false);
+                                        setSelectedCategory(next);
+                                        setSelectedSubcategory("");
+                                        setSubcategories([]);
+                                        setActiveTab("all");
+
+                                        if (next) {
+                                            fetchSubcategories(next);
+                                        }
+                                    }}
+                                >
+                                    {active && (
+                                        <span aria-hidden="true">
+                                            ✓
+                                        </span>
+                                    )}
+
+                                    {category.name}
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                
+
+                    {selectedCategory &&
+                        !useProfileProfessions &&
+                        subcategories.length > 0 && (
+                            <div className="cc-market-filter-subcategories">
+
+                                <h3>Уточнить категорию</h3>
+
+                                <div
+                                    className="cc-market-filter-categories"
+                                    aria-label="Выбор подкатегории"
+                                >
+                                    {subcategories.map(subcategory => {
+                                        const id = String(subcategory.id);
+
+                                        const active =
+                                            String(selectedSubcategory) === id;
+
+                                        return (
+                                            <button
+                                                key={id}
+                                                type="button"
+                                                className={
+                                                    "cc-market-category-option" +
+                                                    (active ? " is-active" : "")
+                                                }
+                                                aria-pressed={active}
+                                                onClick={() =>
+                                                    setSelectedSubcategory(
+                                                        active ? "" : id
+                                                    )
+                                                }
+                                            >
+                                                {active && (
+                                                    <span aria-hidden="true">
+                                                        ✓
+                                                    </span>
+                                                )}
+
+                                                {subcategory.name}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                            </div>
+                        )}
+
+                </section>
+
+                <div className="cc-market-filter-radius">
+
+                    <MapPin size={19} />
+
+                    <span>Радиус поиска</span>
+
+                    <strong>{RADIUS_KM} км</strong>
+
+                </div>
+
+                <p className="cc-market-filter-note">
+                    Фильтры действуют одновременно
+                    на список заказов и карту.
+                </p>
+
+            </div>
+
+        </BottomSheet>
+
+
+        <BottomSheet
+            open={showOrdersMap}
+            onClose={() => {
+                setMapSelectedOrder(null);
+                setShowOrdersMap(false);
+                setLocationMenuOpen(false);
+            }}
+            title="Заказы на карте"
+            className="cc-marketplace-map-sheet"
+            fullHeight
+            closeOnSwipe={false}
+        >
+            <YandexMapModal embedded
                     isOpen={showOrdersMap}
                     onClose={() => setShowOrdersMap(false)}
                     initialLat={userLocation?.latitude ?? profile?.locationLat}
                     initialLng={userLocation?.longitude ?? profile?.locationLng}
-                    orders={visibleOrders}
+                    orders={visibleOrders.map(order => ({
+                        ...order,
+                        mapSocialDiscount:
+                            getSocialCommissionPreview(order) !== null &&
+                            orderHasSocialDiscount(
+                                order,
+                                creatorsInfo[order.creatorId] || {}
+                            ),
+                    }))}
                     showOrders={true}
+                    onOrderSelect={setMapSelectedOrder}
                     currentUserId={userId}
                     onPick={(picked) => {
                         setLocationDraft(picked.address);
@@ -2226,8 +2533,107 @@ const OrdersPage = () => {
                         setShowOrdersMap(false);
                     }}
                 />
+        </BottomSheet>
 
-                <YandexMapModal
+        <BottomSheet
+            open={Boolean(showOrdersMap && mapSelectedOrder)}
+            onClose={() => setMapSelectedOrder(null)}
+            title={
+                mapSelectedOrder?.express
+                    ? `Экспресс №${mapSelectedOrder.expressId}`
+                    : `Заказ №${mapSelectedOrder?.id || ""}`
+            }
+            className="cc-map-order-sheet"
+            closeOnBackdrop={true}
+            footer={
+                <button
+                    type="button"
+                    className="cc-map-open-order"
+                    onClick={() => {
+                        if (!mapSelectedOrder) return;
+
+                        const url = mapSelectedOrder.express
+                            ? `/express-order/${mapSelectedOrder.expressId}`
+                            : `/order/${mapSelectedOrder.id}`;
+
+                        setMapSelectedOrder(null);
+                        setShowOrdersMap(false);
+                        navigate(url);
+                    }}
+                >
+                    Открыть заказ
+                </button>
+            }
+        >
+            {mapSelectedOrder && (
+                <div className="cc-map-order-preview">
+
+                    <div className="cc-map-order-summary">
+                        <div>
+                            <strong>
+                                {mapSelectedOrder.category?.name ||
+                                    "Заказ"}
+                            </strong>
+
+                            <small>
+                                {mapSelectedOrder.subcategory?.name ||
+                                    mapSelectedOrder.service?.name ||
+                                    ""}
+                            </small>
+                        </div>
+
+                        <span className="cc-map-order-price">
+                            {Number(
+                                mapSelectedOrder.proposedSum || 0
+                            ).toLocaleString("ru-RU")} ₽
+                        </span>
+                    </div>
+
+                    <div className="cc-map-order-address">
+                        {mapSelectedOrder.address || "Адрес не указан"}
+                    </div>
+
+                    {Number.isFinite(mapSelectedOrder._distance) && (
+                        <small className="cc-map-order-distance">
+                            {mapSelectedOrder._distance.toFixed(1)} км
+                        </small>
+                    )}
+
+                    {mapSelectedOrder.mapSocialDiscount && (
+                        <span className="cc-map-order-social">
+                            Льготный заказ · −50% комиссии
+                        </span>
+                    )}
+
+                    {mapSelectedOrder.is_recommended && (
+                        <span className="cc-map-order-priority">
+                            В приоритете
+                        </span>
+                    )}
+
+                    {Number(mapSelectedOrder.creatorId) === Number(userId) && (
+                        <small className="cc-map-order-distance">
+                            Ваш заказ
+                        </small>
+                    )}
+
+                </div>
+            )}
+        </BottomSheet>
+
+
+
+        <BottomSheet
+            open={showLocationPicker}
+            onClose={() => {
+                setShowLocationPicker(false);
+                setLocationMenuOpen(false);
+            }}
+            title="Выбрать местоположение"
+            fullHeight
+            closeOnSwipe={false}
+        >
+            <YandexMapModal embedded
                     isOpen={showLocationPicker}
                     onClose={() => {
                         setShowLocationPicker(false);
@@ -2252,35 +2658,30 @@ const OrdersPage = () => {
                         setLocationMenuOpen(false);
                     }}
                 />
+        </BottomSheet>
 
-                <Modal
-                    appElement={document.getElementById("root")}
-                    isOpen={requestModalOpen}
-                    onRequestClose={closeRequestModal}
-                    contentLabel="Запросить выполнение"
-                    className="request-order-modal"
-                    overlayClassName="request-order-overlay"
-                    parentSelector={() => document.body}
-                >
-                    <div className="request-order-content">
-                        <button
-                            type="button"
-                            className="request-order-close"
-                            onClick={closeRequestModal}
-                            disabled={requestSubmitting}
-                            aria-label="Закрыть"
-                        >
-                            ×
-                        </button>
 
-                        <h2 className="request-order-title">Запросить выполнение</h2>
-
-                        <p className="request-order-subtitle">
-                            Укажите сумму, за которую готовы выполнить заказ, и при желании добавьте комментарий заказчику.
-                        </p>
-
+        <BottomSheet
+            open={requestModalOpen}
+            onClose={closeRequestModal}
+            title={
+                hourlyRequest.quote
+                    ? "Условия оплаты"
+                    : "Запросить выполнение"
+            }
+            busy={
+                requestSubmitting ||
+                hourlyRequest.loading
+            }
+        >
+            <div className="cc-orders-sheet">
+                <div className="request-order-content">
+                    {!hourlyRequest.quote && (
+                        <>
                         <div className="request-order-field">
-                            <label>Ваша сумма, ₽</label>
+                            <label>{hourlyRequest.enabled
+                                ? "Стоимость минимального периода, ₽"
+                                : "Ваша сумма, ₽"}</label>
                             <input
                                 type="text"
                                 inputMode="numeric"
@@ -2310,6 +2711,55 @@ const OrdersPage = () => {
                             onChange={setRequestAvailableAt}
                         />
 
+                        </>
+                        )}
+
+                        {hourlyRequest.quote && (
+                            <div className="cc-hourly-request-step">
+                                <HourlyRequestTerms
+                                    agreement={
+                                        hourlyRequest.quote.agreement
+                                    }
+
+                                    accepted={
+                                        hourlyRequest.accepted
+                                    }
+
+                                    onAcceptedChange={
+                                        hourlyRequest.setAccepted
+                                    }
+
+                                    disabled={
+                                        requestSubmitting ||
+                                        hourlyRequest.loading
+                                    }
+                                />
+
+                                <button
+                                    type="button"
+
+                                    className="cc-hourly-request-back"
+
+                                    disabled={requestSubmitting}
+
+                                    onClick={hourlyRequest.reset}
+                                >
+                                    Изменить сумму
+                                </button>
+                            </div>
+                        )}
+
+                        {hourlyRequest.error && (
+                            <p
+                                role="alert"
+
+                                className="cc-hourly-request-error"
+                            >
+                                {hourlyRequest.error}
+                            </p>
+                        )}
+
+
                         <div className="request-order-actions">
                             <button
                                 type="button"
@@ -2324,81 +2774,87 @@ const OrdersPage = () => {
                                 type="button"
                                 className="request-order-btn primary"
                                 onClick={submitRequestFromModal}
-                                disabled={requestSubmitting || !requestSum}
+                                disabled={
+                                    requestSubmitting ||
+                                    hourlyRequest.loading ||
+                                    !requestSum ||
+                                    (
+                                        hourlyRequest.quote &&
+                                        !hourlyRequest.ready
+                                    )
+                                }
                             >
-                                {requestSubmitting ? "Отправляем..." : "Отправить запрос"}
+                                {hourlyRequest.loading
+                                    ? "Рассчитываем..."
+                                    : requestSubmitting
+                                        ? "Отправляем..."
+                                        : hourlyRequest.enabled &&
+                                            !hourlyRequest.quote
+                                            ? "Проверить тариф"
+                                            : "Отправить запрос"}
                             </button>
                         </div>
-                    </div>
-                </Modal>
 
-                <Modal
-                    appElement={document.getElementById("root")}
-                    isOpen={isModalOpen}
-                    onRequestClose={closeModal}
-                    contentLabel="Full Image Modal"
-                    className="custom-modal"
-                    overlayClassName="custom-modal-overlay"
-                    parentSelector={() => document.body}
-                    style={{
-                        overlay: {
-                            zIndex: 99999,
-                            position: "fixed",
-                            inset: 0,
-                            display: "flex",
-                            justifyContent: "center",
-                            alignItems: "center",
-                            backgroundColor: "rgba(0,0,0,0.6)",
-                        },
-                        content: {
-                            position: "relative",
-                            inset: "auto",
-                            background: "white",
-                            border: "none",
-                            borderRadius: "12px",
-                            padding: 0,
-                            maxWidth: "90vw",
-                            maxHeight: "90vh",
-                            overflow: "hidden",
-                            display: "flex",
-                            justifyContent: "center",
-                            alignItems: "center",
-                        },
-                    }}
+                </div>
+            </div>
+        </BottomSheet>
+
+
+        <BottomSheet
+            open={isModalOpen}
+            onClose={closeModal}
+            title="Фотографии"
+            fullHeight
+        >
+            <div className="cc-orders-photo-viewer">
+
+                <button
+                    className="img-nav left"
+                    type="button"
+                    aria-label="Предыдущее изображение"
+                    disabled={currentImages.length < 2}
+                    onClick={() =>
+                        setCurrentImageIndex(prev =>
+                            prev === 0
+                                ? currentImages.length - 1
+                                : prev - 1
+                        )
+                    }
                 >
-                    <button
-                        type="button"
-                        className="img-close"
-                        onClick={closeModal}
-                        aria-label="Закрыть фотографии"
-                    >
-                        <X size={20} aria-hidden="true" />
-                    </button>
+                    <ChevronLeft size={20} />
+                </button>
 
-                    <button
-                        className="img-nav left"
-                        type="button"
-                        aria-label="Предыдущее изображение"
-                        onClick={() =>
-                            setCurrentImageIndex((prev) => (prev === 0 ? currentImages.length - 1 : prev - 1))
-                        }
-                    >
-                        <ChevronLeft size={18} aria-hidden="true" />
-                    </button>
+                {currentImages[currentImageIndex] && (
+                    <img
+                        src={`${apiUrl}${currentImages[currentImageIndex]}`}
+                        alt="Фотография заказа"
+                        className="img-full"
+                    />
+                )}
 
-                    <img src={`${apiUrl}${currentImages[currentImageIndex]}`} alt="full" className="img-full" />
+                <button
+                    className="img-nav right"
+                    type="button"
+                    aria-label="Следующее изображение"
+                    disabled={currentImages.length < 2}
+                    onClick={() =>
+                        setCurrentImageIndex(prev =>
+                            prev === currentImages.length - 1
+                                ? 0
+                                : prev + 1
+                        )
+                    }
+                >
+                    <ChevronRight size={20} />
+                </button>
 
-                    <button
-                        className="img-nav right"
-                        type="button"
-                        aria-label="Следующее изображение"
-                        onClick={() =>
-                            setCurrentImageIndex((prev) => (prev === currentImages.length - 1 ? 0 : prev + 1))
-                        }
-                    >
-                        <ChevronRight size={18} aria-hidden="true" />
-                    </button>
-                </Modal>
+            </div>
+
+            <p className="cc-profile-note">
+                Фото {currentImageIndex + 1} из {currentImages.length}
+            </p>
+        </BottomSheet>
+
             </div>
 
             <TaxiVehicleGateModal

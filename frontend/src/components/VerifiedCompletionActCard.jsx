@@ -103,7 +103,7 @@ export default function VerifiedCompletionActCard({
                         className="cc-va-icon"
                         aria-hidden="true"
                     >
-                        📋
+                        <FileText size={22} aria-hidden="true" />
                     </span>
 
                     <div className="cc-va-heading">
@@ -190,11 +190,7 @@ export default function VerifiedCompletionActCard({
                         className="cc-va-download"
                         disabled={downloadingPrevious}
                         onClick={handlePreviousDownload}
-                        style={{
-                            marginTop: 8,
-                            background: "#ffffff",
-                            color: "#2563eb",
-                        }}
+                        style={{ marginTop: 8 }}
                     >
                         {downloadingPrevious
                             ? "Скачиваем предыдущий акт..."

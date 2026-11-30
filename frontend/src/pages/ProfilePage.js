@@ -1,3 +1,4 @@
+import { parseLocationCoordinates } from "../utils/locationCoordinates";
 import { toast } from "react-toastify";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
@@ -9,12 +10,18 @@ import { getCurrentLocation, getLocationErrorMessage } from "../utils/getCurrent
 import { useAuth } from "../utils/authContext";
 import axios from "axios";
 import axiosInstance from "../utils/axiosInstance";
-import {FaHeadset, FaLightbulb, FaTrophy, FaPaperPlane,} from "react-icons/fa";
+import {
+    FaHeadset,
+    FaLightbulb,
+    FaTrophy,
+} from "react-icons/fa";
 import "../styles/ProfilePage.css";
 import "../styles/ProfilePageDark.css";
 import UserBenefitsSection from "../components/UserBenefitsSection";
 import UserIdentityVerification from "../components/UserIdentityVerification";
-import AgreementModal from "../components/AgreementModal";
+import {
+    CardBindingAgreement,
+} from "../components/AgreementModal";
 import YandexMapModal from "../components/YandexMapModal";
 import PaymentProviderSelect from "../components/PaymentProviderSelect";
 import SupportPhoneLink from "../components/SupportPhoneLink";
@@ -25,11 +32,46 @@ import {
     CarFront,
     Check,
     ChevronRight,
-    X,
+    MapPin,
+    Camera,
+    Navigation,
+    Map,
+    Info,
+    Star,
+    History,
+    LogOut,
+    FileText,
+    FileCheck,
+    Send,
 } from "lucide-react";
 import AccountDeletionSection from "../components/AccountDeletionSection";
+import PublicOffer from "../components/PublicOffer";
+import SignatureAgreementPanel from "../components/SignatureAgreementPanel";
+import PepStatusPanel from "../components/PepStatusPanel";
+import SupportChatPage from "./SupportChatPage";
+import InfoPage from "./InfoPage";
+import "../styles/ProfileUtilitySheets.css";
 import { App as CapacitorApp } from "@capacitor/app";
 import { openPaymentPage } from "../utils/openPaymentPage";
+
+import {
+    BottomSheet,
+    Button,
+    SectionCard,
+    SettingsRow,
+    LoadingState,
+    SheetScreen,
+    PaymentCardOption,
+    TextField,
+    ConfirmSheet,
+    StatusBadge,
+} from "../components/ui";
+
+import {
+    BriefcaseBusiness,
+} from "lucide-react";
+
+import "../styles/ProfileRedesign.css";
 
 const apiUrl = process.env.REACT_APP_API_URL;
 
@@ -170,9 +212,92 @@ const ProfilePage = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
+    const [activeProfileSheet, setActiveProfileSheet] =
+        useState(null);
+
+    const [pepAgreementRevision, setPepAgreementRevision] = useState(0);
+
+    const [cardScreen, setCardScreen] =
+        useState("main");
+
+    const [cardDirection, setCardDirection] =
+        useState(1);
+
+    const [autoCardSaving, setAutoCardSaving] =
+        useState(false);
+
+    const navigateCardScreen = (screen) => {
+        setCardDirection(1);
+        setCardScreen(screen);
+    };
+
+    const backCardScreen = () => {
+        setCardDirection(-1);
+
+        setCardScreen((current) =>
+            current === "agreement"
+                ? "bind"
+                : "main"
+        );
+
+        setCardAgreementChecked(false);
+    };
+
+    const openProfileSheet = (sheet) => {
+        setCardScreen("main");
+        setCardDirection(1);
+
+        setPremiumDuration(null);
+        setPremiumPaymentMethod(null);
+        setPremiumDirection(1);
+
+        setActiveProfileSheet(sheet);
+        setCardAgreementChecked(false);
+        setPremiumStep("plans");
+        setPremiumMode("redirect");
+        setPremiumProvider("yookassa");
+        setPremiumAgreementChecked(false);
+        if (sheet === "location") {
+            setLocationScreen("main");
+            setLocationDirection(1);
+        }
+        if (sheet === "vehicle") {
+            setVehicleEditing(false);
+            setVehicleDirection(1);
+            resetVehicleDraft();
+        }
+    };
+
+    const closeProfileSheet = () => {
+        setActiveProfileSheet(null);
+    };
+
     const [showVerificationModal, setShowVerificationModal] = useState(false);
-    const [showAgreement, setShowAgreement] = useState(false);
-    const [showUnbindConfirm, setShowUnbindConfirm] = useState(false);
+    const [
+        cardAgreementChecked,
+        setCardAgreementChecked,
+    ] = useState(false);
+
+    const [
+        unbindCardId,
+        setUnbindCardId,
+    ] = useState(null);
+
+    const [
+        cardUnbinding,
+        setCardUnbinding,
+    ] = useState(false);
+
+    const cardUnbindingRef = useRef(false);
+
+    const [showLogoutConfirm, setShowLogoutConfirm] =
+        useState(false);
+
+    const [logoutLoading, setLogoutLoading] =
+        useState(false);
+
+    const logoutRef = useRef(false);
+    const suggestionSubmitRef = useRef(false);
 
     const [showSuggestionModal, setShowSuggestionModal] = useState(false);
     const [suggestionText, setSuggestionText] = useState("");
@@ -224,7 +349,21 @@ const ProfilePage = () => {
     const [locLoading, setLocLoading] = useState(false);
     const [locError, setLocError] = useState(null);
     const [gpsCandidate, setGpsCandidate] = useState(null);
-    const [showMapModal, setShowMapModal] = useState(false);
+    const [locationScreen, setLocationScreen] =
+        useState("main");
+
+    const [locationDirection, setLocationDirection] =
+        useState(1);
+
+    const openLocationMap = () => {
+        setLocationDirection(1);
+        setLocationScreen("map");
+    };
+
+    const backToLocation = () => {
+        setLocationDirection(-1);
+        setLocationScreen("main");
+    };
     const [pickedCoords, setPickedCoords] = useState(null);
 
     const [addressSuggestions, setAddressSuggestions] = useState([]);
@@ -239,7 +378,36 @@ const ProfilePage = () => {
     const [categoryPick, setCategoryPick] = useState([]);
     const [catSaving, setCatSaving] = useState(false);
 
-    const [selectedPremiumProvider, setSelectedPremiumProvider] = useState("yookassa");
+    const [premiumDuration, setPremiumDuration] =
+        useState(null);
+
+    const [premiumPaymentMethod, setPremiumPaymentMethod] =
+        useState(null);
+
+    const [premiumStep, setPremiumStep] =
+        useState("plans");
+
+    const [premiumMode, setPremiumMode] =
+        useState("redirect");
+
+    const [
+        premiumAgreementChecked,
+        setPremiumAgreementChecked,
+    ] = useState(false);
+
+    const [
+        premiumProvider,
+        setPremiumProvider,
+    ] = useState("yookassa");
+
+    const [premiumDirection, setPremiumDirection] =
+        useState(1);
+
+    const [premiumPayLoading, setPremiumPayLoading] =
+        useState(false);
+
+    const premiumPayRef = useRef(false);
+
     const [selectedDebtProvider, setSelectedDebtProvider] = useState("yookassa");
 
     const [
@@ -255,13 +423,51 @@ const ProfilePage = () => {
         vehicleYear: "",
     });
 
+    const resetVehicleDraft = () => {
+        setVehicleForm({
+            vehicleBrand:
+                profile?.vehicleBrand || "",
+
+            vehicleModel:
+                profile?.vehicleModel || "",
+
+            vehicleColor:
+                profile?.vehicleColor || "",
+
+            vehiclePlate:
+                profile?.vehiclePlate || "",
+
+            vehicleYear:
+                profile?.vehicleYear
+                    ? String(profile.vehicleYear)
+                    : "",
+        });
+    };
+
+    const openVehicleEditor = () => {
+        resetVehicleDraft();
+
+        setVehicleDirection(1);
+        setVehicleEditing(true);
+    };
+
+    const backToVehicleSummary = () => {
+        resetVehicleDraft();
+
+        setVehicleDirection(-1);
+        setVehicleEditing(false);
+    };
+
+    const [vehicleEditing, setVehicleEditing] =
+        useState(false);
+
+    const [vehicleDirection, setVehicleDirection] =
+        useState(1);
+
     const [vehicleSaving, setVehicleSaving] =
         useState(false);
 
     const [vehiclePhotoUploading, setVehiclePhotoUploading] =
-        useState(false);
-
-    const [vehicleVerificationOpen, setVehicleVerificationOpen] =
         useState(false);
 
     // Только для демо-режима
@@ -322,6 +528,50 @@ const ProfilePage = () => {
     const cardLastFourView = CARD_BIND_SCREENSHOT_MODE
         ? demoCardData.cardLastFour
         : profile?.cardLastFour;
+
+    const savedPaymentCards = [
+        ...(isCardBound
+            ? [
+                {
+                    id: "yookassa",
+                    title: [
+                        cardTypeView || "Банковская карта",
+                        cardLastFourView
+                            ? `•••• ${cardLastFourView}`
+                            : "",
+                    ]
+                        .filter(Boolean)
+                        .join(" "),
+                },
+            ]
+            : []),
+
+        ...(profile?.tbankCardBound
+            ? [
+                {
+                    id: "tbank",
+                    title:
+                        profile.tbankCardMask ||
+                        "Сохранённая карта",
+                },
+            ]
+            : []),
+    ];
+
+    const premiumAvailableCards =
+        savedPaymentCards.filter(
+            (card) => card.id === "yookassa"
+        );
+    const cardToUnbind =
+        savedPaymentCards.find(
+            (card) => card.id === unbindCardId
+        );
+
+    const autoCommissionCard =
+        savedPaymentCards.find(
+            (card) =>
+                card.id === profile?.autoCommissionProvider
+        );
 
     const fetchProfileData = async () => {
         const token = localStorage.getItem("authToken");
@@ -768,15 +1018,23 @@ const ProfilePage = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isAuthenticated, navigate]);
 
+    const savedCategoryIds =
+        profile?.preferredCategoryIds;
+
     useEffect(() => {
-        if (!profile) return;
+        if (activeProfileSheet === "professions") {
+            return;
+        }
 
-        const ids = Array.isArray(profile.preferredCategoryIds)
-            ? profile.preferredCategoryIds
-            : [];
-
-        setCategoryPick(ids);
-    }, [profile]);
+        setCategoryPick(
+            Array.isArray(savedCategoryIds)
+                ? [...savedCategoryIds]
+                : []
+        );
+    }, [
+        savedCategoryIds,
+        activeProfileSheet,
+    ]);
 
     useEffect(() => {
         if (!profile) return;
@@ -784,16 +1042,22 @@ const ProfilePage = () => {
         const resolveLocation = async () => {
             const addr = profile.locationAddress;
 
-            const lat = Number(profile.locationLat);
-            const lng = Number(profile.locationLng);
-            const hasCoords = Number.isFinite(lat) && Number.isFinite(lng);
+            const coordinates = parseLocationCoordinates(
+                profile.locationLat,
+                profile.locationLng
+            );
 
             if (addr && !looksLikeCoordsString(addr)) {
                 setLocationDraft(addr);
                 return;
             }
 
-            if (hasCoords) {
+            if (coordinates) {
+                const {
+                    latitude: lat,
+                    longitude: lng,
+                } = coordinates;
+
                 setLocLoading(true);
                 setLocError(null);
 
@@ -1087,6 +1351,7 @@ const ProfilePage = () => {
                 ...prev,
                 preferredCategoryIds: res.data.preferredCategoryIds,
             }));
+            closeProfileSheet();
         } catch (e) {
             toast.error(e.response?.data?.message || "Не удалось сохранить");
         } finally {
@@ -1094,20 +1359,24 @@ const ProfilePage = () => {
         }
     };
 
-    const saveLocation = async ({ address, lat, lng, source }) => {
+    const saveLocation = async ({
+                                    address,
+                                    lat,
+                                    lng,
+                                    source,
+                                }) => {
         const token = localStorage.getItem("authToken");
 
         if (!token) {
             toast.error("Вы не авторизованы");
-            return;
+            return false;
         }
 
         const cleanAddress = String(address || "").trim();
 
         if (!cleanAddress) {
             setLocError("Введите адрес");
-            toast.error("Введите адрес");
-            return;
+            return false;
         }
 
         setLocLoading(true);
@@ -1115,14 +1384,28 @@ const ProfilePage = () => {
 
         try {
             let finalAddress = cleanAddress;
-            let finalLat = Number(lat);
-            let finalLng = Number(lng);
+
+            let finalLat =
+                lat == null || String(lat).trim() === ""
+                    ? NaN
+                    : Number(lat);
+
+            let finalLng =
+                lng == null || String(lng).trim() === ""
+                    ? NaN
+                    : Number(lng);
+
             let finalSource = source || "manual";
 
             const hasCoords =
                 Number.isFinite(finalLat) &&
                 Number.isFinite(finalLng) &&
-                !(Math.abs(finalLat) < 0.000001 && Math.abs(finalLng) < 0.000001);
+                Math.abs(finalLat) <= 90 &&
+                Math.abs(finalLng) <= 180 &&
+                !(
+                    Math.abs(finalLat) < 0.000001 &&
+                    Math.abs(finalLng) < 0.000001
+                );
 
             if (!hasCoords) {
                 const resolved = await geocodeAddressYandex({
@@ -1131,9 +1414,12 @@ const ProfilePage = () => {
                 });
 
                 if (!resolved) {
-                    setLocError("Не удалось определить координаты адреса. Выберите адрес из подсказки, GPS или на карте.");
-                    toast.error("Не удалось определить координаты адреса");
-                    return;
+                    setLocError(
+                        "Не удалось определить координаты адреса. " +
+                        "Выберите адрес из подсказки, GPS или на карте."
+                    );
+
+                    return false;
                 }
 
                 finalAddress = resolved.address;
@@ -1150,31 +1436,52 @@ const ProfilePage = () => {
                     lng: finalLng,
                     source: finalSource,
                 },
-                { headers: { Authorization: `Bearer ${token}` } }
+                {
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                    },
+                }
             );
-
-            toast.success("Местоположение сохранено");
 
             setAddressSuggestions([]);
             setAddressQuery("");
+
             setPickedCoords({
                 lat: finalLat,
                 lng: finalLng,
             });
+
             setLocationDraft(finalAddress);
+            setGpsCandidate(null);
 
             setProfile((prev) => ({
                 ...prev,
                 ...res.data.location,
             }));
-        } catch (e) {
-            console.error(e);
-            setLocError(e.response?.data?.message || "Ошибка сохранения");
+
+            toast.success("Местоположение сохранено");
+
+            closeProfileSheet();
+
+            return true;
+
+        } catch (error) {
+            console.error(
+                "Location save error:",
+                error
+            );
+
+            setLocError(
+                error.response?.data?.message ||
+                "Не удалось сохранить местоположение. " +
+                "Проверьте соединение и повторите попытку."
+            );
+
+            return false;
         } finally {
             setLocLoading(false);
         }
     };
-
     const detectGps = async () => {
         setLocLoading(true);
         setLocError(null);
@@ -1205,7 +1512,7 @@ const ProfilePage = () => {
                     setGpsCandidate(null);
                     setAddressSuggestions([]);
                     setAddressQuery("");
-                    setShowMapModal(true);
+                    openLocationMap();
 
                     toast.info(
                         "Координаты получены. Уточните точку на карте, чтобы определить адрес."
@@ -1230,7 +1537,7 @@ const ProfilePage = () => {
                 setGpsCandidate(null);
                 setAddressSuggestions([]);
                 setAddressQuery("");
-                setShowMapModal(true);
+                openLocationMap();
 
                 toast.info(
                     "Координаты получены. Уточните точку на карте, чтобы определить адрес."
@@ -1372,9 +1679,90 @@ const ProfilePage = () => {
         }
     };
 
-    const handleBuyPremium = async (duration) => {
+    const goToPremiumStep = (step) => {
+        setPremiumDirection(1);
+        setPremiumStep(step);
+    };
+
+    const goBackPremium = () => {
+        setPremiumDirection(-1);
+
+        setPremiumStep((current) => {
+            switch (current) {
+                case "agreement":
+                    return "provider";
+
+                case "provider":
+                    return "payment";
+
+                case "payment":
+                    return "plans";
+
+                default:
+                    return "plans";
+            }
+        });
+    };
+
+    const choosePremiumMode = (mode) => {
+        setPremiumMode(mode);
+        setPremiumAgreementChecked(false);
+        setPremiumProvider("yookassa");
+
+        goToPremiumStep("provider");
+    };
+
+    const handleBuyPremium = async ({
+                                        duration,
+                                        provider,
+                                        paymentMode,
+                                    }) => {
+        if (premiumPayRef.current) return;
+
+        if (!["7d", "30d"].includes(duration)) {
+            return;
+        }
+
+        if (
+            !["yookassa", "tbank"].includes(provider) ||
+            ![
+                "saved_card",
+                "redirect",
+                "redirect_bind",
+            ].includes(paymentMode)
+        ) {
+            toast.error("Неверный способ оплаты");
+            return;
+        }
+
+        if (
+            provider === "tbank" &&
+            paymentMode !== "redirect"
+        ) {
+            toast.error(
+                "Этот способ оплаты пока недоступен"
+            );
+
+            return;
+        }
+
+        if (
+            paymentMode === "redirect_bind" &&
+            !premiumAgreementChecked
+        ) {
+            toast.error(
+                "Подтвердите согласие с условиями"
+            );
+
+            return;
+        }
+
+        premiumPayRef.current = true;
+        setPremiumPayLoading(true);
+
         try {
-            const token = localStorage.getItem("authToken");
+            const token =
+                localStorage.getItem("authToken");
 
             if (!token) {
                 toast.error("Вы не авторизованы");
@@ -1382,13 +1770,16 @@ const ProfilePage = () => {
             }
 
             const endpoint =
-                selectedPremiumProvider === "tbank"
+                provider === "tbank"
                     ? "/api/tbank-payments/premium/create"
                     : "/api/payments/premium/create";
 
-            const res = await axios.post(
+            const response = await axios.post(
                 `${apiUrl}${endpoint}`,
-                { duration },
+                {
+                    duration,
+                    paymentMode,
+                },
                 {
                     headers: {
                         Authorization: `Bearer ${token}`,
@@ -1396,145 +1787,70 @@ const ProfilePage = () => {
                 }
             );
 
-            if (!res.data?.success) {
-                toast.error(res.data?.error || "Ошибка создания платежа");
+            const payment = response.data;
+
+            if (!payment?.success) {
+                toast.error(
+                    payment?.error ||
+                    "Не удалось создать платёж"
+                );
+
                 return;
             }
 
-            /**
-             * ✅ Оплата с привязанной карты.
-             */
-            if (res.data.paidBySavedCard) {
-                if (res.data.paid) {
-                    toast.success("Premium оплачен с привязанной карты ");
+            if (payment.paidBySavedCard) {
+                if (payment.paid) {
+                    toast.success(
+                        "Premium успешно оплачен"
+                    );
 
-                    try {
-                        const refreshed = await axios.get(`${apiUrl}/api/auth/profile`, {
-                            headers: { Authorization: `Bearer ${token}` },
-                        });
+                    closeProfileSheet();
 
-                        setProfile(refreshed.data);
-                        setPaymentMethodId(refreshed.data.yookassaPaymentMethodId || null);
-                    } catch (e) {
-                        console.error("profile refresh after premium pay error:", e);
-                    }
-
+                    await fetchProfileData();
                     return;
                 }
 
-                toast.info("Платёж с привязанной карты обрабатывается...");
+                toast.info(
+                    "Платёж обрабатывается. " +
+                    "Не повторяйте оплату до подтверждения."
+                );
 
-                setTimeout(async () => {
-                    try {
-                        const refreshed = await axios.get(`${apiUrl}/api/auth/profile`, {
-                            headers: { Authorization: `Bearer ${token}` },
-                        });
+                closeProfileSheet();
 
-                        setProfile(refreshed.data);
-                        setPaymentMethodId(refreshed.data.yookassaPaymentMethodId || null);
+                await fetchProfileData();
+                return;
+            }
 
-                        if (refreshed.data.subscriptionType === "premium") {
-                            toast.success("Premium активирован");
-                        } else {
-                            toast.info("Платёж ещё обрабатывается");
-                        }
-                    } catch (e) {
-                        console.error("profile refresh after premium processing error:", e);
-                    }
-                }, 2500);
+            if (!payment.confirmationUrl) {
+                toast.error(
+                    "Не получена ссылка на оплату"
+                );
 
                 return;
             }
 
-            /**
-             * ✅ Обычный redirect, если карты нет.
-             */
-            if (!res.data.confirmationUrl) {
-                toast.error("Ссылка на оплату не получена");
-                return;
-            }
-
-            window.location.href = res.data.confirmationUrl;
-        } catch (e) {
-            console.error("handleBuyPremium error:", e);
-            toast.error(e.response?.data?.error || "Ошибка при оплате Premium");
-        }
-    };
-
-
-    const loadedProfileId = profile?.id;
-
-
-
-    useEffect(() => {
-        if (!loadedProfileId) {
-            return;
-        }
-
-        const params =
-            new URLSearchParams(
-                window.location.search
+            await openPaymentPage(
+                payment.confirmationUrl
             );
 
-        const targetSection =
-            params.get("section");
+            closeProfileSheet();
 
-        /*
-         * Если пришли именно из модалки
-         * "добавьте автомобиль".
-         */
-        if (
-            targetSection ===
-            "verification"
-        ) {
-            setVehicleVerificationOpen(true);
+        } catch (error) {
+            console.error(
+                "Premium payment error:",
+                error
+            );
 
-            const timer =
-                setTimeout(() => {
-                    document
-                        .getElementById(
-                            "vehicle-verification-section"
-                        )
-                        ?.scrollIntoView({
-                            behavior: "smooth",
-                            block: "center",
-                        });
-
-                    /*
-                     * Сразу убираем section,
-                     * чтобы следующий вход
-                     * в профиль был обычным.
-                     */
-                    params.delete("section");
-
-                    const query =
-                        params.toString();
-
-                    window.history.replaceState(
-                        {},
-                        "",
-                        `${window.location.pathname}${
-                            query
-                                ? `?${query}`
-                                : ""
-                        }`
-                    );
-                }, 300);
-
-            return () =>
-                clearTimeout(timer);
+            toast.error(
+                error.response?.data?.error ||
+                "Не удалось завершить запрос оплаты. " +
+                "Проверьте статус платежа перед повторной попыткой."
+            );
+        } finally {
+            premiumPayRef.current = false;
+            setPremiumPayLoading(false);
         }
-
-        /*
-         * Обычное открытие профиля:
-         * всегда начинаем сверху.
-         */
-        window.scrollTo({
-            top: 0,
-            left: 0,
-            behavior: "auto",
-        });
-    }, [loadedProfileId]);
+    };
 
     const handleBindTBankCard = async () => {
         if (cardBindingRef.current) return;
@@ -1575,48 +1891,29 @@ const ProfilePage = () => {
         }
     };
 
-    const handleUnbindTBankCard = async () => {
+    const handleAutoProviderChange = async (provider) => {
+        if (autoCardSaving) return;
+
         if (
-            !window.confirm(
-                "Отвязать карту Т-Банка?"
+            provider !== "none" &&
+            !savedPaymentCards.some(
+                (card) => card.id === provider
             )
         ) {
+            toast.error("Сохранённая карта недоступна");
             return;
         }
 
         try {
+            setAutoCardSaving(true);
+
             const token =
                 localStorage.getItem("authToken");
 
-            await axios.post(
-                `${apiUrl}/api/payment-cards/tbank/unbind`,
-                {},
-                {
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
-                }
-            );
-
-            await fetchProfileData();
-
-            toast.success("Карта Т-Банка отвязана");
-        } catch (error) {
-            toast.error(
-                error.response?.data?.error ||
-                "Не удалось отвязать карту"
-            );
-
-            await fetchProfileData();
-        }
-    };
-
-    const handleAutoProviderChange = async (event) => {
-        const provider = event.target.value;
-
-        try {
-            const token =
-                localStorage.getItem("authToken");
+            if (!token) {
+                toast.error("Вы не авторизованы");
+                return;
+            }
 
             await axios.post(
                 `${apiUrl}/api/payment-cards/auto-provider`,
@@ -1633,11 +1930,15 @@ const ProfilePage = () => {
             toast.success(
                 "Настройка автоматической комиссии сохранена"
             );
+
+            backCardScreen();
         } catch (error) {
             toast.error(
                 error.response?.data?.error ||
                 "Не удалось сохранить настройку"
             );
+        } finally {
+            setAutoCardSaving(false);
         }
     };
 
@@ -1701,24 +2002,47 @@ const ProfilePage = () => {
         }
     };
 
-    const handleUnbindCard = async () => {
-        if (CARD_BIND_SCREENSHOT_MODE) {
-            setDemoCardBound(false);
-            setShowUnbindConfirm(false);
-            toast.success("Карта удалена");
+    const handleUnbindSavedCard = async () => {
+        if (
+            cardUnbindingRef.current ||
+            !cardToUnbind
+        ) {
             return;
         }
 
+        cardUnbindingRef.current = true;
+        setCardUnbinding(true);
+
         try {
-            const token = localStorage.getItem("authToken");
+            if (
+                CARD_BIND_SCREENSHOT_MODE &&
+                unbindCardId === "yookassa"
+            ) {
+                setDemoCardBound(false);
+
+                toast.success("Карта удалена");
+
+                setUnbindCardId(null);
+                backCardScreen();
+
+                return;
+            }
+
+            const token =
+                localStorage.getItem("authToken");
 
             if (!token) {
                 toast.error("Вы не авторизованы");
                 return;
             }
 
-            const res = await axios.post(
-                `${apiUrl}/api/payments/card/unbind`,
+            const endpoint =
+                unbindCardId === "tbank"
+                    ? "/api/payment-cards/tbank/unbind"
+                    : "/api/payments/card/unbind";
+
+            const response = await axios.post(
+                `${apiUrl}${endpoint}`,
                 {},
                 {
                     headers: {
@@ -1727,44 +2051,79 @@ const ProfilePage = () => {
                 }
             );
 
-            if (res.data?.success) {
-                toast.success("Карта успешно удалена");
-
-                setPaymentMethodId(null);
-
-                setProfile((prev) => ({
-                    ...prev,
-                    yookassaPaymentMethodId: null,
-                    cardLastFour: null,
-                    cardType: null,
-                }));
-
-                setShowUnbindConfirm(false);
-            } else {
-                toast.error(res.data?.error || "Ошибка при удалении карты");
+            if (response.data?.success === false) {
+                throw new Error(
+                    response.data?.error ||
+                    "Не удалось отвязать карту"
+                );
             }
-        } catch (e) {
-            console.error("unbind error:", e);
-            toast.error("Сервер не отвечает");
+
+            await fetchProfileData();
+
+            toast.success(
+                "Банковская карта отвязана"
+            );
+
+            setUnbindCardId(null);
+
+            backCardScreen();
+
+        } catch (error) {
+            toast.error(
+                error.response?.data?.error ||
+                error.message ||
+                "Не удалось отвязать карту"
+            );
+        } finally {
+            cardUnbindingRef.current = false;
+            setCardUnbinding(false);
         }
     };
 
-    const handleAgree = () => {
-        setShowAgreement(false);
+    const handleAgree = async () => {
+        if (
+            !cardAgreementChecked ||
+            cardBindingRef.current
+        ) {
+            return;
+        }
 
         if (pendingBindProvider === "tbank") {
-            handleBindTBankCard();
+            await handleBindTBankCard();
         } else {
-            handleBindCard();
+            await handleBindCard();
         }
     };
 
     const handleLogout = async () => {
-        await logout();
+        if (logoutRef.current) {
+            return;
+        }
 
-        navigate("/login", {
-            replace: true,
-        });
+        logoutRef.current = true;
+        setLogoutLoading(true);
+
+        try {
+            await logout();
+
+            setShowLogoutConfirm(false);
+
+            navigate("/login", {
+                replace: true,
+            });
+        } catch (error) {
+            console.error(
+                "Profile logout error:",
+                error
+            );
+
+            toast.error(
+                "Не удалось завершить выход из аккаунта"
+            );
+        } finally {
+            logoutRef.current = false;
+            setLogoutLoading(false);
+        }
     };
 
     const handleMyComplaints = () => {
@@ -1779,28 +2138,42 @@ const ProfilePage = () => {
     };
 
     const closeSuggestionModal = () => {
-        if (suggestionSending) return;
+        if (suggestionSubmitRef.current) {
+            return;
+        }
 
         setShowSuggestionModal(false);
         setSuggestionText("");
     };
 
     const submitPlatformSuggestion = async () => {
-        const cleanText = String(suggestionText || "").trim();
+        if (suggestionSubmitRef.current) {
+            return;
+        }
+
+        const cleanText =
+            String(suggestionText || "").trim();
 
         if (cleanText.length < 10) {
-            toast.info("Опишите предложение немного подробнее");
+            toast.info(
+                "Опишите предложение немного подробнее"
+            );
+
             return;
         }
 
         if (cleanText.length > 2000) {
-            toast.error("Предложение не должно превышать 2000 символов");
+            toast.error(
+                "Предложение не должно превышать 2000 символов"
+            );
+
             return;
         }
 
-        try {
-            setSuggestionSending(true);
+        suggestionSubmitRef.current = true;
+        setSuggestionSending(true);
 
+        try {
             const platformLabel =
                 platform === "ios"
                     ? "iOS"
@@ -1818,22 +2191,31 @@ const ProfilePage = () => {
                 `ID пользователя: ${profile?.id || "Неизвестно"}`,
             ].join("\n");
 
-            await axiosInstance.post("/support/messages", {
-                text: message,
-            });
+            await axiosInstance.post(
+                "/support/messages",
+                {
+                    text: message,
+                }
+            );
 
-            toast.success("Спасибо! Предложение отправлено");
+            toast.success(
+                "Спасибо! Предложение отправлено"
+            );
 
             setShowSuggestionModal(false);
             setSuggestionText("");
         } catch (error) {
-            console.error("Ошибка отправки предложения:", error);
+            console.error(
+                "Ошибка отправки предложения:",
+                error
+            );
 
             toast.error(
-                error?.response?.data?.message ||
+                error.response?.data?.message ||
                 "Не удалось отправить предложение"
             );
         } finally {
+            suggestionSubmitRef.current = false;
             setSuggestionSending(false);
         }
     };
@@ -1887,11 +2269,19 @@ const ProfilePage = () => {
         }
     })();
 
+    const isVehicleVerified =
+        profile?.vehicleVerificationStatus ===
+        "verified";
+
+    const showVehicleSummary =
+        isVehicleVerified && !vehicleEditing;
+
     if (loading) {
         return (
-            <div className="profile-loading">
-                Загрузка данных профиля...
-            </div>
+            <LoadingState
+                fullPage
+                title="Загрузка данных профиля..."
+            />
         );
     }
 
@@ -1906,1261 +2296,1948 @@ const ProfilePage = () => {
     return (
         <div className={`profile-page profile-page--${platform} ${platform === "ios" ? "ios-safe-top ios-safe-bottom" : ""}`}>
             <div className="profile-shell">
-                <div className="profile-header glass">
-                    <div className="profile-header-top">
-                        <div>
-                            <h1 className="profile-title">Профиль</h1>
-                            <p className="profile-subtitle">
-                                Управление аккаунтом и оплатой
-                            </p>
+                <header className="cc-profile-heading">
 
-                            {profile && (
-                                <div className="header-mini">
-                                    <span className="header-mini-name">
-                                        {profile.username}
-                                    </span>
-                                    <span className="header-mini-pill">
-                                        ★ {profile.rating ? Number(profile.rating).toFixed(1) : "—"}
-                                    </span>
-                                </div>
+                    <h1>Профиль</h1>
+
+                </header>
+
+                {profile && (
+                    <div className="cc-profile-account">
+
+                        <div className="cc-profile-account__avatar">
+
+                            {profile.avatar ? (
+                                <img
+                                    src={`${apiUrl}${profile.avatar}`}
+                                    alt="Аватар"
+                                />
+                            ) : (
+                                <span>
+                    {profile.username
+                        ? profile.username
+                            .charAt(0)
+                            .toUpperCase()
+                        : "U"}
+                </span>
                             )}
+
+                            <label
+                                className="cc-profile-account__camera"
+                                title="Изменить фото профиля"
+                            >
+                                <Camera
+                                    size={17}
+                                    aria-hidden="true"
+                                />
+
+                                <input
+                                    type="file"
+                                    accept="image/*"
+                                    aria-label="Изменить фото профиля"
+                                    disabled={avatarUploading}
+                                    onChange={(event) => {
+                                        const file =
+                                            event.target.files?.[0];
+
+                                        if (file) {
+                                            handleAvatarUpload(file);
+                                        }
+
+                                        event.target.value = "";
+                                    }}
+                                />
+                            </label>
+
                         </div>
-                    </div>
 
-                    {profile && (
-                        <div className="profile-identity">
-                            <div className="identity-row">
-                                <div className="avatar-block">
-                                    {profile.avatar ? (
-                                        <img
-                                            src={`${apiUrl}${profile.avatar}`}
-                                            alt="Аватар"
-                                            className="profile-avatar"
-                                        />
-                                    ) : (
-                                        <div className="profile-avatar profile-avatar-placeholder">
-                                            {profile.username
-                                                ? profile.username.charAt(0).toUpperCase()
-                                                : "U"}
-                                        </div>
-                                    )}
+                        <div className="cc-profile-account__info">
 
-                                    <label className="avatar-upload-btn">
-                                        <input
-                                            type="file"
-                                            accept="image/*"
-                                            style={{ display: "none" }}
-                                            onChange={(e) =>
-                                                handleAvatarUpload(e.target.files?.[0])
-                                            }
-                                        />
-                                        <span>
-                                            {avatarUploading
-                                                ? "Загрузка..."
-                                                : "Фото профиля"}
-                                        </span>
-                                    </label>
-                                </div>
+                            <h2>{profile.username}</h2>
 
-                                <div className="identity-main">
-                                    <div className="identity-name">
-                                        {profile.username}
-                                    </div>
+                            <div className="cc-profile-account__meta">
 
-                                    <div className="identity-meta">
-                                        <span className="identity-pill">
-                                            ID: {profile.id}
-                                        </span>
+                <span>
+                    ID: {profile.id}
+                </span>
 
-                                        <span className="identity-pill">
-                                            Рейтинг: {renderRating(profile.rating)}
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <div className="profile-quick-actions">
-                                    <div className="profile-support-call-row">
-    <span className="profile-support-call-label">
-        Нужна помощь? Позвоните нам
-    </span>
-
-                                        <SupportPhoneLink showIcon />
-                                    </div>
-                                    <button
-                                        type="button"
-                                        className="profile-quick-action profile-quick-action-support"
-                                        onClick={() => navigate("/support")}
-                                    >
-        <span className="profile-quick-action-icon">
-            <FaHeadset />
-        </span>
-
-                                        <span className="profile-quick-action-content">
-            <strong>Поддержка</strong>
-            <small>Помощь и вопросы</small>
-        </span>
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        className="profile-quick-action profile-quick-action-idea"
-                                        onClick={openSuggestionModal}
-                                    >
-        <span className="profile-quick-action-icon">
-            <FaLightbulb />
-        </span>
-
-                                        <span className="profile-quick-action-content">
-            <strong>Предложить идею</strong>
-            <small>Помогите улучшить CargoCamp</small>
-        </span>
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        className="profile-quick-action profile-quick-action-disabled"
-                                        disabled
-                                        aria-disabled="true"
-                                        title="Раздел достижений находится в разработке"
-                                    >
-        <span className="profile-quick-action-icon">
-            <FaTrophy />
-        </span>
-
-                                        <span className="profile-quick-action-content">
-            <strong>Достижения</strong>
-            <small>Бонусы и активные навыки</small>
-        </span>
-
-                                        <span className="profile-coming-soon">
-            Скоро
-        </span>
-                                    </button>
-                                </div>
+                                <span>
+                    Рейтинг: {
+                                    renderRating(profile.rating)
+                                }
+                </span>
 
                             </div>
+
+                            {avatarUploading && (
+                                <span className="cc-profile-note">
+                    Загрузка фотографии...
+                </span>
+                            )}
+
                         </div>
-                    )}
-                </div>
+
+                    </div>
+                )}
 
                 {/* =========================================
     ОПЛАТА И PREMIUM
 ========================================= */}
 
-                <div className="profile-card glass profile-finance-card">
+                <SectionCard
+                    title="Финансы"
+                    padded={false}
+                    className="cc-profile-group"
+                >
+                    <SettingsRow
+                        icon={<CreditCard />}
+                        title="Банковские карты"
+                        description="Управление способами оплаты"
+                        value={
+                            isCardBound || profile?.tbankCardBound
+                                ? "Привязаны"
+                                : "Не привязаны"
+                        }
+                        onClick={() => openProfileSheet("cards")}
+                    />
 
-                    <div className="card-head profile-finance-header">
-                        <div>
-                            <h2 className="card-title">
-                                <CreditCard size={20} aria-hidden="true" />{" "}Оплата и Premium
-                            </h2>
+                    <SettingsRow
+                        icon={<Sparkles />}
+                        title="CargoCamp Premium"
+                        description={subscriptionLabel}
+                        onClick={() => openProfileSheet("premium")}
+                    />
 
-                            <p className="card-subtitle">
-                                Банковская карта, платежи и подписка
-                            </p>
+                    <SettingsRow
+                        icon={<CreditCard />}
+                        title="Задолженность"
+                        value={`${(debtAmount / 100).toFixed(2)} ₽`}
+                        variant={hasDebt ? "danger" : "default"}
+                        onClick={() => openProfileSheet("debt")}
+                    />
+                </SectionCard>
+
+                {hasDebt && (
+                    <div
+                        ref={debtSectionRef}
+                        className="cc-profile-debt"
+                    >
+                        <div className="cc-profile-debt__title">
+                            Задолженность по комиссии
                         </div>
+
+                        <div className="cc-profile-debt__amount">
+                            {(debtAmount / 100).toFixed(2)} ₽
+                        </div>
+
+                        <PaymentProviderSelect
+                            title="Способ погашения"
+                            selectedProvider={selectedDebtProvider}
+                            onSelect={setSelectedDebtProvider}
+                            disabled={loading || debtPayLoading}
+                        />
+
+                        <Button
+                            variant="danger"
+                            fullWidth
+                            loading={debtPayLoading}
+                            onClick={handlePayDebt}
+                        >
+                            {debtPayLoading
+                                ? "Проверяем оплату..."
+                                : "Оплатить задолженность"}
+                        </Button>
+                    </div>
+                )}
+
+                <SectionCard
+                    title="Работа и услуги"
+                    padded={false}
+                    className="cc-profile-group"
+                >
+                    <SettingsRow
+                        icon={<BriefcaseBusiness />}
+                        title="Профессии"
+                        description="Настройте категории доступных заказов"
+                        value={
+                            categoryPick.length > 0
+                                ? `Выбрано: ${categoryPick.length}`
+                                : "Не выбраны"
+                        }
+                        onClick={() => openProfileSheet("professions")}
+                    />
+
+                    <SettingsRow
+                        icon={<MapPin />}
+                        title="Местоположение"
+                        description={
+                            profile?.locationAddress ||
+                            "Укажите ваш адрес"
+                        }
+                        onClick={() =>
+                            openProfileSheet("location")
+                        }
+                    />
+
+                    <SettingsRow
+                        icon={<CarFront />}
+                        title="Автомобиль"
+                        description={
+                            [
+                                profile?.vehicleBrand,
+                                profile?.vehicleModel,
+                                profile?.vehiclePlate,
+                            ]
+                                .filter(Boolean)
+                                .join(" · ") ||
+                            "Добавить автомобиль"
+                        }
+                        onClick={() =>
+                            openProfileSheet("vehicle")
+                        }
+                    />
+                </SectionCard>
+
+
+
+                <SectionCard
+                    title="Подтверждения и льготы"
+                    padded={false}
+                    className="cc-profile-group profile-verification-card"
+                >
+
+                    <UserIdentityVerification
+                        userId={profile?.id}
+                    />
+
+                    <UserBenefitsSection
+                        userId={profile?.id}
+                        embedded
+                    />
+
+                    <SettingsRow
+                        icon={<Info />}
+                        title="Подробнее о подтверждениях"
+                        onClick={() =>
+                            setShowVerificationModal(true)
+                        }
+                    />
+
+                </SectionCard>
+
+                <SectionCard
+                    title="Документы"
+                    padded={false}
+                    className="cc-profile-group"
+                >
+                    <SettingsRow
+                        icon={<FileText />}
+                        title="Публичная оферта"
+                        description="Условия использования CargoCamp"
+                        onClick={() =>
+                            openProfileSheet("publicOffer")
+                        }
+                    />
+
+                    <SettingsRow
+                        icon={<FileCheck />}
+                        title="Электронная подпись"
+                        description="Подписание документов по заказам"
+                        onClick={() =>
+                            openProfileSheet("signatureInfo")
+                        }
+                    />
+                </SectionCard>
+
+                <SectionCard
+                    title="Моя активность"
+                    padded={false}
+                    className="cc-profile-group"
+                >
+                    <SettingsRow
+                        icon={<Star />}
+                        title="Отзывы"
+                        onClick={handleMyComplaints}
+                    />
+
+                    <SettingsRow
+                        icon={<History />}
+                        title="История заказов"
+                        onClick={handleOrderHistory}
+                    />
+                </SectionCard>
+
+                <SectionCard
+                    title="Помощь и поддержка"
+                    padded={false}
+                    className="cc-profile-group"
+                >
+
+                    <SettingsRow
+                        icon={<FaHeadset />}
+                        title="Поддержка"
+                        description="Помощь и вопросы"
+                        onClick={() =>
+                            setActiveProfileSheet("support")
+                        }
+                    />
+
+                    <SettingsRow
+                        icon={<FaLightbulb />}
+                        title="Предложить идею"
+                        description="Помогите улучшить CargoCamp"
+                        onClick={openSuggestionModal}
+                    />
+
+                    <SettingsRow
+                        icon={<FaTrophy />}
+                        title="Достижения"
+                        value="Скоро"
+                        disabled
+                        onClick={() => {}}
+                    />
+
+                    <SettingsRow
+                        icon={<Info />}
+                        title="Информация и контакты"
+                        onClick={() =>
+                            setActiveProfileSheet("information")
+                        }
+                    />
+
+                    <div className="cc-profile-support-phone">
+
+        <span>
+            Нужна помощь? Позвоните нам
+        </span>
+
+                        <SupportPhoneLink showIcon />
+
                     </div>
 
-                    {/* =========================
-        БАНКОВСКАЯ КАРТА
-    ========================= */}
+                </SectionCard>
 
-                    <div className="profile-finance-section">
+                <SectionCard
+                    title="Управление аккаунтом"
+                    padded={false}
+                    className="cc-profile-group"
+                >
+                    <SettingsRow
+                        icon={<LogOut />}
+                        title="Выйти"
+                        variant="danger"
+                        onClick={() =>
+                            setShowLogoutConfirm(true)
+                        }
+                    />
 
-                        <div className="profile-finance-section-head">
-                            <div className="profile-finance-section-icon">
-                                <CreditCard size={22} aria-hidden="true" />
-                            </div>
+                    <AccountDeletionSection embedded />
+                </SectionCard>
 
-                            <div className="profile-finance-section-heading">
-                                <div className="profile-finance-section-title">
-                                    Банковская карта
-                                </div>
+                <footer className="cc-profile-footer">
+                    <strong>CargoCamp</strong>
 
-                                <div className="profile-finance-section-subtitle">
-                                    Для удобной оплаты услуг CargoCamp
-                                </div>
-                            </div>
+                    <span>
+        Сервис локальных услуг
+    </span>
+                </footer>
+            </div>
 
-                            <span
-                                className={`profile-finance-badge ${
-                                    isCardBound ? "active" : ""
-                                }`}
-                            >
-                {isCardBound
-                    ? "Привязана"
-                    : "Не привязана"}
-            </span>
-                        </div>
 
-                        {isCardBound ? (
-                            <div className="card-row profile-finance-card-row">
-                                <div className="card-row-text">
-                                    <div className="card-strong">
-                                        {cardTypeView || "Банковская карта"}
+            <BottomSheet
+                open={activeProfileSheet === "support"}
+                onClose={closeProfileSheet}
+                title="Поддержка CargoCamp"
+                fullHeight
+                closeOnBackdrop={false}
+                className="cc-support-profile-sheet"
+            >
+                {activeProfileSheet === "support" && (
+                    <SupportChatPage
+                        embedded
+                        onClose={closeProfileSheet}
+                    />
+                )}
+            </BottomSheet>
+
+            <BottomSheet
+                open={activeProfileSheet === "information"}
+                onClose={closeProfileSheet}
+                title="Информация и контакты"
+                fullHeight
+                className="cc-information-profile-sheet"
+            >
+                {activeProfileSheet === "information" && (
+                    <InfoPage
+                        embedded
+                        onClose={closeProfileSheet}
+                    />
+                )}
+            </BottomSheet>
+
+            <BottomSheet
+                open={activeProfileSheet === "publicOffer"}
+                onClose={closeProfileSheet}
+                title="Публичная оферта"
+            >
+                <div className="cc-profile-sheet-stack">
+
+                    <div className="cc-profile-legal-document">
+                        <PublicOffer />
+                    </div>
+
+                    <Button
+                        fullWidth
+                        variant="secondary"
+                        onClick={closeProfileSheet}
+                    >
+                        Закрыть документ
+                    </Button>
+
+                </div>
+            </BottomSheet>
+
+            <BottomSheet
+                open={activeProfileSheet === "signatureInfo"}
+                onClose={closeProfileSheet}
+                title="Электронная подпись"
+            >
+
+                <div className="cc-profile-sheet-stack">
+
+                    {activeProfileSheet === "signatureInfo" && (
+                        <>
+                            <PepStatusPanel
+                                agreementRevision={pepAgreementRevision}
+                            />
+
+                            <SignatureAgreementPanel
+                                onAccepted={() =>
+                                    setPepAgreementRevision(
+                                        value => value + 1
+                                    )
+                                }
+                            />
+
+                            <p className="cc-profile-note">
+                                Электронная подпись используется
+                                для подписания договоров-заданий,
+                                актов и других документов CargoCamp.
+                            </p>
+                        </>
+                    )}
+
+                    <Button
+                        fullWidth
+                        variant="secondary"
+                        onClick={closeProfileSheet}
+                    >
+                        Закрыть
+                    </Button>
+
+                </div>
+            </BottomSheet>
+
+            <ConfirmSheet
+                open={showLogoutConfirm}
+                onClose={() => {
+                    if (!logoutRef.current) {
+                        setShowLogoutConfirm(false);
+                    }
+                }}
+                title="Выйти из аккаунта?"
+                description={
+                    "Для следующего входа потребуется " +
+                    "снова авторизоваться."
+                }
+                confirmText="Выйти"
+                cancelText="Остаться"
+                destructive
+                loading={logoutLoading}
+                onConfirm={handleLogout}
+            />
+
+            <BottomSheet
+                open={activeProfileSheet === "cards"}
+                onClose={closeProfileSheet}
+                title={
+                    {
+                        main: "Банковские карты",
+                        bind: "Привязать карту",
+                        agreement: "Соглашение",
+                        auto: "Автоматическое списание",
+                        unbind: "Отвязать карту",
+                    }[cardScreen] || "Банковские карты"
+                }
+                busy={
+                    cardBinding ||
+                    autoCardSaving ||
+                    cardUnbinding
+                }
+            >
+                <SheetScreen
+                    screen={cardScreen}
+                    direction={cardDirection}
+                    busy={
+                        cardBinding ||
+                        autoCardSaving ||
+                        cardUnbinding
+                    }
+                    onBack={
+                        cardScreen !== "main"
+                            ? backCardScreen
+                            : undefined
+                    }
+                >
+                    <div className="cc-profile-sheet-stack">
+
+                        {cardScreen === "main" && (
+                            <>
+                                {savedPaymentCards.length === 0 && (
+                                    <p className="cc-profile-note">
+                                        У вас пока нет сохранённых карт.
+                                    </p>
+                                )}
+
+                                {savedPaymentCards.map((card) => (
+                                    <div
+                                        key={card.id}
+                                        className="cc-profile-payment-card"
+                                    >
+                                        <div className="cc-profile-card-mask">
+                                            {card.title}
+                                        </div>
+
+                                        <Button
+                                            variant="outline"
+                                            fullWidth
+                                            onClick={() => {
+                                                setUnbindCardId(card.id);
+
+                                                navigateCardScreen("unbind");
+                                            }}
+                                        >
+                                            Отвязать
+                                        </Button>
                                     </div>
+                                ))}
 
-                                    <div className="card-muted">
-                                        •••• {cardLastFourView}
-                                    </div>
-                                </div>
-
-                                <button
-                                    type="button"
-                                    className="btn btn-ghost-danger"
+                                <Button
+                                    fullWidth
                                     onClick={() =>
-                                        setShowUnbindConfirm(true)
+                                        navigateCardScreen("bind")
                                     }
                                 >
-                                    Отвязать
-                                </button>
-                            </div>
-                        ) : (
-                            <button
-                                disabled={cardBinding}
-                                type="button"
-                                className="btn btn-primary profile-finance-bind-button"
-                                onClick={
-                                    CARD_BIND_SCREENSHOT_MODE
-                                        ? handleBindCard
-                                        : () => {
-                                            setPendingBindProvider("yookassa");
-                                            setShowAgreement(true);
+                                    + Привязать карту
+                                </Button>
+
+                                <div className="cc-profile-payment-card">
+
+                                    <h3 className="cc-profile-section-title">
+                                        Автоматическое списание комиссии
+                                    </h3>
+
+                                    <p className="cc-profile-note">
+                                        Выберите сохранённую карту для
+                                        автоматического списания комиссии
+                                        за услуги CargoCamp.
+                                    </p>
+
+                                    <PaymentCardOption
+                                        title={
+                                            autoCommissionCard?.title ||
+                                            "Не списывать автоматически"
                                         }
-                                }
-                            >
-                                {cardBinding
-                                    ? "Подключение..."
-                                    : "+ Привязать карту"}
-                            </button>
-                        )}
+                                        selectable={false}
+                                        showChevron
+                                        onClick={() =>
+                                            navigateCardScreen("auto")
+                                        }
+                                    />
 
-                        {CARD_BIND_SCREENSHOT_MODE && (
-                            <div className="card-demo-note">
-                                Демо-режим для скриншотов:
-                                привязка и отвязка карты
-                                выполняются без реального
-                                запроса в ЮKassa.
-                            </div>
-                        )}
-
-                        <div className="profile-finance-section">
-                            <div className="profile-finance-section-title">
-                                Карта Т-Банк
-                            </div>
-
-                            {profile?.tbankCardBound ? (
-                                <div className="card-row profile-finance-card-row">
-                                    <div className="card-row-text">
-                                        <div className="card-strong">
-                                            Карта привязана
-                                        </div>
-
-                                        <div className="card-muted">
-                                            {profile.tbankCardMask ||
-                                                "Карта Т-Банка"}
-                                        </div>
-                                    </div>
-
-                                    <button
-                                        type="button"
-                                        className="btn btn-ghost-danger"
-                                        onClick={handleUnbindTBankCard}
-                                    >
-                                        Отвязать
-                                    </button>
                                 </div>
-                            ) : (
-                                <button
-                                    disabled={cardBinding}
-                                    type="button"
-                                    className="btn btn-primary profile-finance-bind-button"
+                            </>
+                        )}
+
+                        {cardScreen === "bind" && (
+                            <>
+                                <p className="cc-profile-note">
+                                    Выберите способ безопасной
+                                    привязки банковской карты.
+                                </p>
+
+                                <PaymentCardOption
+                                    title="ЮKassa"
+                                    description={
+                                        isCardBound
+                                            ? "Карта уже привязана"
+                                            : "Привязать банковскую карту"
+                                    }
+                                    selectable={false}
+                                    showChevron
+                                    disabled={isCardBound}
+                                    onClick={() => {
+                                        if (CARD_BIND_SCREENSHOT_MODE) {
+                                            handleBindCard();
+                                            backCardScreen();
+                                            return;
+                                        }
+
+                                        setPendingBindProvider("yookassa");
+
+                                        setCardAgreementChecked(false);
+                                        navigateCardScreen("agreement");
+                                    }}
+                                />
+
+                                <PaymentCardOption
+                                    title="Т-Банк"
+                                    description={
+                                        profile?.tbankCardBound
+                                            ? "Карта уже привязана"
+                                            : "Привязать банковскую карту"
+                                    }
+                                    selectable={false}
+                                    showChevron
+                                    disabled={!!profile?.tbankCardBound}
                                     onClick={() => {
                                         setPendingBindProvider("tbank");
-                                        setShowAgreement(true);
+
+                                        setCardAgreementChecked(false);
+                                        navigateCardScreen("agreement");
                                     }}
+                                />
+                            </>
+                        )}
+
+                        {cardScreen === "agreement" && (
+                            <>
+                                <CardBindingAgreement
+                                    checked={cardAgreementChecked}
+                                    onCheckedChange={
+                                        setCardAgreementChecked
+                                    }
+                                    disabled={cardBinding}
+                                />
+
+                                <Button
+                                    fullWidth
+                                    loading={cardBinding}
+                                    disabled={!cardAgreementChecked}
+                                    onClick={handleAgree}
                                 >
-                                    {cardBinding
-                                        ? "Подключение..."
-                                        : "+ Привязать через Т-Банк"}
-                                </button>
-                            )}
-                        </div>
+                                    Подтвердить и привязать карту
+                                </Button>
+                            </>
+                        )}
 
-                        <div className="profile-finance-section">
-                            <div className="profile-finance-section-title">
-                                Автоматическое списание комиссии
-                            </div>
+                        {cardScreen === "unbind" && (
+                            <>
 
-                            <p className="card-muted">
-                                Выберите банк, через который CargoCamp
-                                сможет списывать комиссию за выполненные
-                                заказы. Другой банк автоматически
-                                использоваться не будет.
-                            </p>
+                                <div className="cc-profile-payment-card">
 
-                            <select
-                                className="form-control"
-                                value={
-                                    profile?.autoCommissionProvider ||
-                                    "none"
-                                }
-                                onChange={handleAutoProviderChange}
-                            >
-                                <option value="none">
-                                    Не списывать автоматически
-                                </option>
-
-                                <option
-                                    value="yookassa"
-                                    disabled={!isCardBound}
-                                >
-                                    ЮKassa
-                                </option>
-
-                                <option
-                                    value="tbank"
-                                    disabled={!profile?.tbankCardBound}
-                                >
-                                    Т-Банк
-                                </option>
-                            </select>
-                        </div>
-
-                        {/* Задолженность по комиссии */}
-
-                        {hasDebt && (
-                            <div
-                                ref={debtSectionRef}
-                                className="alert alert-danger profile-finance-debt"
-                            >
-                                <div>
-                                    <div className="alert-title">
-                                        Задолженность по комиссии
+                                    <div className="cc-profile-card-mask">
+                                        {cardToUnbind?.title ||
+                                            "Банковская карта"}
                                     </div>
 
-                                    <div className="alert-text">
-                                        {(debtAmount / 100).toFixed(2)} ₽
-                                    </div>
+                                    <p className="cc-profile-note">
+                                        После отвязки карта больше не будет
+                                        использоваться для быстрых платежей
+                                        и автоматической оплаты комиссии.
+                                    </p>
+
                                 </div>
 
-                                <div className="debt-provider-wrap">
-                                    <PaymentProviderSelect
-                                        title="Способ погашения"
-                                        selectedProvider={selectedDebtProvider}
-                                        onSelect={setSelectedDebtProvider}
-                                        disabled={loading || debtPayLoading}
+                                <Button
+                                    variant="danger"
+                                    fullWidth
+                                    loading={cardUnbinding}
+                                    disabled={!cardToUnbind}
+                                    onClick={handleUnbindSavedCard}
+                                >
+                                    Отвязать карту
+                                </Button>
+
+                                <Button
+                                    variant="secondary"
+                                    fullWidth
+                                    disabled={cardUnbinding}
+                                    onClick={backCardScreen}
+                                >
+                                    Отмена
+                                </Button>
+
+                            </>
+                        )}
+
+                        {cardScreen === "auto" && (
+                            <>
+                                <PaymentCardOption
+                                    title="Не списывать автоматически"
+                                    selected={
+                                        !autoCommissionCard
+                                    }
+                                    disabled={autoCardSaving}
+                                    onClick={() =>
+                                        handleAutoProviderChange("none")
+                                    }
+                                />
+
+                                {savedPaymentCards.map((card) => (
+                                    <PaymentCardOption
+                                        key={card.id}
+                                        title={card.title}
+                                        description="Сохранённая карта"
+                                        selected={
+                                            autoCommissionCard?.id === card.id
+                                        }
+                                        disabled={autoCardSaving}
+                                        onClick={() =>
+                                            handleAutoProviderChange(card.id)
+                                        }
                                     />
+                                ))}
+
+                                {savedPaymentCards.length === 0 && (
+                                    <p className="cc-profile-note">
+                                        Для автоматической оплаты
+                                        сначала привяжите карту.
+                                    </p>
+                                )}
+                            </>
+                        )}
+
+                    </div>
+                </SheetScreen>
+            </BottomSheet>
+
+            <BottomSheet
+                open={activeProfileSheet === "premium"}
+                onClose={closeProfileSheet}
+                title={
+                    {
+                        plans: "CargoCamp Premium",
+                        payment: "Оплата Premium",
+                        provider: "Способ оплаты",
+                        agreement: "Соглашение",
+                    }[premiumStep]
+                }
+                description={
+                    premiumStep === "plans"
+                        ? subscriptionLabel
+                        : undefined
+                }
+                busy={premiumPayLoading}
+            >
+                <SheetScreen
+                    screen={premiumStep}
+                    direction={premiumDirection}
+                    busy={premiumPayLoading}
+                    onBack={
+                        premiumStep !== "plans"
+                            ? goBackPremium
+                            : undefined
+                    }
+                >
+                    <div className="cc-profile-sheet-stack">
+
+                        {premiumStep === "plans" && (
+                            <>
+                                <div className="cc-profile-premium-intro">
+                                    <div className="cc-profile-premium-icon">
+                                        <Sparkles size={28} />
+                                    </div>
+
+                                    <h3>Работайте без комиссии</h3>
+
+                                    <p>
+                                        По условиям подписки
+                                        CargoCamp Premium.
+                                    </p>
                                 </div>
 
-                                <button
-                                    type="button"
-                                    className="btn btn-danger"
-                                    onClick={handlePayDebt}
-                                    disabled={debtPayLoading}
-                                >
-                                    {debtPayLoading
-                                        ? "Проверяем оплату..."
-                                        : "Оплатить задолженность"}
-                                </button>
+                                {[
+                                    {
+                                        id: "7d",
+                                        title: "На 7 дней",
+                                        price: "2 500 ₽",
+                                    },
+                                    {
+                                        id: "30d",
+                                        title: "На 30 дней",
+                                        price: "9 000 ₽",
+                                    },
+                                ].map((plan) => (
+                                    <button
+                                        key={plan.id}
+                                        type="button"
+                                        className="cc-premium-plan-option"
+                                        onClick={() => {
+                                            setPremiumDuration(plan.id);
+
+                                            setPremiumPaymentMethod(
+                                                null
+                                            );
+
+                                            goToPremiumStep(
+                                                "payment"
+                                            );
+                                        }}
+                                    >
+                                        <div>
+                                <span>
+                                    {plan.title}
+                                </span>
+
+                                            <strong>
+                                                {plan.price}
+                                            </strong>
+                                        </div>
+
+                                        <ChevronRight
+                                            size={22}
+                                            aria-hidden="true"
+                                        />
+                                    </button>
+                                ))}
+                            </>
+                        )}
+
+                        {premiumStep !== "plans" && (
+                            <div className="cc-profile-premium-plan">
+                                <div className="cc-profile-premium-plan__duration">
+                                    Premium на {
+                                    premiumDuration === "7d"
+                                        ? "7 дней"
+                                        : "30 дней"
+                                }
+                                </div>
+
+                                <div className="cc-profile-premium-plan__price">
+                                    {premiumDuration === "7d"
+                                        ? "2 500 ₽"
+                                        : "9 000 ₽"}
+                                </div>
                             </div>
                         )}
-                    </div>
 
-                    {/* =========================
-        PREMIUM
-    ========================= */}
+                        {premiumStep === "payment" && (
+                            <>
+                                {premiumAvailableCards.map(
+                                    (card) => (
+                                        <PaymentCardOption
+                                            key={card.id}
+                                            title={
+                                                "Оплатить привязанной картой"
+                                            }
+                                            description={card.title}
+                                            selected={
+                                                premiumPaymentMethod ===
+                                                card.id
+                                            }
+                                            disabled={
+                                                premiumPayLoading
+                                            }
+                                            onClick={() => {
+                                                setPremiumPaymentMethod(
+                                                    card.id
+                                                );
+                                            }}
+                                        />
+                                    )
+                                )}
 
-                    <div className="profile-finance-section profile-finance-premium">
+                                {premiumAvailableCards.length > 0 && (
+                                    <Button
+                                        fullWidth
+                                        loading={premiumPayLoading}
+                                        disabled={
+                                            !premiumPaymentMethod
+                                        }
+                                        onClick={() =>
+                                            handleBuyPremium({
+                                                duration:
+                                                premiumDuration,
 
-                        <div className="profile-finance-section-head">
-                            <div className="profile-finance-section-icon premium">
-                                <Sparkles size={22} aria-hidden="true" />
-                            </div>
+                                                provider:
+                                                premiumPaymentMethod,
 
-                            <div className="profile-finance-section-heading">
-                                <div className="profile-finance-section-title">
-                                    CargoCamp Premium
-                                </div>
+                                                paymentMode:
+                                                    "saved_card",
+                                            })
+                                        }
+                                    >
+                                        Оплатить {
+                                        premiumDuration === "7d"
+                                            ? "2 500 ₽"
+                                            : "9 000 ₽"
+                                    }
+                                    </Button>
+                                )}
 
-                                <div className="profile-finance-section-subtitle">
-                                    {subscriptionLabel}
-                                </div>
-                            </div>
-                        </div>
+                                <Button
+                                    fullWidth
+                                    variant={
+                                        premiumAvailableCards.length
+                                            ? "secondary"
+                                            : "primary"
+                                    }
+                                    disabled={premiumPayLoading}
+                                    onClick={() =>
+                                        choosePremiumMode(
+                                            "redirect"
+                                        )
+                                    }
+                                >
+                                    {savedPaymentCards.length
+                                        ? "Оплатить другой картой"
+                                        : "Оплатить без привязки"}
+                                </Button>
 
-                        <div className="profile-finance-premium-description">
-                            Premium для исполнителей —
-                            работа без комиссии по условиям подписки.
-                        </div>
+                                {savedPaymentCards.length === 0 && (
+                                    <Button
+                                        variant="secondary"
+                                        fullWidth
+                                        disabled={
+                                            premiumPayLoading
+                                        }
+                                        onClick={() =>
+                                            choosePremiumMode(
+                                                "redirect_bind"
+                                            )
+                                        }
+                                    >
+                                        Оплатить и привязать карту
+                                    </Button>
+                                )}
+                            </>
+                        )}
 
-                        <div className="premium-provider-block">
-                            <PaymentProviderSelect
-                                title="Способ оплаты Premium"
-                                selectedProvider={selectedPremiumProvider}
-                                onSelect={setSelectedPremiumProvider}
-                                disabled={loading}
-                            />
-                        </div>
+                        {premiumStep === "provider" && (
+                            <>
+                                <PaymentCardOption
+                                    title="ЮKassa"
+                                    description="Оплата банковской картой"
+                                    selected={
+                                        premiumProvider === "yookassa"
+                                    }
+                                    disabled={premiumPayLoading}
+                                    onClick={() =>
+                                        setPremiumProvider(
+                                            "yookassa"
+                                        )
+                                    }
+                                />
 
-                        <div className="grid-2 profile-finance-premium-actions">
-                            <button
-                                type="button"
-                                className="btn btn-primary"
-                                onClick={() => handleBuyPremium("7d")}
-                            >
-                                Купить на 7 дней
-                            </button>
+                                <PaymentCardOption
+                                    title="Т-Банк"
+                                    description={
+                                        premiumMode === "redirect_bind"
+                                            ? "Оплата с привязкой пока недоступна"
+                                            : "Оплата банковской картой"
+                                    }
+                                    selected={
+                                        premiumProvider === "tbank"
+                                    }
+                                    disabled={
+                                        premiumPayLoading ||
+                                        premiumMode === "redirect_bind"
+                                    }
+                                    onClick={() =>
+                                        setPremiumProvider(
+                                            "tbank"
+                                        )
+                                    }
+                                />
 
-                            <button
-                                type="button"
-                                className="btn btn-primary"
-                                onClick={() => handleBuyPremium("30d")}
-                            >
-                                Купить на 30 дней
-                            </button>
-                        </div>
-                    </div>
-
-                </div>
-
-                <div className="profile-card glass">
-                    <div className="card-head">
-                        <div>
-                            <h2 className="card-title">Профессии</h2>
-                            <p className="card-subtitle">
-                                По ним будут фильтроваться заказы
-                            </p>
-                        </div>
-                    </div>
-
-                    <div className="cat-grid">
-                        {sortedCategories.map((c) => {
-                            const active = categoryPick.includes(c.id);
-
-                            return (
-                                <button
-                                    key={c.id}
-                                    type="button"
-                                    className={`cat-pill ${active ? "active" : ""}`}
+                                <Button
+                                    fullWidth
+                                    loading={premiumPayLoading}
                                     onClick={() => {
-                                        setCategoryPick((prev) =>
-                                            prev.includes(c.id)
-                                                ? prev.filter((x) => x !== c.id)
-                                                : [...prev, c.id]
-                                        );
+                                        if (
+                                            premiumMode ===
+                                            "redirect_bind"
+                                        ) {
+                                            goToPremiumStep(
+                                                "agreement"
+                                            );
+
+                                            return;
+                                        }
+
+                                        handleBuyPremium({
+                                            duration:
+                                            premiumDuration,
+
+                                            provider:
+                                            premiumProvider,
+
+                                            paymentMode:
+                                                "redirect",
+                                        });
                                     }}
                                 >
-                                    {c.name}
-                                </button>
-                            );
-                        })}
-                    </div>
+                                    {premiumMode === "redirect_bind"
+                                        ? "Продолжить"
+                                        : `Оплатить ${
+                                            premiumDuration === "7d"
+                                                ? "2 500 ₽"
+                                                : "9 000 ₽"
+                                        }`}
+                                </Button>
+                            </>
+                        )}
 
-                    <div className="grid-2 profile-mt-12">
-                        <button
-                            className="btn btn-primary"
-                            disabled={catSaving}
+                        {premiumStep === "agreement" && (
+                            <>
+                                <CardBindingAgreement
+                                    checked={
+                                        premiumAgreementChecked
+                                    }
+                                    onCheckedChange={
+                                        setPremiumAgreementChecked
+                                    }
+                                    disabled={
+                                        premiumPayLoading
+                                    }
+                                />
+
+                                <Button
+                                    fullWidth
+                                    loading={premiumPayLoading}
+                                    disabled={
+                                        !premiumAgreementChecked
+                                    }
+                                    onClick={() =>
+                                        handleBuyPremium({
+                                            duration:
+                                            premiumDuration,
+
+                                            provider:
+                                            premiumProvider,
+
+                                            paymentMode:
+                                                "redirect_bind",
+                                        })
+                                    }
+                                >
+                                    Оплатить и привязать карту
+                                </Button>
+                            </>
+                        )}
+
+                    </div>
+                </SheetScreen>
+            </BottomSheet>
+
+            <BottomSheet
+                open={activeProfileSheet === "professions"}
+                onClose={closeProfileSheet}
+                title="Мои профессии"
+                description="По выбранным профессиям будут фильтроваться заказы"
+                busy={catSaving}
+                footer={
+                    <div className="cc-sheet__actions">
+
+                        <Button
+                            fullWidth
+                            loading={catSaving}
                             onClick={savePreferredCategories}
                         >
-                            {catSaving ? "Сохранение..." : "Сохранить"}
-                        </button>
+                            {catSaving
+                                ? "Сохранение..."
+                                : "Сохранить"}
+                        </Button>
 
-                        <button
-                            className="btn btn-ghost"
-                            type="button"
-                            onClick={() => setCategoryPick([])}
+                        <Button
+                            variant="secondary"
+                            fullWidth
                             disabled={catSaving}
+                            onClick={() => setCategoryPick([])}
                         >
                             Сбросить
-                        </button>
+                        </Button>
+
                     </div>
-                </div>
+                }
+            >
+                <div className="cc-profile-categories">
 
-                <div className="profile-card profile-location-card glass">
-                    <div className="card-head">
-                        <div>
-                            <h2 className="card-title">Местоположение</h2>
-                            <p className="card-subtitle">
-                                Сохраняется для автоподстановки в заказах и
-                                фильтрации
-                            </p>
-                        </div>
-                    </div>
+                    {sortedCategories.map((category) => {
+                        const active =
+                            categoryPick.includes(category.id);
 
-                    <div className="loc-row">
-                        <div className="loc-input-wrap">
-                            <input
-                                className="loc-input"
-                                value={locationDraft}
-                                onChange={(e) => {
-                                    const v = e.target.value;
-
-                                    setLocationDraft(v);
-                                    setPickedCoords(null);
-                                    setAddressQuery(v);
+                        return (
+                            <button
+                                key={category.id}
+                                type="button"
+                                className={[
+                                    "cc-profile-category",
+                                    active &&
+                                    "cc-profile-category--active",
+                                ]
+                                    .filter(Boolean)
+                                    .join(" ")}
+                                aria-pressed={active}
+                                disabled={catSaving}
+                                onClick={() => {
+                                    setCategoryPick((prev) =>
+                                        prev.includes(category.id)
+                                            ? prev.filter(
+                                                (id) =>
+                                                    id !== category.id
+                                            )
+                                            : [
+                                                ...prev,
+                                                category.id,
+                                            ]
+                                    );
                                 }}
-                                placeholder="Введите район / улицу / адрес"
-                                autoComplete="off"
-                            />
+                            >
+                    <span>
+                        {category.name}
+                    </span>
 
-                            {addressSuggestions.length > 0 && (
-                                <ul className="loc-suggestions">
-                                    {addressSuggestions.map((s, i) => (
-                                        <li
-                                            key={`${s.label}-${i}`}
+                                <span
+                                    className="cc-profile-category__check"
+                                    aria-hidden="true"
+                                >
+                        {active && <Check size={16} />}
+                    </span>
+                            </button>
+                        );
+                    })}
+
+                    {sortedCategories.length === 0 && (
+                        <p className="cc-profile-note">
+                            Список профессий пока недоступен.
+                        </p>
+                    )}
+
+                </div>
+            </BottomSheet>
+
+            <BottomSheet
+                open={activeProfileSheet === "location"}
+                onClose={closeProfileSheet}
+                title={
+                    locationScreen === "map"
+                        ? "Выбрать на карте"
+                        : "Местоположение"
+                }
+                description={
+                    locationScreen === "main"
+                        ? "Используется для автоподстановки адреса и фильтрации заказов"
+                        : undefined
+                }
+                busy={locLoading}
+            >
+                <SheetScreen
+                    screen={locationScreen}
+                    direction={locationDirection}
+                    busy={locLoading}
+                    onBack={
+                        locationScreen === "map"
+                            ? backToLocation
+                            : undefined
+                    }
+                >
+                    {locationScreen === "main" && (
+                        <div className="cc-profile-sheet-stack">
+
+                    <div className="cc-profile-address-field">
+
+                        <TextField
+                            aria-label="Адрес"
+                            placeholder="Введите район, улицу или адрес"
+                            leftIcon={<MapPin size={20} />}
+                            value={locationDraft}
+                            autoComplete="off"
+                            disabled={locLoading}
+                            onChange={(event) => {
+                                const value =
+                                    event.target.value;
+
+                                setLocationDraft(value);
+                                setPickedCoords(null);
+                                setAddressQuery(value);
+                            }}
+                        />
+
+                        {addressSuggestions.length > 0 && (
+                            <div
+                                className="cc-profile-address-suggestions"
+                            >
+                                {addressSuggestions.map(
+                                    (suggestion, index) => (
+                                        <button
+                                            key={`${suggestion.label}-${index}`}
+                                            type="button"
+                                            disabled={locLoading}
                                             onClick={() => {
-                                                setLocationDraft(s.label);
+                                                setLocationDraft(
+                                                    suggestion.label
+                                                );
+
                                                 setPickedCoords({
-                                                    lat: s.lat,
-                                                    lng: s.lng,
+                                                    lat: suggestion.lat,
+                                                    lng: suggestion.lng,
                                                 });
+
                                                 setAddressSuggestions([]);
                                                 setAddressQuery("");
                                             }}
                                         >
-                                            {s.label}
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
-                        </div>
-
-                        <button
-                            className="btn btn-primary"
-                            disabled={locLoading}
-                            onClick={() =>
-                                saveLocation({
-                                    address: locationDraft,
-                                    lat: pickedCoords?.lat || null,
-                                    lng: pickedCoords?.lng || null,
-                                    source: "manual",
-                                })
-                            }
-                        >
-                            Сохранить
-                        </button>
-                    </div>
-
-                    <div className="grid-2 profile-mt-10">
-                        <button
-                            className="btn btn-ghost"
-                            disabled={locLoading}
-                            onClick={detectGps}
-                        >
-                            Определить по GPS
-                        </button>
-
-                        <button
-                            className="btn btn-ghost"
-                            onClick={() => setShowMapModal(true)}
-                        >
-                            Выбрать на карте
-                        </button>
-                    </div>
-
-                    {gpsCandidate && (
-                        <div className="gps-confirm">
-                            <div className="gps-title">
-                                Мы определили координаты. Верно?
-                            </div>
-
-                            <div className="gps-sub">
-                                {gpsCandidate.address}
-                            </div>
-
-                            <div className="gps-actions">
-                                <button
-                                    className="btn btn-primary"
-                                    onClick={() =>
-                                        saveLocation({
-                                            address:
-                                                locationDraft ||
-                                                gpsCandidate.address,
-                                            lat: gpsCandidate.lat,
-                                            lng: gpsCandidate.lng,
-                                            source: "gps",
-                                        }).then(() => setGpsCandidate(null))
-                                    }
-                                >
-                                    Да, сохранить
-                                </button>
-
-                                <button
-                                    className="btn btn-ghost"
-                                    onClick={() => setGpsCandidate(null)}
-                                >
-                                    Нет, введу вручную
-                                </button>
-                            </div>
-                        </div>
-                    )}
-
-                    <YandexMapModal
-                        isOpen={showMapModal}
-                        onClose={() => setShowMapModal(false)}
-                        initialLat={profile?.locationLat}
-                        initialLng={profile?.locationLng}
-                        showOrders={false}
-                        onPick={(picked) => {
-                            setLocationDraft(picked.address);
-                            setAddressSuggestions([]);
-                            setAddressQuery("");
-
-                            saveLocation({
-                                address: picked.address,
-                                lat: picked.lat,
-                                lng: picked.lng,
-                                source: "map",
-                            });
-
-                            setShowMapModal(false);
-                        }}
-                    />
-
-                    {profile?.locationSource && (
-                        <div className="loc-meta">
-                            <span className="identity-pill">
-                                Источник: {profile.locationSource}
-                            </span>
-                        </div>
-                    )}
-
-                    {locError && <div className="loc-error">{locError}</div>}
-                </div>
-
-                <div className="profile-card glass profile-verification-card">
-                    <div className="card-head">
-                        <div>
-                            <h2 className="card-title">
-                                <ShieldCheck size={20} aria-hidden="true" />{" "}Подтверждения и льготы
-                            </h2>
-
-                            <p className="card-subtitle">
-                                Личность, автомобиль и социальные статусы
-                            </p>
-                        </div>
-
-                        <button
-                            type="button"
-                            className="profile-chip"
-                            onClick={() =>
-                                setShowVerificationModal(true)
-                            }
-                        >
-                            Подробнее
-                        </button>
-                    </div>
-
-                    <div className="verification-sections">
-
-                        {/* =========================
-    ПОДТВЕРЖДЕНИЕ ЛИЧНОСТИ
-========================= */}
-
-                        <UserIdentityVerification
-                            userId={profile?.id}
-                        />
-                        {/* =========================
-            АВТОМОБИЛЬ
-        ========================= */}
-
-                        <div
-                            id="vehicle-verification-section"
-                            className="verification-panel verification-panel-vehicle"
-                        >
-                            <button
-                                type="button"
-                                className="verification-panel-head"
-                                onClick={() =>
-                                    setVehicleVerificationOpen(
-                                        (prev) => !prev
-                                    )
-                                }
-                                aria-expanded={
-                                    vehicleVerificationOpen
-                                }
-                            >
-                                <div className="verification-panel-head-main">
-                                    <div className="verification-panel-icon verification-panel-icon-car">
-                                        <CarFront size={22} aria-hidden="true" />
-                                    </div>
-
-                                    <div className="verification-panel-heading">
-                                        <div className="verification-panel-title">
-                                            Автомобиль для такси
-                                        </div>
-
-                                        <div className="verification-panel-subtitle">
-                                            {profile?.vehicleBrand ||
-                                            profile?.vehicleModel ||
-                                            profile?.vehiclePlate ? (
-                                                <>
-                                                    {[
-                                                        profile
-                                                            ?.vehicleColor,
-                                                        profile
-                                                            ?.vehicleBrand,
-                                                        profile
-                                                            ?.vehicleModel,
-                                                    ]
-                                                        .filter(Boolean)
-                                                        .join(" ")}
-
-                                                    {profile
-                                                        ?.vehiclePlate
-                                                        ? ` · ${profile.vehiclePlate}`
-                                                        : ""}
-                                                </>
-                                            ) : (
-                                                "Добавьте автомобиль, чтобы принимать заказы такси"
-                                            )}
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div className="verification-panel-head-side">
-                    <span
-                        className={`vehicle-status vehicle-status-${
-                            profile?.vehicleVerificationStatus ||
-                            "none"
-                        }`}
-                    >
-                        {
-                            vehicleVerificationStatusText
-                        }
-                    </span>
-
-                                    <span
-                                        className={`verification-chevron ${
-                                            vehicleVerificationOpen
-                                                ? "open"
-                                                : ""
-                                        }`}
-                                    >
-<ChevronRight size={18} aria-hidden="true" />
-                                    </span>
-                                </div>
-                            </button>
-
-                            {vehicleVerificationOpen && (
-                                <div className="verification-panel-content">
-                                    <div className="vehicle-verification-intro">
-                                        <strong>
-                                            Данные автомобиля
-                                        </strong>
-
-                                        <span>
-                            Для курьерских заказов автомобиль
-                            не требуется. Для заказов такси
-                            автомобиль должен быть подтверждён
-                            администратором.
-                        </span>
-                                    </div>
-
-                                    {profile?.vehicleVerificationStatus ===
-                                        "rejected" &&
-                                        profile?.vehicleVerificationNote && (
-                                            <div className="vehicle-rejected-note">
-                                                <strong>
-                                                    Причина отказа:
-                                                </strong>{" "}
-                                                {
-                                                    profile
-                                                        .vehicleVerificationNote
-                                                }
-                                            </div>
-                                        )}
-
-                                    {profile?.vehicleVerificationStatus ===
-                                        "pending" && (
-                                            <div className="vehicle-pending-note">
-                                                Данные автомобиля отправлены
-                                                администратору. До подтверждения
-                                                принимать заказы такси нельзя.
-                                            </div>
-                                        )}
-
-                                    {profile?.vehicleVerificationStatus ===
-                                        "verified" && (
-                                            <div className="vehicle-verified-note">
-                                                <strong>
-                                                    <Check size={16} aria-hidden="true" />{" "}
-                                                    Автомобиль подтверждён
-                                                </strong>
-
-                                                <span>
-                                Вы можете принимать заказы
-                                такси. Если изменить данные,
-                                потребуется повторная проверка.
-                            </span>
-                                            </div>
-                                        )}
-
-                                    <div className="vehicle-form-grid">
-                                        <label className="vehicle-field">
-                                            <span>Марка *</span>
-
-                                            <input
-                                                type="text"
-                                                value={
-                                                    vehicleForm.vehicleBrand
-                                                }
-                                                onChange={(e) =>
-                                                    setVehicleForm(
-                                                        (prev) => ({
-                                                            ...prev,
-                                                            vehicleBrand:
-                                                            e.target
-                                                                .value,
-                                                        })
-                                                    )
-                                                }
-                                                placeholder="Toyota"
-                                                maxLength={100}
-                                            />
-                                        </label>
-
-                                        <label className="vehicle-field">
-                                            <span>Модель *</span>
-
-                                            <input
-                                                type="text"
-                                                value={
-                                                    vehicleForm.vehicleModel
-                                                }
-                                                onChange={(e) =>
-                                                    setVehicleForm(
-                                                        (prev) => ({
-                                                            ...prev,
-                                                            vehicleModel:
-                                                            e.target
-                                                                .value,
-                                                        })
-                                                    )
-                                                }
-                                                placeholder="Camry"
-                                                maxLength={100}
-                                            />
-                                        </label>
-
-                                        <label className="vehicle-field">
-                                            <span>Цвет *</span>
-
-                                            <input
-                                                type="text"
-                                                value={
-                                                    vehicleForm.vehicleColor
-                                                }
-                                                onChange={(e) =>
-                                                    setVehicleForm(
-                                                        (prev) => ({
-                                                            ...prev,
-                                                            vehicleColor:
-                                                            e.target
-                                                                .value,
-                                                        })
-                                                    )
-                                                }
-                                                placeholder="Белый"
-                                                maxLength={100}
-                                            />
-                                        </label>
-
-                                        <label className="vehicle-field">
-                                            <span>Госномер *</span>
-
-                                            <input
-                                                type="text"
-                                                value={
-                                                    vehicleForm.vehiclePlate
-                                                }
-                                                onChange={(e) =>
-                                                    setVehicleForm(
-                                                        (prev) => ({
-                                                            ...prev,
-                                                            vehiclePlate:
-                                                                e.target.value.toUpperCase(),
-                                                        })
-                                                    )
-                                                }
-                                                placeholder="А123ВС82"
-                                                maxLength={30}
-                                            />
-                                        </label>
-
-                                        <label className="vehicle-field">
-                            <span>
-                                Год выпуска
-                            </span>
-
-                                            <input
-                                                type="number"
-                                                value={
-                                                    vehicleForm.vehicleYear
-                                                }
-                                                onChange={(e) =>
-                                                    setVehicleForm(
-                                                        (prev) => ({
-                                                            ...prev,
-                                                            vehicleYear:
-                                                            e.target
-                                                                .value,
-                                                        })
-                                                    )
-                                                }
-                                                placeholder="2020"
-                                                min="1950"
-                                                max={
-                                                    new Date().getFullYear() +
-                                                    1
-                                                }
-                                            />
-                                        </label>
-                                    </div>
-
-                                    <div className="vehicle-photo-block">
-                                        <div className="vehicle-photo-head">
-                                            <div>
-                                                <strong>
-                                                    Фото автомобиля
-                                                </strong>
-
-                                                <div className="vehicle-photo-hint">
-                                                    Загрузите фотографию,
-                                                    на которой хорошо видны
-                                                    автомобиль и государственный
-                                                    номер.
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        {profile?.vehiclePhoto && (
-                                            <div className="vehicle-photo-preview">
-                                                <img
-                                                    src={buildFileUrl(
-                                                        profile.vehiclePhoto
-                                                    )}
-                                                    alt="Автомобиль"
-                                                />
-                                            </div>
-                                        )}
-
-                                        <label className="upload-glass vehicle-photo-upload">
-                                            <input
-                                                type="file"
-                                                accept="image/*"
-                                                style={{
-                                                    display: "none",
-                                                }}
-                                                disabled={
-                                                    vehiclePhotoUploading
-                                                }
-                                                onChange={(e) => {
-                                                    const file =
-                                                        e.target.files?.[0];
-
-                                                    uploadVehiclePhoto(
-                                                        file
-                                                    );
-
-                                                    e.target.value = "";
-                                                }}
+                                            <MapPin
+                                                size={18}
+                                                aria-hidden="true"
                                             />
 
                                             <span>
-                                {vehiclePhotoUploading
-                                    ? "Загрузка..."
-                                    : profile?.vehiclePhoto
-                                        ? "Изменить фото"
-                                        : "Загрузить фото автомобиля"}
-                            </span>
-                                        </label>
-                                    </div>
-
-                                    <div className="vehicle-verification-actions">
-                                        <button
-                                            type="button"
-                                            className="btn btn-primary"
-                                            disabled={
-                                                vehicleSaving ||
-                                                vehiclePhotoUploading
-                                            }
-                                            onClick={saveVehicle}
-                                        >
-                                            {vehicleSaving
-                                                ? "Сохраняем..."
-                                                : profile?.vehicleVerificationStatus ===
-                                                "verified"
-                                                    ? "Сохранить изменения"
-                                                    : "Отправить на проверку"}
+                                    {suggestion.label}
+                                </span>
                                         </button>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
+                                    )
+                                )}
+                            </div>
+                        )}
 
-                        {/* Социальные льготы */}
-                        <UserBenefitsSection
-                            userId={profile?.id}
-                            embedded
+                    </div>
+
+                    <Button
+                        fullWidth
+                        loading={locLoading}
+                        disabled={!locationDraft.trim()}
+                        onClick={() =>
+                            saveLocation({
+                                address: locationDraft,
+                                lat: pickedCoords?.lat ?? null,
+                                lng: pickedCoords?.lng ?? null,
+                                source: "manual",
+                            })
+                        }
+                    >
+                        Сохранить
+                    </Button>
+
+                    <div className="cc-profile-location-options">
+
+                        <SettingsRow
+                            icon={<Navigation />}
+                            title="Определить по GPS"
+                            description="Использовать текущее местоположение"
+                            disabled={locLoading}
+                            onClick={detectGps}
+                        />
+
+                        <SettingsRow
+                            icon={<Map />}
+                            title="Выбрать на карте"
+                            description="Указать точку вручную"
+                            disabled={locLoading}
+                            onClick={openLocationMap}
                         />
 
                     </div>
-                </div>
 
-                <AccountDeletionSection />
+                    {gpsCandidate && (
+                        <div className="cc-profile-payment-card">
 
-                <div className="profile-actions glass">
-                    <button
-                        onClick={handleMyComplaints}
-                        className="btn btn-ghost"
-                    >
-                        Отзывы
-                    </button>
+                            <h3 className="cc-profile-section-title">
+                                Подтвердите местоположение
+                            </h3>
 
-                    <button
-                        onClick={handleOrderHistory}
-                        className="btn btn-ghost"
-                    >
-                        История заказов
-                    </button>
+                            <p className="cc-profile-note">
+                                {gpsCandidate.address}
+                            </p>
 
-                    <button
-                        onClick={() => navigate("/info")}
-                        className="btn btn-ghost"
-                    >
-                        Информация и контакты
-                    </button>
+                            <Button
+                                fullWidth
+                                loading={locLoading}
+                                onClick={() =>
+                                    saveLocation({
+                                        address:
+                                            locationDraft ||
+                                            gpsCandidate.address,
 
-                    <button
-                        onClick={handleLogout}
-                        className="btn btn-ghost-danger"
-                    >
-                        Выйти
-                    </button>
-                </div>
-            </div>
+                                        lat: gpsCandidate.lat,
+                                        lng: gpsCandidate.lng,
+                                        source: "gps",
+                                    })
+                                }
+                            >
+                                Да, сохранить
+                            </Button>
 
-            {showSuggestionModal && (
-                <div
-                    className="modal-overlay profile-suggestion-overlay"
-                    onClick={closeSuggestionModal}
-                >
-                    <div
-                        className="modal-window profile-suggestion-modal"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <button
-                            type="button"
-                            className="profile-suggestion-close"
-                            onClick={closeSuggestionModal}
-                            disabled={suggestionSending}
-                            aria-label="Закрыть"
+                            <Button
+                                variant="secondary"
+                                fullWidth
+                                disabled={locLoading}
+                                onClick={() =>
+                                    setGpsCandidate(null)
+                                }
+                            >
+                                Нет, введу вручную
+                            </Button>
+
+                        </div>
+                    )}
+
+                    {locError && (
+                        <div
+                            className="cc-ui-error"
+                            role="alert"
                         >
-                            <X size={18} aria-hidden="true" />
-                        </button>
+                            {locError}
+                        </div>
+                    )}
 
-                        <div className="profile-suggestion-head">
-                            <div className="profile-suggestion-icon">
-                                <FaLightbulb />
-                            </div>
+                        </div>
+                    )}
 
-                            <div>
-                                <h3>Предложить улучшение</h3>
+                    {locationScreen === "map" && (
+                        <YandexMapModal
+                            embedded
+                            isOpen={
+                                activeProfileSheet === "location" &&
+                                locationScreen === "map"
+                            }
+                            onClose={backToLocation}
+                            initialLat={
+                                pickedCoords?.lat ??
+                                profile?.locationLat
+                            }
+                            initialLng={
+                                pickedCoords?.lng ??
+                                profile?.locationLng
+                            }
+                            showOrders={false}
+                            onPick={(picked) => {
+                                setLocationDraft(
+                                    picked.address
+                                );
 
-                                <p>
-                                    Расскажите, что стоит добавить, исправить
-                                    или сделать удобнее.
-                                </p>
-                            </div>
+                                setPickedCoords({
+                                    lat: picked.lat,
+                                    lng: picked.lng,
+                                });
+
+                                setAddressSuggestions([]);
+                                setAddressQuery("");
+                                setGpsCandidate(null);
+                                setLocError(null);
+
+                                backToLocation();
+                            }}
+                        />
+                    )}
+                </SheetScreen>
+            </BottomSheet>
+
+            <BottomSheet
+                open={activeProfileSheet === "debt"}
+                onClose={closeProfileSheet}
+                title="Задолженность"
+                busy={debtPayLoading}
+            >
+                {hasDebt ? (
+                    <div className="cc-profile-sheet-stack">
+
+                        <div className="cc-profile-debt__title">
+                            Задолженность по комиссии
                         </div>
 
-                        <div className="profile-suggestion-reward">
-                            <strong>Бонус за полезную идею</strong>
+                        <div className="cc-profile-debt__amount">
+                            {(debtAmount / 100).toFixed(2)} ₽
+                        </div>
+
+                        <PaymentProviderSelect
+                            title="Способ погашения"
+                            selectedProvider={selectedDebtProvider}
+                            onSelect={setSelectedDebtProvider}
+                            disabled={debtPayLoading}
+                        />
+
+                        <Button
+                            variant="danger"
+                            fullWidth
+                            loading={debtPayLoading}
+                            onClick={handlePayDebt}
+                        >
+                            Оплатить задолженность
+                        </Button>
+
+                    </div>
+                ) : (
+                    <div className="cc-profile-sheet-stack">
+
+                        <div className="cc-profile-debt-free">
+                            <ShieldCheck
+                                size={40}
+                                aria-hidden="true"
+                            />
+
+                            <h3>Задолженности нет</h3>
+
+                            <strong>0 ₽</strong>
+
+                            <p>
+                                У вас нет неоплаченных комиссий
+                                CargoCamp.
+                            </p>
+                        </div>
+
+                        <Button
+                            fullWidth
+                            onClick={closeProfileSheet}
+                        >
+                            Понятно
+                        </Button>
+
+                    </div>
+                )}
+            </BottomSheet>
+
+            <BottomSheet
+                open={activeProfileSheet === "vehicle"}
+                onClose={closeProfileSheet}
+                title={
+                    vehicleEditing
+                        ? "Сменить автомобиль"
+                        : "Автомобиль"
+                }
+                description={
+                    showVehicleSummary
+                        ? undefined
+                        : "Данные автомобиля для выполнения заказов такси"
+                }
+                busy={
+                    vehicleSaving ||
+                    vehiclePhotoUploading
+                }
+            >
+                <SheetScreen
+                    screen={
+                        showVehicleSummary
+                            ? "summary"
+                            : "editor"
+                    }
+                    direction={vehicleDirection}
+                    busy={
+                        vehicleSaving ||
+                        vehiclePhotoUploading
+                    }
+                    onBack={
+                        vehicleEditing
+                            ? backToVehicleSummary
+                            : undefined
+                    }
+                >
+
+                    {showVehicleSummary ? (
+                        <div className="cc-profile-sheet-stack">
+
+                            <div className="cc-vehicle-summary">
+
+                                {profile?.vehiclePhoto ? (
+                                    <img
+                                        className="cc-vehicle-summary__photo"
+                                        src={buildFileUrl(
+                                            profile.vehiclePhoto
+                                        )}
+                                        alt="Автомобиль"
+                                    />
+                                ) : (
+                                    <div className="cc-vehicle-summary__placeholder">
+                                        <CarFront
+                                            size={54}
+                                            aria-hidden="true"
+                                        />
+                                    </div>
+                                )}
+
+                                <div className="cc-vehicle-summary__body">
+
+                                    <StatusBadge
+                                        tone="success"
+                                        icon={<Check size={15} />}
+                                    >
+                                        Автомобиль подтверждён
+                                    </StatusBadge>
+
+                                    <h3>
+                                        {[
+                                            profile?.vehicleBrand,
+                                            profile?.vehicleModel,
+                                        ]
+                                            .filter(Boolean)
+                                            .join(" ")}
+                                    </h3>
+
+                                    <div className="cc-vehicle-summary__plate">
+                                        {profile?.vehiclePlate ||
+                                            "Госномер не указан"}
+                                    </div>
+
+                                    <div className="cc-vehicle-summary__details">
+
+                                        <div>
+                                            <span>Цвет</span>
+
+                                            <strong>
+                                                {profile?.vehicleColor ||
+                                                    "Не указан"}
+                                            </strong>
+                                        </div>
+
+                                        <div>
+                                            <span>Год выпуска</span>
+
+                                            <strong>
+                                                {profile?.vehicleYear ||
+                                                    "Не указан"}
+                                            </strong>
+                                        </div>
+
+                                    </div>
+
+                                </div>
+
+                            </div>
+
+                            <p className="cc-profile-note">
+                                Автомобиль подтверждён администратором.
+                                Вы можете принимать заказы такси
+                                при выполнении остальных условий сервиса.
+                            </p>
+
+                            <Button
+                                variant="secondary"
+                                fullWidth
+                                onClick={openVehicleEditor}
+                            >
+                                Сменить автомобиль
+                            </Button>
+
+                        </div>
+                    ) : (
+                        <div className="cc-profile-sheet-stack">
+
+                    <div className="cc-profile-vehicle-status">
+
+                        <StatusBadge
+                            tone={
+                                {
+                                    verified: "success",
+                                    pending: "warning",
+                                    rejected: "danger",
+                                }[
+                                    profile?.vehicleVerificationStatus
+                                    ] || "neutral"
+                            }
+                            icon={<CarFront size={15} />}
+                        >
+                            {vehicleVerificationStatusText}
+                        </StatusBadge>
+
+                        <p className="cc-profile-note">
+                            Для курьерских заказов автомобиль
+                            не требуется. Для работы в такси
+                            необходимо подтверждение автомобиля.
+                        </p>
+
+                    </div>
+
+                    {profile?.vehicleVerificationStatus ===
+                        "rejected" &&
+                        profile?.vehicleVerificationNote && (
+                            <div
+                                className="cc-ui-error"
+                                role="alert"
+                            >
+                                <strong>
+                                    Причина отказа:
+                                </strong>{" "}
+
+                                {profile.vehicleVerificationNote}
+                            </div>
+                        )}
+
+                    {profile?.vehicleVerificationStatus ===
+                        "pending" && (
+                            <div className="cc-profile-vehicle-notice">
+
+                                Данные автомобиля отправлены
+                                администратору. До подтверждения
+                                принимать заказы такси нельзя.
+
+                            </div>
+                        )}
+
+                    {profile?.vehicleVerificationStatus ===
+                        "verified" && (
+                            <div className="cc-profile-vehicle-notice">
+
+                                При изменении данных или фотографии
+                                автомобиля может потребоваться повторное
+                                подтверждение администратором.
+
+                            </div>
+                        )}
+
+                    <div className="cc-profile-vehicle-form">
+
+                        <TextField
+                            aria-label="Марка автомобиля"
+                            placeholder="Марка автомобиля *"
+                            value={vehicleForm.vehicleBrand}
+                            required
+                            maxLength={100}
+                            disabled={vehicleSaving}
+                            onChange={(event) =>
+                                setVehicleForm((prev) => ({
+                                    ...prev,
+
+                                    vehicleBrand:
+                                    event.target.value,
+                                }))
+                            }
+                        />
+
+                        <TextField
+                            aria-label="Модель автомобиля"
+                            placeholder="Модель автомобиля *"
+                            value={vehicleForm.vehicleModel}
+                            required
+                            maxLength={100}
+                            disabled={vehicleSaving}
+                            onChange={(event) =>
+                                setVehicleForm((prev) => ({
+                                    ...prev,
+
+                                    vehicleModel:
+                                    event.target.value,
+                                }))
+                            }
+                        />
+
+                        <TextField
+                            aria-label="Цвет автомобиля"
+                            placeholder="Цвет автомобиля *"
+                            value={vehicleForm.vehicleColor}
+                            required
+                            maxLength={100}
+                            disabled={vehicleSaving}
+                            onChange={(event) =>
+                                setVehicleForm((prev) => ({
+                                    ...prev,
+
+                                    vehicleColor:
+                                    event.target.value,
+                                }))
+                            }
+                        />
+
+                        <TextField
+                            aria-label="Госномер автомобиля"
+                            placeholder="Госномер *"
+                            value={vehicleForm.vehiclePlate}
+                            required
+                            maxLength={30}
+                            disabled={vehicleSaving}
+                            onChange={(event) =>
+                                setVehicleForm((prev) => ({
+                                    ...prev,
+
+                                    vehiclePlate:
+                                        event.target.value
+                                            .toUpperCase(),
+                                }))
+                            }
+                        />
+
+                        <TextField
+                            type="number"
+                            aria-label="Год выпуска"
+                            placeholder="Год выпуска"
+                            value={vehicleForm.vehicleYear}
+                            min={1950}
+                            max={
+                                new Date().getFullYear() + 1
+                            }
+                            disabled={vehicleSaving}
+                            onChange={(event) =>
+                                setVehicleForm((prev) => ({
+                                    ...prev,
+
+                                    vehicleYear:
+                                    event.target.value,
+                                }))
+                            }
+                        />
+
+                    </div>
+
+                    <div className="cc-profile-vehicle-photo">
+
+                        <h3 className="cc-profile-section-title">
+                            Фото автомобиля
+                        </h3>
+
+                        <p className="cc-profile-note">
+                            На фотографии должны быть хорошо
+                            видны автомобиль и государственный
+                            номер.
+                        </p>
+
+                        {profile?.vehiclePhoto && (
+                            <img
+                                src={buildFileUrl(
+                                    profile.vehiclePhoto
+                                )}
+                                alt="Автомобиль"
+                                className="cc-profile-vehicle-image"
+                            />
+                        )}
+
+                        <label className="cc-profile-upload">
+
+                            <Camera
+                                size={23}
+                                aria-hidden="true"
+                            />
 
                             <span>
-                    Если предложение поможет развитию платформы,
-                    после рассмотрения мы можем подарить вам
-                    1 день Premium.
+                    {vehiclePhotoUploading
+                        ? "Загрузка..."
+                        : profile?.vehiclePhoto
+                            ? "Изменить фото"
+                            : "Загрузить фото автомобиля"}
                 </span>
-                        </div>
 
-                        <label className="profile-suggestion-label">
-                            Ваше предложение
+                            <input
+                                type="file"
+                                accept="image/*"
+                                aria-label="Фото автомобиля"
+                                disabled={
+                                    vehicleSaving ||
+                                    vehiclePhotoUploading
+                                }
+                                onChange={(event) => {
+                                    const file =
+                                        event.target.files?.[0];
 
-                            <textarea
-                                className="profile-suggestion-textarea"
-                                value={suggestionText}
-                                onChange={(e) =>
-                                    setSuggestionText(
-                                        e.target.value.slice(0, 2000)
-                                    )
-                                }
-                                placeholder={
-                                    "Например: добавьте фильтр заказов по времени, " +
-                                    "измените работу карты или сделайте новый способ оплаты..."
-                                }
-                                rows={7}
-                                maxLength={2000}
-                                disabled={suggestionSending}
-                                autoFocus
+                                    if (file) {
+                                        uploadVehiclePhoto(file);
+                                    }
+
+                                    event.target.value = "";
+                                }}
                             />
+
                         </label>
 
-                        <div className="profile-suggestion-counter">
-                            {suggestionText.length} / 2000
-                        </div>
-
-                        <div className="profile-suggestion-note">
-                            Предложение поступит в поддержку CargoCamp.
-                            Ответ при необходимости появится в чате поддержки.
-                        </div>
-
-                        <div className="profile-suggestion-actions">
-                            <button
-                                type="button"
-                                className="btn btn-ghost"
-                                onClick={closeSuggestionModal}
-                                disabled={suggestionSending}
-                            >
-                                Отмена
-                            </button>
-
-                            <button
-                                type="button"
-                                className="btn btn-primary"
-                                onClick={submitPlatformSuggestion}
-                                disabled={
-                                    suggestionSending ||
-                                    suggestionText.trim().length < 10
-                                }
-                            >
-                                <FaPaperPlane />
-
-                                <span>
-                        {suggestionSending
-                            ? "Отправляем..."
-                            : "Отправить идею"}
-                    </span>
-                            </button>
-                        </div>
                     </div>
-                </div>
-            )}
 
-            {showAgreement && (
-                <AgreementModal
-                    isOpen={showAgreement}
-                    onClose={() => setShowAgreement(false)}
-                    onAgree={handleAgree}
-                    onCancel={() => setShowAgreement(false)}
-                />
-            )}
-
-            {showVerificationModal && (
-                <div
-                    className="modal-overlay"
-                    onClick={() => setShowVerificationModal(false)}
-                >
-                    <div
-                        className="modal-window"
-                        onClick={(e) => e.stopPropagation()}
+                    <Button
+                        fullWidth
+                        loading={vehicleSaving}
+                        disabled={vehiclePhotoUploading}
+                        onClick={saveVehicle}
                     >
-                        <h3>О верификации пользователя</h3>
+                        {vehicleSaving
+                            ? "Сохраняем..."
+                            : profile?.vehicleVerificationStatus ===
+                            "verified"
+                                ? "Сохранить изменения"
+                                : "Отправить на проверку"}
+                    </Button>
 
-                        <div className="modal-content">
-                            <p>
-                                <strong>Подтверждение личности</strong> —
-                                добровольная проверка документов пользователя.
-                                Она нужна для повышения доверия и будущих
-                                подтверждённых сделок CargoCamp.
-                            </p>
-
-                            <p>
-                                <strong>Автомобиль для такси</strong> —
-                                отдельная проверка данных автомобиля,
-                                необходимая для работы в такси.
-                            </p>
-
-                            <p>
-                                <strong>Социальные льготы</strong> —
-                                подтверждение пенсионного статуса,
-                                инвалидности или статуса многодетной семьи.
-                                Льготы применяются согласно действующим
-                                правилам CargoCamp.
-                            </p>
-
-                            <p>
-                                Новые документы для подтверждения личности
-                                и льгот передаются на ручную проверку
-                                через защищённое хранилище.
-                            </p>
-
-                            <p>
-                                Прохождение этих проверок не обязательно
-                                для создания обычных заказов.
-                            </p>
-
-                            <button
-                                type="button"
-                                className="btn btn-ghost"
-                                onClick={() =>
-                                    setShowVerificationModal(false)
-                                }
-                            >
-                                Закрыть
-                            </button>
                         </div>
-                    </div>
-                </div>
-            )}
+                    )}
+                </SheetScreen>
+            </BottomSheet>
 
-            {showUnbindConfirm && (
-                <div
-                    className="modal-overlay"
-                    onClick={() => setShowUnbindConfirm(false)}
-                >
-                    <div
-                        className="modal-window modal-window-compact"
-                        onClick={(e) => e.stopPropagation()}
+            <BottomSheet
+                open={showSuggestionModal}
+                onClose={closeSuggestionModal}
+                title="Предложить улучшение"
+                description={
+                    "Расскажите, что стоит добавить, " +
+                    "исправить или сделать удобнее."
+                }
+                busy={suggestionSending}
+            >
+                <div className="cc-profile-sheet-stack">
+
+                    <div className="cc-suggestion-reward">
+
+                        <div className="cc-suggestion-reward__icon">
+
+                            <Sparkles
+                                size={26}
+                                aria-hidden="true"
+                            />
+
+                        </div>
+
+                        <div className="cc-suggestion-reward__content">
+
+                            <strong>
+                                Бонус за полезную идею
+                            </strong>
+
+                            <p>
+                                Если предложение поможет развитию
+                                платформы, после рассмотрения мы
+                                можем подарить вам 1 день Premium.
+                            </p>
+
+                        </div>
+
+                    </div>
+
+                    <TextField
+                        multiline
+                        rows={7}
+                        aria-label="Ваше предложение"
+                        placeholder={
+                            "Расскажите, как можно улучшить CargoCamp..."
+                        }
+                        value={suggestionText}
+                        maxLength={2000}
+                        disabled={suggestionSending}
+                        onChange={(event) =>
+                            setSuggestionText(
+                                event.target.value.slice(0, 2000)
+                            )
+                        }
+                    />
+
+                    <div className="cc-suggestion-counter">
+                        {suggestionText.length} / 2000
+                    </div>
+
+                    <p className="cc-profile-note">
+                        Предложение поступит в поддержку CargoCamp.
+                        Ответ при необходимости появится
+                        в чате поддержки.
+                    </p>
+
+                    <Button
+                        fullWidth
+                        leftIcon={<Send size={18} />}
+                        loading={suggestionSending}
+                        disabled={
+                            suggestionText.trim().length < 10
+                        }
+                        onClick={submitPlatformSuggestion}
                     >
-                        <h3>Удалить карту?</h3>
+                        Отправить идею
+                    </Button>
 
-                        <div className="modal-content">
-                            <p>
-                                Вы уверены, что хотите отвязать сохранённую
-                                карту{" "}
-                                <strong>
-                                    {cardTypeView} •••• {cardLastFourView}
-                                </strong>
-                                ?
-                            </p>
+                    <Button
+                        variant="secondary"
+                        fullWidth
+                        disabled={suggestionSending}
+                        onClick={closeSuggestionModal}
+                    >
+                        Отмена
+                    </Button>
 
-                            <p className="warning">
-                                После удаления карта больше не будет
-                                использоваться для быстрых платежей.
-                            </p>
-
-                            <div className="modal-actions-row">
-                                <button
-                                    className="btn btn-ghost"
-                                    onClick={() => setShowUnbindConfirm(false)}
-                                >
-                                    Отмена
-                                </button>
-
-                                <button
-                                    className="btn btn-danger"
-                                    onClick={handleUnbindCard}
-                                >
-                                    Удалить карту
-                                </button>
-                            </div>
-                        </div>
-                    </div>
                 </div>
-            )}
+            </BottomSheet>
+
+            <BottomSheet
+                open={showVerificationModal}
+                onClose={() =>
+                    setShowVerificationModal(false)
+                }
+                title="О верификации пользователя"
+            >
+                <div className="cc-profile-sheet-stack">
+
+                    <div className="cc-verification-info-card">
+
+                        <ShieldCheck
+                            size={25}
+                            aria-hidden="true"
+                        />
+
+                        <strong>
+                            Подтверждение личности
+                        </strong>
+
+                        <p>
+                            Добровольная проверка документов
+                            пользователя. Она нужна для повышения
+                            доверия и будущих подтверждённых
+                            сделок CargoCamp.
+                        </p>
+
+                    </div>
+
+                    <div className="cc-verification-info-card">
+
+                        <CarFront
+                            size={25}
+                            aria-hidden="true"
+                        />
+
+                        <strong>
+                            Автомобиль для такси
+                        </strong>
+
+                        <p>
+                            Отдельная проверка данных автомобиля,
+                            необходимая для работы в такси.
+                        </p>
+
+                    </div>
+
+                    <div className="cc-verification-info-card">
+
+                        <ShieldCheck
+                            size={25}
+                            aria-hidden="true"
+                        />
+
+                        <strong>
+                            Социальные льготы
+                        </strong>
+
+                        <p>
+                            Подтверждение пенсионного статуса,
+                            инвалидности или статуса многодетной
+                            семьи. Льготы применяются согласно
+                            действующим правилам CargoCamp.
+                        </p>
+
+                    </div>
+
+                    <p className="cc-profile-note">
+                        Документы для подтверждения личности
+                        и льгот передаются на ручную проверку
+                        через защищённое хранилище.
+                    </p>
+
+                    <p className="cc-profile-note">
+                        Прохождение этих проверок не обязательно
+                        для создания обычных заказов.
+                    </p>
+
+                    <Button
+                        fullWidth
+                        onClick={() =>
+                            setShowVerificationModal(false)
+                        }
+                    >
+                        Понятно
+                    </Button>
+
+                </div>
+            </BottomSheet>
         </div>
     );
 };

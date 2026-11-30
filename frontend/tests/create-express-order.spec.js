@@ -47,6 +47,7 @@ async function setFakeAuth(page) {
 
 async function setupExpressMocks(page, options = {}) {
     const {
+        profileBody = testUser,
         savedItems = savedAddresses,
         createOrderBody = {
             success: true,
@@ -151,7 +152,7 @@ async function setupExpressMocks(page, options = {}) {
         await route.fulfill({
             status: 200,
             contentType: "application/json",
-            body: JSON.stringify(testUser),
+            body: JSON.stringify(profileBody),
         });
     });
 
@@ -214,46 +215,70 @@ async function openExpressPage(page, options = {}) {
         timeout: 15000,
     });
 
-    await expect(page.locator(".exo-title")).toHaveText("Экспресс-заказ", {
+    await expect(
+        page.getByRole("dialog", {
+            name: "Экспресс-заказ",
+            exact: true,
+        })
+    ).toBeVisible({
         timeout: 15000,
     });
 }
 
-async function clickBySelector(page, selector, errorMessage) {
-    await page.evaluate(
-        ({ selector, errorMessage }) => {
-            const el = document.querySelector(selector);
-
-            if (!el) {
-                throw new Error(errorMessage || `Элемент не найден: ${selector}`);
-            }
-
-            el.click();
-        },
+async function goToExpressStep(page, step) {
+    const dialog = page.getByRole(
+        "dialog",
         {
-            selector,
-            errorMessage,
+            name: "Экспресс-заказ",
+            exact: true,
         }
     );
+
+    await dialog.getByRole("button", {
+        name: new RegExp(
+            `^Шаг ${step}:`
+        ),
+    }).click();
+
+    await expect(
+        dialog.locator(
+            `[data-order-step="${step}"]`
+        )
+    ).toBeVisible();
+
+    return dialog;
 }
 
 async function clickCreateExpressOrder(page) {
-    await clickBySelector(
-        page,
-        ".exo-btnPrimary",
-        "Кнопка создания экспресс-заказа не найдена"
-    );
+    const dialog =
+        await goToExpressStep(page, 4);
+
+    await dialog.getByRole("button", {
+        name: "Создать заказ",
+        exact: true,
+    }).click();
 }
 
 async function clickTaxiType(page) {
-    await page.locator(".exo-typeBtn").filter({ hasText: "Такси" }).click();
+    await goToExpressStep(page, 1);
+
+    await page
+        .locator(".exo-typeBtn")
+        .filter({ hasText: "Такси" })
+        .click();
 }
 
 async function clickCourierType(page) {
-    await page.locator(".exo-typeBtn").filter({ hasText: "Курьер" }).click();
+    await goToExpressStep(page, 1);
+
+    await page
+        .locator(".exo-typeBtn")
+        .filter({ hasText: "Курьер" })
+        .click();
 }
 
 async function fillRouteBySuggestions(page) {
+    await goToExpressStep(page, 2);
     const fromInput = page.getByPlaceholder("Откуда — адрес точки A");
     const toInput = page.getByPlaceholder("Куда — адрес точки B");
 
@@ -288,7 +313,7 @@ async function fillValidExpressOrder(page) {
     await expect(page.getByRole("button", { name: /Показать маршрут/i })).toBeEnabled({
         timeout: 10000,
     });
-
+    await goToExpressStep(page, 3);
     await page.locator("#express-price").fill("700");
 }
 
@@ -298,32 +323,122 @@ test.describe("CreateExpressOrder", () => {
     });
 
     test(
+        "проходит четыре шага экспресс-заказа без преждевременной публикации",
+        async ({ page }) => {
+            let createCalls = 0;
+
+            await page.route(
+                "**/api/express/express-orders",
+                async (route) => {
+                    createCalls += 1;
+
+                    await route.fulfill({
+                        status: 200,
+                        json: {
+                            success: true,
+                            order: {
+                                id: 900,
+                            },
+                        },
+                    });
+                }
+            );
+
+            const dialog = page.getByRole(
+                "dialog",
+                {
+                    name: "Экспресс-заказ",
+                    exact: true,
+                }
+            );
+
+            await clickCourierType(page);
+
+            const next = dialog.getByRole(
+                "button",
+                {
+                    name: "Далее",
+                    exact: true,
+                }
+            );
+
+            await next.click();
+
+            await expect(dialog)
+                .toContainText("Шаг 2 из 4");
+
+            await next.click();
+
+            await expect(
+                dialog.getByRole("alert")
+            ).toContainText(
+                "Заполните Откуда и Куда"
+            );
+
+            expect(createCalls).toBe(0);
+
+            await fillRouteBySuggestions(page);
+
+            await expect(
+                page.locator(".exo-note")
+            ).toContainText(
+                /7\.8 км|7,8 км/
+            );
+
+            await next.click();
+
+            await expect(dialog)
+                .toContainText("Шаг 3 из 4");
+
+            await page.locator(
+                "#express-price"
+            ).fill("700");
+
+            await next.click();
+
+            await expect(dialog)
+                .toContainText("Шаг 4 из 4");
+
+            await expect(dialog)
+                .toContainText("Курьер");
+
+            await expect(dialog)
+                .toContainText("700 ₽");
+
+            expect(createCalls).toBe(0);
+
+            page.once(
+                "dialog",
+                nativeDialog =>
+                    nativeDialog.accept()
+            );
+
+            await dialog.getByRole("button", {
+                name: "Создать заказ",
+                exact: true,
+            }).click();
+
+            await expect.poll(
+                () => createCalls
+            ).toBe(1);
+
+            await expect(page)
+                .toHaveURL(/\/my-orders\/1/);
+        }
+    );
+
+    test(
         "@release-smoke экспресс: такси и курьер доступны на мобильном экране",
         async ({ page }) => {
-            await expect(
-                page.locator(".exo-page")
-            ).toBeVisible();
-
-            const taxi = page.locator(
-                ".exo-typeBtn"
-            ).filter({
-                hasText: "Такси",
-            });
-
-            const courier = page.locator(
-                ".exo-typeBtn"
-            ).filter({
-                hasText: "Курьер",
-            });
-
-            await expect(taxi).toBeVisible();
-            await expect(courier).toBeVisible();
-
-            await courier.click();
+            await clickCourierType(page);
 
             await expect(
-                page.locator(".exo-typeBtn.isActive")
+                page.locator(
+                    ".exo-typeBtn.isActive"
+                )
             ).toContainText("Курьер");
+
+            await goToExpressStep(page, 2);
 
             await expect(
                 page.getByPlaceholder(
@@ -337,60 +452,114 @@ test.describe("CreateExpressOrder", () => {
                 )
             ).toBeVisible();
 
-            const price = page.locator(
+            await goToExpressStep(page, 3);
+
+            await page.locator(
                 "#express-price"
-            );
+            ).fill("700");
 
-            await price.fill("700");
+            await expect(
+                page.locator(
+                    "#express-price"
+                )
+            ).toHaveValue("700");
 
-            await expect(price).toHaveValue("700");
+            for (const step of [1, 2, 3, 4]) {
+                const dialog =
+                    await goToExpressStep(
+                        page,
+                        step
+                    );
 
-            const overflow = await page.evaluate(() =>
-                document.documentElement.scrollWidth -
-                document.documentElement.clientWidth
-            );
+                const overflow =
+                    await dialog.evaluate(
+                        (element) =>
+                            element.scrollWidth -
+                            element.clientWidth
+                    );
 
-            expect(
-                overflow,
-                "Экспресс-форма выходит за ширину экрана"
-            ).toBeLessThanOrEqual(2);
+                expect(overflow)
+                    .toBeLessThanOrEqual(2);
+            }
         }
     );
 
-    test("отображает страницу экспресс-заказа", async ({ page }) => {
-        await expect(page.locator(".exo-page")).toBeVisible();
+    test(
+        "отображает страницу экспресс-заказа",
+        async ({ page }) => {
+            const dialog = page.getByRole(
+                "dialog",
+                {
+                    name: "Экспресс-заказ",
+                    exact: true,
+                }
+            );
 
-        await expect(page.locator(".exo-title")).toHaveText("Экспресс-заказ");
-        await expect(page.getByText("Две точки + цена — и готово")).toBeVisible();
+            await expect(dialog)
+                .toContainText("Шаг 1 из 4");
 
-        await expect(page.locator(".exo-typeBtn").filter({ hasText: "Такси" })).toBeVisible();
-        await expect(page.locator(".exo-typeBtn").filter({ hasText: "Курьер" })).toBeVisible();
+            await expect(
+                dialog.locator(".exo-typeBtn")
+                    .filter({
+                        hasText: "Такси",
+                    })
+            ).toBeVisible();
 
-        await expect(page.getByPlaceholder("Откуда — адрес точки A")).toBeVisible();
-        await expect(page.getByPlaceholder("Куда — адрес точки B")).toBeVisible();
+            await expect(
+                dialog.locator(".exo-typeBtn")
+                    .filter({
+                        hasText: "Курьер",
+                    })
+            ).toBeVisible();
 
-        await expect(page.locator(".exo-cardTitle")).toHaveText("Маршрут");
-        await expect(
-            page.getByRole("spinbutton", { name: "Ваша цена" })
-        ).toBeVisible();
+            await goToExpressStep(page, 2);
 
-        await expect(page.locator("#express-price")).toBeVisible();
+            await expect(
+                page.getByPlaceholder(
+                    "Откуда — адрес точки A"
+                )
+            ).toBeVisible();
 
-        await expect(page.locator(".exo-btnPrimary")).toHaveText("Создать заказ");
-    });
+            await expect(
+                page.getByPlaceholder(
+                    "Куда — адрес точки B"
+                )
+            ).toBeVisible();
+
+            await goToExpressStep(page, 3);
+
+            await expect(
+                page.locator("#express-price")
+            ).toBeVisible();
+
+            await expect(dialog)
+                .toContainText(
+                    "Оплата исполнителю наличными"
+                );
+
+            await goToExpressStep(page, 4);
+
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Создать заказ",
+                    exact: true,
+                })
+            ).toBeVisible();
+        }
+    );
 
     test("по умолчанию выбран тип Такси", async ({ page }) => {
         await expect(page.locator(".exo-typeBtn.isActive")).toContainText("Такси");
-        await expect(page.locator(".exo-pill--type")).toContainText("Такси");
-        await expect(page.locator(".exo-pill--type svg")).toHaveCount(1);
+        await expect(page.locator(".exo-typeBtn.isActive")).toHaveCount(1);
+        await expect(page.locator(".exo-typeBtn.isActive svg")).toHaveCount(1);
     });
 
     test("переключает тип на Курьер и обратно", async ({ page }) => {
         await clickCourierType(page);
 
         await expect(page.locator(".exo-typeBtn.isActive")).toContainText("Курьер");
-        await expect(page.locator(".exo-pill--type")).toContainText("Курьер");
-        await expect(page.locator(".exo-pill--type svg")).toHaveCount(1);
+        await expect(page.locator(".exo-typeBtn.isActive")).toHaveCount(1);
+        await expect(page.locator(".exo-typeBtn.isActive svg")).toHaveCount(1);
 
         await clickTaxiType(page);
 
@@ -398,6 +567,8 @@ test.describe("CreateExpressOrder", () => {
     });
 
     test("показывает адресные подсказки для точки A и выбирает адрес", async ({ page }) => {
+        await goToExpressStep(page, 2);
+
         const fromInput = page.getByPlaceholder("Откуда — адрес точки A");
 
         await fromInput.fill("Пушкина 1");
@@ -414,6 +585,8 @@ test.describe("CreateExpressOrder", () => {
     });
 
     test("показывает адресные подсказки для точки B и выбирает адрес", async ({ page }) => {
+        await goToExpressStep(page, 2);
+
         const toInput = page.getByPlaceholder("Куда — адрес точки B");
 
         await toInput.fill("Кирова 10");
@@ -442,41 +615,95 @@ test.describe("CreateExpressOrder", () => {
     });
 
     test("позволяет вручную указать цену", async ({ page }) => {
+        await goToExpressStep(page, 3);
+
         const priceInput = page.locator("#express-price");
+
+        await expect(priceInput).toBeVisible();
 
         await priceInput.fill("650");
 
         await expect(priceInput).toHaveValue("650");
     });
 
-    test("открывает и показывает дополнительные опции такси", async ({ page }) => {
-        await page.getByRole("button", { name: /Дополнительно/i }).click();
+    test("показывает и позволяет выбирать дополнительные опции такси", async ({ page }) => {
+        await goToExpressStep(page, 1);
 
-        await expect(page.getByText("Опции:")).toBeVisible();
-        await expect(page.getByText("Перевозка пассажиров")).toBeVisible();
-        await expect(page.getByText("Перевозка детей")).toBeVisible();
-        await expect(page.getByText("Перевозка животных")).toBeVisible();
-        await expect(page.getByText("Между городами")).toBeVisible();
+        await expect(
+            page.getByText("Что перевозим?", { exact: false })
+        ).toBeVisible();
 
-        await page.getByRole("button", { name: /Перевозка животных/i }).click();
+        for (const name of [
+            "Перевозка пассажиров",
+            "Перевозка детей",
+            "Перевозка животных",
+            "Между городами",
+        ]) {
+            await expect(
+                page.getByRole("button", {
+                    name,
+                    exact: true,
+                })
+            ).toBeVisible();
+        }
 
-        await expect(page.locator(".exo-chip.selected")).toContainText("Перевозка животных");
+        const animals = page.getByRole("button", {
+            name: "Перевозка животных",
+            exact: true,
+        });
+
+        await animals.click();
+
+        await expect(animals).toHaveAttribute(
+            "aria-pressed",
+            "true"
+        );
+
+        await expect(animals).toHaveClass(/selected/);
+
+        await animals.click();
+
+        await expect(animals).toHaveAttribute(
+            "aria-pressed",
+            "false"
+        );
     });
 
     test("для курьера показывает курьерские дополнительные опции", async ({ page }) => {
         await clickCourierType(page);
 
-        await page.getByRole("button", { name: /Дополнительно/i }).click();
+        await expect(
+            page.getByText("Что доставляем?", { exact: false })
+        ).toBeVisible();
 
-        await expect(page.getByText("Цветы")).toBeVisible();
-        await expect(page.getByText("Еда/продукты")).toBeVisible();
-        await expect(page.getByText("Документы")).toBeVisible();
+        for (const name of [
+            "Цветы",
+            "Еда/продукты",
+            "Документы",
+        ]) {
+            await expect(
+                page.getByRole("button", {
+                    name,
+                    exact: true,
+                })
+            ).toBeVisible();
+        }
+
+        await expect(
+            page.getByRole("button", {
+                name: "Перевозка пассажиров",
+                exact: true,
+            })
+        ).toHaveCount(0);
     });
 
     test("позволяет заполнить комментарий", async ({ page }) => {
-        await page.getByRole("button", { name: /Дополнительно/i }).click();
+        await goToExpressStep(page, 3);
 
-        const comment = page.getByPlaceholder("Комментарий (домофон, подъезд, позвонить заранее)…");
+        const comment = page.getByRole("textbox", {
+            name: "Комментарий к экспресс-заказу",
+            exact: true,
+        });
 
         await comment.fill("Подъезд 2, позвонить за 5 минут");
 
@@ -484,8 +711,17 @@ test.describe("CreateExpressOrder", () => {
     });
 
     test("показывает блок статуса маршрута", async ({ page }) => {
-        await expect(page.locator(".exo-note")).toBeVisible();
-        await expect(page.getByRole("button", { name: /Показать маршрут/i })).toBeVisible();
+        await goToExpressStep(page, 2);
+
+        await expect(
+            page.locator(".exo-note")
+        ).toBeVisible();
+
+        await expect(
+            page.getByRole("button", {
+                name: /Показать маршрут/i,
+            })
+        ).toBeVisible();
     });
 
     test("кнопка Показать маршрут становится активной после выбора двух точек", async ({ page }) => {
@@ -597,11 +833,28 @@ test.describe("CreateExpressOrder", () => {
 
         await fillValidExpressOrder(page);
 
-        await page.getByRole("button", { name: /Дополнительно/i }).click();
-        await page.getByRole("button", { name: /Документы/i }).click();
-        await page
-            .getByPlaceholder("Комментарий (домофон, подъезд, позвонить заранее)…")
-            .fill("Передать документы лично в руки");
+// Маршрут и цена уже заполнены.
+// Возвращаемся к дополнительным параметрам заказа.
+        await goToExpressStep(page, 1);
+
+        const documents = page.getByRole("button", {
+            name: "Документы",
+            exact: true,
+        });
+
+        await documents.click();
+
+        await expect(documents).toHaveAttribute(
+            "aria-pressed",
+            "true"
+        );
+
+        await goToExpressStep(page, 3);
+
+        await page.getByRole("textbox", {
+            name: "Комментарий к экспресс-заказу",
+            exact: true,
+        }).fill("Передать документы лично в руки");
 
         await clickCreateExpressOrder(page);
 
@@ -663,4 +916,233 @@ test.describe("CreateExpressOrder", () => {
             }
         );
     });
+
+    test(
+        "подставляет точку А из сохранённого местоположения профиля",
+        async ({ page }) => {
+            await openExpressPage(page, {
+                profileBody: {
+                    ...testUser,
+
+                    locationAddress:
+                        "Симферополь, улица Пушкина, 1",
+
+                    locationLat:
+                        44.9521,
+
+                    locationLng:
+                        34.1024,
+                },
+            });
+
+            await goToExpressStep(page, 2);
+
+            await expect(
+                page.locator("#express-from")
+            ).toHaveValue(
+                "Симферополь, улица Пушкина, 1"
+            );
+
+            await expect(
+                page.locator("#express-to")
+            ).toHaveValue("");
+
+            await expect(
+                page.getByText(
+                    "Местоположение из профиля"
+                )
+            ).toBeVisible();
+        }
+    );
+
+    test(
+        "позволяет использовать сохранённые адреса для обеих точек",
+        async ({ page }) => {
+            await goToExpressStep(page, 2);
+
+            await page.getByRole("button", {
+                name: "Откуда: Дом",
+                exact: true,
+            }).click();
+
+            await page.getByRole("button", {
+                name: "Куда: Работа",
+                exact: true,
+            }).click();
+
+            await expect(
+                page.locator("#express-from")
+            ).toHaveValue(
+                savedAddresses[0].address
+            );
+
+            await expect(
+                page.locator("#express-to")
+            ).toHaveValue(
+                savedAddresses[1].address
+            );
+
+            await expect(
+                page.locator(".exo-note")
+            ).toContainText(
+                /7[.,]8 км/
+            );
+        }
+    );
+
+    test(
+        "меняет местами адреса А и Б",
+        async ({ page }) => {
+            await goToExpressStep(page, 2);
+
+            await page.getByRole("button", {
+                name: "Откуда: Дом",
+            }).click();
+
+            await page.getByRole("button", {
+                name: "Куда: Работа",
+                exact: true,
+            }).click();
+
+            await page.getByRole("button", {
+                name: "Поменять точки А и Б местами",
+            }).click();
+
+            await expect(
+                page.locator("#express-from")
+            ).toHaveValue(
+                savedAddresses[1].address
+            );
+
+            await expect(
+                page.locator("#express-to")
+            ).toHaveValue(
+                savedAddresses[0].address
+            );
+        }
+    );
+
+    test(
+        "сохраняет выбранную опцию при переходах между шагами",
+        async ({ page }) => {
+            await clickCourierType(page);
+
+            await page.getByRole("button", {
+                name: "Документы",
+                exact: true,
+            }).click();
+
+            await goToExpressStep(page, 2);
+
+            await goToExpressStep(page, 1);
+
+            await expect(
+                page.getByRole("button", {
+                    name: "Документы",
+                    exact: true,
+                })
+            ).toHaveAttribute(
+                "aria-pressed",
+                "true"
+            );
+        }
+    );
+
+    test(
+        "сохраняет комментарий на третьем шаге",
+        async ({ page }) => {
+            await goToExpressStep(page, 3);
+
+            await page.getByRole("textbox", {
+                name: "Комментарий к экспресс-заказу",
+            }).fill("Позвонить заранее");
+
+            await goToExpressStep(page, 4);
+
+            await expect(
+                page.getByText(
+                    "Позвонить заранее",
+                    {
+                        exact: true,
+                    }
+                )
+            ).toBeVisible();
+
+            await page.getByRole("button", {
+                name: "Изменить комментарий",
+                exact: true,
+            }).click();
+
+            await expect(
+                page.getByRole("textbox", {
+                    name: "Комментарий к экспресс-заказу",
+                })
+            ).toHaveValue(
+                "Позвонить заранее"
+            );
+        }
+    );
+
+    test(
+        "компактный мастер не требует вертикальной прокрутки на обычном смартфоне",
+        async ({ page }) => {
+            await page.setViewportSize({
+                width: 390,
+                height: 844,
+            });
+
+            await goToExpressStep(page, 2);
+
+            await page.getByRole("button", {
+                name: "Откуда: Дом",
+            }).click();
+
+            await page.getByRole("button", {
+                name: "Куда: Работа",
+                exact: true,
+            }).click();
+
+            await goToExpressStep(page, 3);
+
+            await page.locator("#express-price")
+                .fill("700");
+
+            await page.getByRole("textbox", {
+                name: "Комментарий к экспресс-заказу",
+            }).fill("Подъезд 2");
+
+            for (const step of [1, 2, 3, 4]) {
+                const dialog =
+                    await goToExpressStep(
+                        page,
+                        step
+                    );
+
+                const body =
+                    dialog.locator(
+                        ".cc-sheet__body"
+                    );
+
+                await expect.poll(
+                    async () =>
+                        body.evaluate(
+                            (element) =>
+                                element.scrollHeight -
+                                element.clientHeight
+                        )
+                ).toBeLessThanOrEqual(4);
+
+                await expect(
+                    dialog.getByRole("button", {
+                        name:
+                            step === 4
+                                ? "Создать заказ"
+                                : "Далее",
+
+                        exact: true,
+                    })
+                ).toBeInViewport();
+            }
+        }
+    );
 });

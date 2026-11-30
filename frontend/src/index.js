@@ -1,6 +1,15 @@
 import React, { Suspense, lazy, useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom/client';
-import { BrowserRouter as Router, Routes, Route, useNavigate } from 'react-router-dom';
+import {
+    BrowserRouter as Router,
+    Routes,
+    Route,
+    useNavigate,
+    useLocation,
+} from "react-router-dom";
+import {
+    getOrderComposerBackground,
+} from "./components/OrderWizard";
 import Modal from "react-modal";
 import { useAuth } from "./utils/authContext";
 import {initPushNotifications, consumePendingPushNavigation,} from "./utils/pushNotifications";
@@ -18,10 +27,19 @@ import { ensureUserAccessToken } from "./utils/userSession";
 import {resyncPushRegistration,} from "./utils/pushNotifications";
 import { disconnectSocket } from "./socketClient";
 import "./utils/axiosInstance";
+
+import "./styles/designTokens.css";
 import "./styles/global.css";
 import "./styles/darkTheme.css";
 import "./styles/NotificationsDark.css";
+import "./styles/ui.css";
+import "./styles/CompletionModern.css";
+import "./styles/SupportPhoneLink.css";
+import "./styles/InfoPage.css";
+import "./styles/InfoPageDark.css";
+
 import PublicOfferGate from "./components/PublicOfferGate";
+import LoadingState from "./components/ui/LoadingState";
 
 Modal.setAppElement('#root');
 
@@ -77,9 +95,10 @@ function AuthBootGate({ children }) {
 
     if (loading) {
         return (
-            <div className="app-loading">
-                Восстанавливаем сессию CargoCamp...
-            </div>
+            <LoadingState
+                fullPage
+                title="Восстанавливаем сессию CargoCamp..."
+            />
         );
     }
 
@@ -237,6 +256,11 @@ function SessionLifecycle() {
 
 function App() {
     const navigate = useNavigate();
+
+    const location = useLocation();
+
+    const orderComposerBackground =
+        getOrderComposerBackground(location);
     const shownToastKeysRef = useRef(new Map());
 
     const getOrderTargetPath = (payload = {}) => {
@@ -564,8 +588,13 @@ function App() {
                             </div>
                         }
                     >
-                        <Routes>
-                            <Route path="/" element={<StartPage />} />
+                            <Routes
+                                location={
+                                    orderComposerBackground ||
+                                    location
+                                }
+                            >
+                                <Route path="/" element={<StartPage />} />
                             <Route path="/register" element={<RegisterPage />} />
                             <Route path="/login" element={<LoginPage />} />
                             <Route path="/profile" element={<ProfilePage />} />
@@ -584,7 +613,19 @@ function App() {
                             <Route path="/info" element={<InfoPage />} />
                             <Route path="/support" element={<SupportChatPage />} />
                         </Routes>
+                            {orderComposerBackground && (
+                                <Routes>
+                                    <Route
+                                        path="/create-order"
+                                        element={<CreateOrderPage />}
+                                    />
 
+                                    <Route
+                                        path="/express"
+                                        element={<CreateExpressOrder />}
+                                    />
+                                </Routes>
+                            )}
                         <BottomMenu />
 
                         <ToastContainer

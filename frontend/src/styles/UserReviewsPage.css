@@ -1,401 +1,386 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap");
+/* CargoCamp — modern user reviews */
 
-* { box-sizing: border-box; }
-body { margin: 0; font-family: "Inter", sans-serif; -webkit-font-smoothing: antialiased; }
+.reviewsPage,
+.reviewsPageState {
+    box-sizing: border-box;
+    min-height: 100dvh;
+    background: var(--cc-bg);
+    color: var(--cc-text);
+    font-family: var(--cc-font-family);
+}
 
 .reviewsPage {
-    min-height: 100vh;
-    padding: 22px;
-    padding-bottom: 110px;
-
-    background:
-            radial-gradient(1100px 520px at 10% 0%, rgba(59,130,246,0.20), transparent 60%),
-            radial-gradient(900px 520px at 90% 20%, rgba(99,102,241,0.18), transparent 58%),
-            radial-gradient(700px 420px at 55% 95%, rgba(14,165,233,0.12), transparent 55%),
-            linear-gradient(to bottom right, #e8f0ff, #ffffff);
-
-    color: #0f172a;
     display: flex;
     justify-content: center;
     align-items: flex-start;
+
+    padding: 18px 14px;
+    padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
 }
 
-.reviewsWrap {
+.reviewsPage--ios {
+    padding-top: calc(18px + env(safe-area-inset-top, 0px));
+}
+
+.reviewsPage .reviewsWrap {
     width: 100%;
-    max-width: 860px;
+    max-width: 760px;
+    min-width: 0;
+    margin: 0 auto;
 }
 
-.reviewsPageState {
-    padding: 22px;
-    text-align: center;
-    color: rgba(15, 23, 42, 0.72);
-    font-weight: 700;
-}
-
-.reviewsPageState.error {
-    color: rgba(220, 38, 38, 0.95);
-}
-
-.reviewsTop {
-    border-radius: 26px;
-    padding: 18px 18px 20px;
-
-    border: 1px solid rgba(255,255,255,0.46);
-    background: rgba(255,255,255,0.52);
-    backdrop-filter: blur(20px) saturate(200%);
-    -webkit-backdrop-filter: blur(20px) saturate(200%);
-
-    box-shadow:
-            0 26px 70px rgba(15, 23, 42, 0.12),
-            0 1px 0 rgba(255,255,255,0.26) inset;
-
-    position: relative;
-    overflow: hidden;
-}
-
-.reviewsTop::before {
-    content: "";
-    position: absolute;
-    inset: -2px;
-    pointer-events: none;
-    background:
-            radial-gradient(900px 260px at 12% 0%, rgba(255,255,255,0.62), transparent 52%),
-            radial-gradient(720px 220px at 85% 8%, rgba(255,255,255,0.38), transparent 54%),
-            linear-gradient(180deg, rgba(255,255,255,0.18), transparent 55%);
-    opacity: 0.75;
-}
-
-.backBtn {
-    border: 1px solid rgba(255,255,255,0.45);
-    background: rgba(255,255,255,0.55);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    padding: 10px 12px;
-    border-radius: 14px;
-    cursor: pointer;
-    font-weight: 800;
-    color: rgba(15, 23, 42, 0.78);
-    position: relative;
-    z-index: 1;
-}
-
-.backBtn:hover {
-    transform: translateY(-1px);
-}
-
-.titleRow {
-    margin-top: 12px;
+.reviewsPage .reviewsTop {
     display: flex;
-    align-items: center;
-    gap: 10px;
-    position: relative;
-    z-index: 1;
-}
-
-.title {
-    margin: 0;
-    font-size: 1.55rem;
-    font-weight: 800;
-    letter-spacing: -0.02em;
-    color: rgba(15, 23, 42, 0.96);
-}
-
-.countPill {
-    min-width: 34px;
-    height: 28px;
-    padding: 0 10px;
-    border-radius: 999px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-
-    background: rgba(255,255,255,0.55);
-    border: 1px solid rgba(255,255,255,0.45);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-
-    color: rgba(15, 23, 42, 0.75);
-    font-weight: 800;
-}
-
-.userCard {
-    margin-top: 12px;
-    display: flex;
-    justify-content: space-between;
+    flex-direction: column;
     gap: 12px;
-    align-items: center;
 
-    padding: 14px 14px;
-    border-radius: 18px;
-
-    border: 1px solid rgba(255,255,255,0.44);
-    background: rgba(255,255,255,0.50);
-
-    backdrop-filter: blur(18px) saturate(190%);
-    -webkit-backdrop-filter: blur(18px) saturate(190%);
-
-    box-shadow:
-            0 18px 46px rgba(15, 23, 42, 0.09),
-            0 1px 0 rgba(255,255,255,0.22) inset;
-
-    position: relative;
-    z-index: 1;
-}
-
-.userName {
-    font-weight: 800;
-    color: rgba(15, 23, 42, 0.92);
-    letter-spacing: -0.01em;
-}
-
-.userMeta {
-    margin-top: 4px;
-    color: rgba(15, 23, 42, 0.62);
-    font-weight: 700;
-    font-size: 0.9rem;
-}
-
-.ratingBox {
-    text-align: right;
-    min-width: 160px;
-}
-
-.ratingValue {
-    font-size: 1.35rem;
-    font-weight: 900;
-    color: rgba(15, 23, 42, 0.90);
-}
-
-.ratingHint {
-    margin-top: 4px;
-    font-size: 0.82rem;
-    color: rgba(15, 23, 42, 0.58);
-    font-weight: 700;
-}
-
-.viewOrdersBtn {
-    margin-top: 12px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-
-    padding: 11px 14px;
-    border-radius: 14px;
-    text-decoration: none;
-
-    font-weight: 800;
-    font-size: 0.92rem;
-    color: rgba(255,255,255,0.96);
-
-    border: 1px solid rgba(255,255,255,0.28);
-    background: linear-gradient(135deg, rgba(59,130,246,0.96), rgba(99,102,241,0.96));
-
-    box-shadow:
-            0 18px 40px rgba(59,130,246,0.22),
-            0 1px 0 rgba(255,255,255,0.18) inset;
-
-    transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.2s ease;
-    position: relative;
-    z-index: 1;
-}
-
-.viewOrdersBtn:hover {
-    transform: translateY(-2px);
-    box-shadow:
-            0 22px 56px rgba(59,130,246,0.26),
-            0 1px 0 rgba(255,255,255,0.20) inset;
-    filter: saturate(1.05);
-}
-
-.reviewsList {
-    list-style: none;
     padding: 0;
-    margin: 14px 0 0;
+    margin: 0 0 14px;
 
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-    gap: 12px;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
 }
 
-.reviewCard {
-    border-radius: 18px;
-    padding: 14px 14px;
+.reviewsPage .backBtn {
+    align-self: flex-start;
 
-    border: 1px solid rgba(255,255,255,0.44);
-    background: rgba(255,255,255,0.50);
+    min-height: 38px;
+    padding: 8px 12px;
 
-    backdrop-filter: blur(18px) saturate(190%);
-    -webkit-backdrop-filter: blur(18px) saturate(190%);
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
 
-    box-shadow:
-            0 18px 46px rgba(15, 23, 42, 0.09),
-            0 1px 0 rgba(255,255,255,0.22) inset;
+    border: 1px solid var(--cc-border);
+    border-radius: 11px;
 
-    transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.2s ease;
-    position: relative;
-    overflow: hidden;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
 }
 
-.reviewCard::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: radial-gradient(760px 200px at 10% 0%, rgba(255,255,255,0.55), transparent 55%);
-    opacity: 0.55;
-}
-
-.reviewCard:hover {
-    transform: translateY(-2px);
-    background: rgba(255,255,255,0.62);
-    box-shadow:
-            0 22px 56px rgba(15, 23, 42, 0.11),
-            0 1px 0 rgba(255,255,255,0.24) inset;
-}
-
-.reviewHeader {
+.reviewsPage .titleRow {
     display: flex;
+    align-items: center;
     justify-content: space-between;
     gap: 10px;
-    align-items: flex-start;
-    position: relative;
-    z-index: 1;
 }
 
-.reviewHeader .left {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
+.reviewsPage .title {
+    margin: 0;
+    color: var(--cc-text);
+
+    font-size: 25px;
+    font-weight: 700;
+    letter-spacing: -.035em;
 }
 
-.orderPill,
-.datePill {
+.reviewsPage .countPill {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    padding: 7px 10px;
-    border-radius: 999px;
-    border: 1px solid rgba(15, 23, 42, 0.10);
-    background: rgba(255,255,255,0.55);
-    font-weight: 800;
-    font-size: 0.82rem;
-    color: rgba(15, 23, 42, 0.80);
+    justify-content: center;
+
+    min-width: 30px;
+    height: 30px;
+    padding: 0 9px;
+
+    background: var(--cc-surface-soft);
+    color: var(--cc-muted);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 20px;
+
+    font-size: 12px;
 }
 
-.reviewHeader .right {
+.reviewsPage .userCard {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 12px;
+    min-width: 0;
+
+    padding: 15px;
+    margin: 0;
+
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 18px;
+}
+
+.reviewsPage .userMain {
+    flex: 1;
+    min-width: 0;
+}
+
+.reviewsPage .userName {
+    color: var(--cc-text);
+    font-size: 17px;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+
+.reviewsPage .userMeta {
+    margin-top: 5px;
+    color: var(--cc-muted);
+    font-size: 11px;
+}
+
+.reviewsPage .ratingBox {
+    min-width: 0;
     text-align: right;
+    flex-shrink: 0;
 }
 
-.score {
-    font-weight: 900;
-    color: rgba(15, 23, 42, 0.90);
-    font-size: 1.1rem;
-}
-
-.reviewText {
-    margin-top: 10px;
-    position: relative;
-    z-index: 1;
-    line-height: 1.55;
-    color: rgba(15, 23, 42, 0.78);
-    font-size: 0.93rem;
-    white-space: pre-wrap;
-}
-
-.reviewText.muted {
-    color: rgba(15, 23, 42, 0.55);
+.reviewsPage .ratingValue {
+    color: var(--cc-text);
+    font-size: 28px;
     font-weight: 700;
+    font-variant-numeric: tabular-nums;
 }
 
-.reviewFooter {
-    margin-top: 10px;
-    position: relative;
-    z-index: 1;
-    color: rgba(15, 23, 42, 0.58);
-    font-weight: 800;
-    font-size: 0.82rem;
+.reviewsPage .ratingHint {
+    margin-top: 5px;
+    color: var(--cc-muted);
+    font-size: 10px;
 }
 
-.stars {
+.reviewsPage .stars {
     display: inline-flex;
-    gap: 2px;
+    gap: 3px;
     line-height: 1;
 }
 
-.star {
-    font-size: 0.95rem;
-    color: rgba(15, 23, 42, 0.20);
+.reviewsPage .stars .star {
+    color: var(--cc-border-strong);
+    font-size: 15px;
 }
 
-.star.on {
-    color: rgba(245, 158, 11, 0.95);
+.reviewsPage .stars .star.on {
+    color: var(--cc-warning);
+    text-shadow: none;
 }
 
-.emptyState {
-    margin-top: 14px;
-    border-radius: 18px;
+.reviewsPage .viewOrdersBtn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    min-height: 46px;
+    padding: 10px 12px;
+
+    color: var(--cc-on-primary);
+    background: var(--cc-primary);
+
+    border: 1px solid var(--cc-primary);
+    border-radius: 13px;
+
+    font-size: 13px;
+    font-weight: 650;
+    text-decoration: none;
+}
+
+.reviewsPage .viewOrdersBtn:hover {
+    background: var(--cc-primary-hover);
+}
+
+.reviewsPage .reviewsList {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+
+    gap: 10px;
+
+    padding: 0;
+    margin: 0;
+
+    list-style: none;
+}
+
+.reviewsPage .reviewCard {
+    min-width: 0;
     padding: 14px;
 
-    border: 1px solid rgba(255,255,255,0.44);
-    background: rgba(255,255,255,0.50);
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
 
-    backdrop-filter: blur(18px) saturate(190%);
-    -webkit-backdrop-filter: blur(18px) saturate(190%);
+    border: 1px solid var(--cc-border);
+    border-radius: 17px;
 
-    color: rgba(15, 23, 42, 0.68);
-    font-weight: 800;
+    box-shadow: none;
+}
+
+.reviewsPage .reviewHeader {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.reviewsPage .reviewHeader .left {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.reviewsPage .reviewHeader .right {
+    text-align: right;
+    flex-shrink: 0;
+}
+
+.reviewsPage .orderPill,
+.reviewsPage .datePill {
+    padding: 0;
+    color: var(--cc-muted);
+    background: transparent;
+    border: 0;
+    font-size: 11px;
+    font-weight: 500;
+}
+
+.reviewsPage .score {
+    margin-bottom: 4px;
+    color: var(--cc-text);
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.reviewsPage .reviewText {
+    margin-top: 12px;
+
+    color: var(--cc-text);
+    font-size: 14px;
+    line-height: 1.55;
+
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.reviewsPage .reviewText.muted {
+    color: var(--cc-muted);
+    font-size: 13px;
+}
+
+.reviewsPage .reviewFooter {
+    margin-top: 12px;
+    padding-top: 10px;
+
+    color: var(--cc-muted);
+    border-top: 1px solid var(--cc-border);
+
+    font-size: 11px;
+}
+
+.reviewsPage .emptyState {
+    padding: 24px 14px;
+
+    color: var(--cc-muted);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 17px;
+
+    font-size: 13px;
     text-align: center;
 }
 
-@media (max-width: 640px) {
+.reviewsPageState {
+    padding: 24px;
+    text-align: center;
+}
+
+.reviewsPageState.error {
+    color: var(--cc-danger);
+}
+
+@media (max-width: 360px) {
     .reviewsPage {
-        padding: 16px;
-        padding-bottom: 110px;
+        padding-left: 10px;
+        padding-right: 10px;
     }
 
-    .reviewsTop {
-        border-radius: 20px;
-        padding: 16px 14px 18px;
+    .reviewsPage .userCard {
+        padding: 12px;
     }
 
-    .title {
-        font-size: 1.25rem;
-    }
-
-    .userCard {
-        flex-direction: column;
-        align-items: flex-start;
-    }
-
-    .ratingBox {
-        text-align: left;
-        min-width: auto;
-    }
-
-    .viewOrdersBtn {
-        width: 100%;
-    }
-
-    .reviewsList {
-        grid-template-columns: 1fr;
-        gap: 10px;
+    .reviewsPage .stars .star {
+        font-size: 13px;
     }
 }
 
-/* ===== iOS safe-area for UserReviewsPage ===== */
 
-.reviewsPage--ios {
-    padding-top: calc(18px + env(safe-area-inset-top, 0px)) !important;
-    padding-bottom: calc(130px + env(safe-area-inset-bottom, 0px)) !important;
+/* CargoCamp — embedded executor reviews */
+
+html .cc-executor-reviews-sheet .reviewsPage--embedded {
+    width: 100%;
+    min-height: 0;
+    height: auto;
+    padding: 0;
+
+    background: transparent;
+    color: var(--cc-text);
 }
 
-.reviewsPage--ios .reviewsTop {
-    margin-top: 0;
+html .cc-executor-reviews-sheet .reviewsPageState--embedded {
+    min-height: 0;
+    height: auto;
+    padding: 24px 12px;
+    background: transparent;
 }
 
-@media (max-width: 640px) {
-    .reviewsPage--ios {
-        padding-top: calc(18px + env(safe-area-inset-top, 0px)) !important;
-        padding-bottom: calc(130px + env(safe-area-inset-bottom, 0px)) !important;
-    }
+.cc-executor-reviews-sheet .reviewsTop {
+    margin-bottom: 12px;
+}
+
+.cc-executor-reviews-sheet .userCard {
+    padding: 12px;
+    border-radius: 16px;
+}
+
+.cc-executor-reviews-sheet .reviewCard {
+    padding: 12px;
+    border-radius: 15px;
+}
+
+.cc-executor-reviews-sheet .reviewFooter {
+    margin-top: 9px;
+    padding-top: 8px;
+}
+
+html .cc-my-orders-modern .cc-executor-reviews-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+
+    min-width: 0;
+    min-height: 36px;
+    padding: 8px 11px;
+
+    border: 1px solid var(--cc-border);
+    border-radius: 10px;
+
+    background: var(--cc-surface);
+    color: var(--cc-text);
+
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+
+    cursor: pointer;
+}
+
+html .cc-my-orders-modern
+.cc-executor-reviews-button > svg:first-child {
+    margin-right: 0;
+    color: var(--cc-warning);
+}
+
+html .cc-my-orders-modern
+.cc-executor-reviews-button:active {
+    background: var(--cc-surface-soft);
 }

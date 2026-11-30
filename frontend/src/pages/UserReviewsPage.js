@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import axiosInstance from "../utils/axiosInstance";
+import { useAuth } from "../utils/authContext";
 import "../styles/UserReviewsPage.css";
 import "../styles/UserReviewsPageDark.css";
 
@@ -17,8 +18,23 @@ const Stars = ({ value = 0 }) => {
     );
 };
 
-const UserReviewsPage = () => {
-    const { userId } = useParams();
+const UserReviewsPage = ({
+    embedded = false,
+    targetUserId,
+}) => {
+    const { userId: routeUserId } = useParams();
+
+    const userId =
+        embedded ? targetUserId : routeUserId;
+    const { user: currentUser } = useAuth();
+
+    const currentUserId =
+        currentUser?.id || currentUser?.userId;
+
+    const isOwnPage =
+        Boolean(currentUserId) &&
+        String(currentUserId) === String(userId);
+
     const navigate = useNavigate();
 
     const platform = useMemo(() => {
@@ -80,6 +96,8 @@ const UserReviewsPage = () => {
     }, [userId]);
 
     useEffect(() => {
+        if (embedded) return undefined;
+
         const onPullToRefresh = async (e) => {
             try {
                 await fetchReviewsData({ silent: true });
@@ -95,21 +113,51 @@ const UserReviewsPage = () => {
         };
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [userId]);
+    }, [userId, embedded]);
 
-    if (loading) return <div className="reviewsPageState">Загрузка...</div>;
-    if (error) return <div className="reviewsPageState error">Ошибка: {error}</div>;
+    const stateClassName = embedded
+        ? "reviewsPageState reviewsPageState--embedded"
+        : "reviewsPageState";
+
+    if (loading) {
+        return (
+            <div className={stateClassName} role="status">
+                Загрузка...
+            </div>
+        );
+    }
+
+    if (error) {
+        return (
+            <div className={`${stateClassName} error`} role="alert">
+                Ошибка: {error}
+            </div>
+        );
+    }
 
     return (
-        <div className={`reviewsPage reviewsPage--${platform}`}>
+        <div className={
+            embedded
+                ? "reviewsPage reviewsPage--embedded"
+                : `reviewsPage reviewsPage--${platform}`
+        }>
             <div className="reviewsWrap">
                 <div className="reviewsTop">
-                    <button className="backBtn" onClick={() => navigate(-1)}>← Назад</button>
+                    {!embedded && (
+                        <>
+                            <button
+                                className="backBtn"
+                                onClick={() => navigate(-1)}
+                            >
+                                ← Назад
+                            </button>
 
-                    <div className="titleRow">
-                        <h1 className="title">Отзывы</h1>
-                        <div className="countPill">{reviews.length}</div>
-                    </div>
+                            <div className="titleRow">
+                                <h1 className="title">Отзывы</h1>
+                                <div className="countPill">{reviews.length}</div>
+                            </div>
+                        </>
+                    )}
 
                     <div className="userCard">
                         <div className="userMain">
@@ -120,13 +168,22 @@ const UserReviewsPage = () => {
                         <div className="ratingBox">
                             <div className="ratingValue">{avgRating ? avgRating.toFixed(1) : "—"}</div>
                             <Stars value={avgRating} />
-                            <div className="ratingHint">средняя по отзывам</div>
+                            <div className="ratingHint">
+                                {embedded
+                                    ? `Всего отзывов: ${reviews.length}`
+                                    : "средняя по отзывам"}
+                            </div>
                         </div>
                     </div>
 
-                    <Link to={`/user-orders/${userId}`} className="viewOrdersBtn">
-                        Посмотреть заказы пользователя
-                    </Link>
+                    {!embedded && !isOwnPage && (
+                        <Link
+                            to={`/user-orders/${userId}`}
+                            className="viewOrdersBtn"
+                        >
+                            Посмотреть заказы пользователя
+                        </Link>
+                    )}
                 </div>
 
                 {reviews.length > 0 ? (

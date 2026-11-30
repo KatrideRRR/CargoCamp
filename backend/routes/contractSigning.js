@@ -1,3 +1,7 @@
+const {
+    isOrderPriceLocked,
+} = require("../services/orderPriceLockService");
+
 
 const express = require("express");
 const crypto = require("crypto");
@@ -55,6 +59,16 @@ const {
     maskPhone,
     sendSignatureSms,
 } = require("../services/signatureSmsService");
+
+const fs = require("node:fs/promises");
+const path = require("node:path");
+
+const { contractsRoot } =
+    require("../config/storagePaths");
+
+const {
+    generatePepActivationDocument,
+} = require("../services/pepActivationDocumentService");
 
 const router = express.Router();
 
@@ -205,6 +219,21 @@ async function getContext(id, userId, transaction, lock) {
         ...(lock ? { lock: transaction.LOCK.UPDATE } : {}),
     });
 
+    if (contract?.type === "pep_activation") {
+        if (
+            contract.orderId != null ||
+            Number(contract.ownerUserId) !== userId
+        ) {
+            throw fail(404, "Документ не найден");
+        }
+
+        return {
+            contract,
+            order: null,
+            partyRole: "applicant",
+        };
+    }
+
     if (
         !contract ||
         ![
@@ -252,6 +281,9 @@ async function assertDocumentReadyForSigning(
 ) {
     const { contract, order } = ctx;
 
+    if (contract.type === "pep_activation") {
+        return;
+    }
 
     if (contract.type === "verified_addendum") {
         if (
@@ -265,8 +297,7 @@ async function assertDocumentReadyForSigning(
         }
 
         if (
-            Array.isArray(order.completedBy) &&
-            order.completedBy.length > 0
+            isOrderPriceLocked(order)
         ) {
             throw fail(
                 409,
@@ -526,6 +557,79 @@ async function prerequisites(ctx, userId, transaction) {
         { transaction }
     );
 
+    if (ctx.contract.type === "pep_activation") {
+        const identity = await activeIdentity(
+            userId,
+            transaction
+        );
+
+        const agreement =
+            await ElectronicSignatureAgreement.findOne({
+                where: {
+                    userId,
+                    jurisdiction: policy.jurisdiction,
+                    policyCode: policy.code,
+                    policyVersion: policy.version,
+                },
+                transaction,
+            });
+
+        if (!identity || !agreement) {
+            throw fail(
+                403,
+                "Требуется проверка личности и принятие правил ПЭП"
+            );
+        }
+
+        if (!safeHashEqual(
+            agreement.policySha256,
+            policy.sha256
+        )) {
+            throw fail(409, "Редакция правил изменилась");
+        }
+
+        const snapshot = ctx.contract.metadata || {};
+
+        if (
+            String(snapshot.verificationId) !==
+                String(identity.id) ||
+            String(snapshot.agreementId) !==
+                String(agreement.id) ||
+            !safeHashEqual(
+                snapshot.policySha256,
+                policy.sha256
+            )
+        ) {
+            throw fail(
+                409,
+                "Данные заявления изменились. Сформируйте новое заявление."
+            );
+        }
+
+        const user = await User.findByPk(userId, {
+            transaction,
+        });
+
+        const enrollment = await getActivePepEnrollment({
+            userId,
+            policy,
+            phone: user?.phone,
+            verification: identity,
+            transaction,
+            lock: Boolean(transaction),
+        });
+
+        if (enrollment) {
+            throw fail(409, "ПЭП уже активирована");
+        }
+
+        return {
+            policy,
+            identity,
+            agreement,
+        };
+    }
+
     const [customerIdentity, executorIdentity, agreement] =
         await Promise.all([
             activeIdentity(ctx.order.creatorId, transaction),
@@ -708,6 +812,315 @@ function requireUnsigned(contract) {
 /*
  * GET /api/contracts/signing/:contractId/status
  */
+
+/*
+ * GET /api/contracts/signing/pep-status
+ *
+ * Статус ПЭП авторизованного пользователя.
+ */
+
+
+
+router.post("/pep-activation/document", async (req, res) => {
+    try {
+        requireSigningEnabled();
+
+        const userId = Number(req.user.id);
+
+        const contract = await sequelize.transaction(
+            async transaction => {
+                const user = await User.findByPk(userId, {
+                    transaction,
+                    lock: transaction.LOCK.UPDATE,
+                });
+
+                if (!user) {
+                    throw fail(401, "Пользователь не найден");
+                }
+
+                const policy = getSignaturePolicy();
+
+                await requireArchivedSignaturePolicy(
+                    policy,
+                    { transaction }
+                );
+
+                const phone = normalizePhone(user.phone);
+
+                const identity = await activeIdentity(
+                    userId,
+                    transaction
+                );
+
+                const agreement =
+                    await ElectronicSignatureAgreement.findOne({
+                        where: {
+                            userId,
+                            jurisdiction: policy.jurisdiction,
+                            policyCode: policy.code,
+                            policyVersion: policy.version,
+                        },
+                        transaction,
+                    });
+
+                if (
+                    !identity ||
+                    !agreement ||
+                    !safeHashEqual(
+                        agreement.policySha256,
+                        policy.sha256
+                    )
+                ) {
+                    throw fail(
+                        403,
+                        "Подтвердите личность и примите правила ПЭП"
+                    );
+                }
+
+                const active = await getActivePepEnrollment({
+                    userId,
+                    policy,
+                    phone,
+                    verification: identity,
+                    transaction,
+                    lock: true,
+                });
+
+                if (active) {
+                    throw fail(409, "ПЭП уже активирована");
+                }
+
+                const previous = await Contract.findOne({
+                    where: {
+                        ownerUserId: userId,
+                        type: "pep_activation",
+                        status: "draft",
+                        supersededAt: null,
+                    },
+                    order: [["id", "DESC"]],
+                    transaction,
+                });
+
+                if (previous) {
+                    const snapshot = previous.metadata || {};
+
+                    if (
+                        String(snapshot.verificationId) ===
+                            String(identity.id) &&
+                        String(snapshot.agreementId) ===
+                            String(agreement.id) &&
+                        safeHashEqual(
+                            snapshot.policySha256,
+                            policy.sha256
+                        )
+                    ) {
+                        await assertVerifiedPdfIntegrity(
+                            previous
+                        );
+
+                        return previous;
+                    }
+                }
+
+                const recentCount = await Contract.count({
+                    where: {
+                        ownerUserId: userId,
+                        type: "pep_activation",
+                        createdAt: {
+                            [Op.gte]: new Date(
+                                Date.now() - WINDOW_MS
+                            ),
+                        },
+                    },
+                    transaction,
+                });
+
+                if (recentCount >= 3) {
+                    throw fail(
+                        429,
+                        "Слишком много заявлений. Повторите позже."
+                    );
+                }
+
+                const snapshot = {
+                    userId,
+                    documentNumber:
+                        "CC-PEP-" + crypto.randomUUID(),
+                    verificationId: String(identity.id),
+                    agreementId: String(agreement.id),
+                    generatedAt: new Date().toISOString(),
+                    policyVersion: policy.version,
+                    policySha256: policy.sha256,
+                };
+
+                const document =
+                    await generatePepActivationDocument(
+                        snapshot
+                    );
+
+                const saved = await Contract.create({
+                    orderId: null,
+                    ownerUserId: userId,
+                    type: "pep_activation",
+                    version: 1,
+                    status: "draft",
+                    documentNumber: snapshot.documentNumber,
+                    jurisdiction: policy.jurisdiction,
+                    templateCode: "pep_activation",
+                    templateVersion: "2",
+                    storageKey: document.storageKey,
+                    documentHash: document.documentHash,
+                    metadata: snapshot,
+                }, { transaction });
+
+                await ContractEvent.create({
+                    contractId: saved.id,
+                    actorUserId: userId,
+                    actorRole: "applicant",
+                    eventType: "document_created",
+                    eventAt: new Date(),
+                    metadata: {
+                        documentHash: saved.documentHash,
+                        policyVersion: policy.version,
+                    },
+                }, { transaction });
+
+                return saved;
+            }
+        );
+
+        return res.json({
+            success: true,
+            contractId: String(contract.id),
+            documentNumber: contract.documentNumber,
+            documentHash: contract.documentHash,
+        });
+
+    } catch (error) {
+        return respondError(res, error);
+    }
+});
+
+router.get("/pep-activation/document/:id", async (req, res) => {
+    try {
+        const userId = Number(req.user.id);
+
+        const ctx = await getContext(
+            req.params.id,
+            userId
+        );
+
+        if (ctx.contract.type !== "pep_activation") {
+            throw fail(404, "Документ не найден");
+        }
+
+        await assertVerifiedPdfIntegrity(ctx.contract);
+
+        const pdf = await fs.readFile(
+            path.join(
+                contractsRoot,
+                ctx.contract.storageKey
+            )
+        );
+
+        res.setHeader("Content-Type", "application/pdf");
+
+        res.setHeader(
+            "Content-Disposition",
+            'inline; filename="CargoCamp-PEP.pdf"'
+        );
+
+        return res.send(pdf);
+
+    } catch (error) {
+        return respondError(res, error);
+    }
+});
+
+router.get("/pep-status", async (req, res) => {
+    try {
+        const userId = Number(req.user.id);
+        const policy = getSignaturePolicy();
+
+        await requireArchivedSignaturePolicy(policy);
+
+        const [user, verification, agreement] =
+            await Promise.all([
+                User.findByPk(userId, {
+                    attributes: ["phone"],
+                }),
+
+                activeIdentity(userId),
+
+                ElectronicSignatureAgreement.findOne({
+                    where: {
+                        userId,
+                        jurisdiction: policy.jurisdiction,
+                        policyCode: policy.code,
+                        policyVersion: policy.version,
+                    },
+                }),
+            ]);
+
+        const accepted = Boolean(agreement) &&
+            safeHashEqual(
+                agreement.policySha256,
+                policy.sha256
+            );
+
+        let phone = null;
+
+        try {
+            phone = normalizePhone(user?.phone);
+        } catch {
+            // Отсутствие действующего номера.
+        }
+
+        const enrollment =
+            accepted && verification && phone
+                ? await getActivePepEnrollment({
+                    userId,
+                    policy,
+                    phone,
+                    verification,
+                })
+                : null;
+
+        const enabled =
+            signingEnabled() &&
+            Boolean(process.env.SMS_RU_API_ID) &&
+            /^[a-f0-9]{64}$/i.test(
+                process.env.SIGNATURE_OTP_SECRET_HEX || ""
+            );
+
+        return res.json({
+            success: true,
+
+            enabled,
+            accepted,
+
+            identityVerified: Boolean(verification),
+            phoneAvailable: Boolean(phone),
+
+            maskedPhone:
+                phone ? maskPhone(phone) : null,
+
+            active: Boolean(enrollment),
+
+            activatedAt:
+                enrollment?.activatedAt || null,
+
+            expiresAt:
+                enrollment?.expiresAt || null,
+
+            policyVersion: policy.version,
+        });
+
+    } catch (error) {
+        return respondError(res, error);
+    }
+});
+
 router.get("/:contractId/status", async (req, res) => {
     try {
         const userId = Number(req.user.id);
@@ -779,10 +1192,13 @@ router.get("/:contractId/status", async (req, res) => {
                 policy.sha256
             );
 
-        const identities = await Promise.all([
-            activeIdentity(ctx.order.creatorId),
-            activeIdentity(ctx.order.executorId),
-        ]);
+        const identities =
+            ctx.contract.type === "pep_activation"
+                ? [await activeIdentity(userId)]
+                : await Promise.all([
+                    activeIdentity(ctx.order.creatorId),
+                    activeIdentity(ctx.order.executorId),
+                ]);
 
         const identitiesValid =
             identities.every(Boolean);
@@ -796,6 +1212,7 @@ router.get("/:contractId/status", async (req, res) => {
 
 
         const myIdentity =
+            ctx.contract.type === "pep_activation" ||
             ctx.partyRole === "creator"
                 ? identities[0]
                 : identities[1];
@@ -811,11 +1228,14 @@ router.get("/:contractId/status", async (req, res) => {
         const recentSession =
             await hasRecentSigningSession(req);
 
-        const signingMethod = pepEnrollment
-            ? recentSession
-                ? "click"
-                : "reauth"
-            : "sms";
+        const signingMethod =
+            ctx.contract.type === "pep_activation"
+                ? "sms"
+                : pepEnrollment
+                    ? recentSession
+                        ? "click"
+                        : "reauth"
+                    : "sms";
 
 
         const pending = await SignatureChallenge.findOne({
@@ -1271,7 +1691,10 @@ router.post("/:contractId/confirm-code", async (req, res) => {
 
                 const user = await User.findByPk(
                     userId,
-                    { transaction }
+                    {
+                        transaction,
+                        lock: transaction.LOCK.UPDATE,
+                    }
                 );
 
                 const phone = normalizePhone(user?.phone);
@@ -1517,6 +1940,39 @@ router.post("/:contractId/confirm-code", async (req, res) => {
                 );
 
 
+                if (ctx.contract.type === "pep_activation") {
+                    ctx.contract.status = "fully_signed";
+                    ctx.contract.fullySignedAt = now;
+                    ctx.contract.finalizedAt = now;
+
+                    await ctx.contract.save({
+                        transaction
+                    });
+
+                    await ContractEvent.create({
+                        contractId: ctx.contract.id,
+                        actorUserId: userId,
+                        actorRole: "applicant",
+                        eventType: "signature_confirmed",
+                        eventAt: now,
+                        metadata: {
+                            challengeId: String(challenge.id),
+                            documentHash:
+                                ctx.contract.documentHash,
+                            fullySigned: true,
+                        },
+                    }, { transaction });
+
+                    return {
+                        success: true,
+                        fullySigned: true,
+                        contractStatus: "fully_signed",
+                        pepActivated: true,
+                        pepExpiresAt,
+                        addendumApplied: false,
+                    };
+                }
+
                 const { fullySigned } =
                     await getDocumentSignatureState({
                         ContractSignature,
@@ -1572,10 +2028,7 @@ router.post("/:contractId/confirm-code", async (req, res) => {
                         !orderForUpdate ||
                         orderForUpdate.status !== "active" ||
                         orderForUpdate.paymentType !== "cash" ||
-                        (
-                            Array.isArray(orderForUpdate.completedBy) &&
-                            orderForUpdate.completedBy.length > 0
-                        ) ||
+                        isOrderPriceLocked(orderForUpdate) ||
                         Number(orderForUpdate.finalPriceKopecks) !==
                         Number(change.basePriceKopecks)
                     ) {
@@ -1742,6 +2195,13 @@ router.post("/:contractId/click-sign", async (req, res) => {
             req.params.contractId,
             userId
         );
+
+        if (before.contract.type === "pep_activation") {
+            throw fail(
+                403,
+                "Для активации ПЭП требуется SMS"
+            );
+        }
 
         requireUnsigned(before.contract);
 
@@ -1960,10 +2420,7 @@ router.post("/:contractId/click-sign", async (req, res) => {
                         !updatedOrder ||
                         updatedOrder.status !== "active" ||
                         updatedOrder.paymentType !== "cash" ||
-                        (
-                            Array.isArray(updatedOrder.completedBy) &&
-                            updatedOrder.completedBy.length > 0
-                        ) ||
+                        isOrderPriceLocked(updatedOrder) ||
                         Number(updatedOrder.finalPriceKopecks) !==
                         Number(change.basePriceKopecks)
                     ) {

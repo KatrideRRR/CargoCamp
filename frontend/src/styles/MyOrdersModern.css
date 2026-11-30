@@ -1,0 +1,214 @@
+/* CargoCamp — My orders */
+
+html .cc-my-orders-modern {
+    color: var(--cc-text);
+    background: var(--cc-surface);
+
+    min-height: 100dvh;
+
+    box-sizing: border-box;
+}
+
+.cc-my-orders-modern h1 {
+    margin: 0;
+
+    font-size: 25px;
+    font-weight: 700;
+
+    letter-spacing: -0.035em;
+}
+
+.cc-my-orders-modern .cc-my-order-card {
+    display: block;
+
+    min-width: 0;
+
+    padding: 14px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 20px;
+
+    box-shadow: none;
+
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+/* Адрес */
+
+.cc-my-order-address {
+    display: flex;
+    align-items: center;
+
+    gap: 9px;
+
+    min-width: 0;
+
+    padding: 10px 0;
+
+    color: var(--cc-text);
+
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.cc-my-order-address > svg {
+    flex-shrink: 0;
+
+    color: var(--cc-muted);
+}
+
+.cc-my-order-address > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* Отклики исполнителей */
+
+.cc-my-order-requests-title {
+    display: flex;
+    align-items: center;
+
+    gap: 7px;
+
+    min-width: 0;
+
+    color: var(--cc-text);
+
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.cc-my-order-requests-title > svg {
+    flex-shrink: 0;
+
+    color: var(--cc-primary);
+}
+
+html .cc-my-order-card
+.cc-my-order-request-count {
+    display: inline-flex;
+
+    align-items: center;
+    justify-content: center;
+
+    min-width: 25px;
+    height: 25px;
+
+    padding: 0 7px;
+
+    color: var(--cc-on-primary);
+    background: var(--cc-primary);
+
+    border: 0;
+    border-radius: 20px;
+
+    font-size: 12px;
+    font-weight: 700;
+
+    font-variant-numeric: tabular-nums;
+}
+
+/* Создание заказа */
+
+.cc-my-orders-modern button > svg {
+    flex-shrink: 0;
+
+    vertical-align: middle;
+}
+
+.cc-my-orders-modern button > svg:first-child {
+    margin-right: 4px;
+}
+
+/* Шторки действий */
+
+.cc-my-order-sheet-content {
+    display: flex;
+    flex-direction: column;
+
+    align-items: center;
+
+    gap: 12px;
+
+    padding: 6px 6px 12px;
+
+    color: var(--cc-text);
+
+    text-align: center;
+}
+
+.cc-my-order-sheet-content > strong {
+    font-size: 17px;
+    font-weight: 650;
+
+    overflow-wrap: anywhere;
+}
+
+.cc-my-order-sheet-content p {
+    margin: 0;
+
+    color: var(--cc-muted);
+
+    font-size: 14px;
+    line-height: 1.55;
+}
+
+.cc-my-order-sheet-icon {
+    display: grid;
+
+    place-items: center;
+
+    width: 70px;
+    height: 70px;
+
+    color: var(--cc-primary);
+    background: var(--cc-primary-soft);
+
+    border-radius: 23px;
+}
+
+.cc-my-order-sheet-icon--danger {
+    color: #ef4444;
+
+    background: rgba(239, 68, 68, 0.1);
+}
+
+.cc-my-order-sheet-time {
+    padding: 10px;
+
+    color: var(--cc-text);
+
+    font-size: 24px;
+    font-weight: 700;
+
+    font-variant-numeric: tabular-nums;
+}
+
+.cc-my-order-sheet-actions {
+    display: flex;
+    flex-direction: column;
+
+    gap: 8px;
+}
+
+@media (max-width: 380px) {
+    html .cc-my-orders-modern
+    .cc-my-order-card {
+        padding: 11px;
+
+        border-radius: 17px;
+    }
+
+    .cc-my-order-requests-title {
+        font-size: 12px;
+    }
+
+    .cc-my-order-requests-title > svg {
+        width: 17px;
+        height: 17px;
+    }
+}

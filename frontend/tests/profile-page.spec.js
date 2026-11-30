@@ -449,9 +449,7 @@ async function openProfilePage(page, options = {}) {
         throw new Error("ProfilePage редиректит на /login. Fake JWT не применился.");
     }
 
-    await expect(page.locator(".profile-title")).toHaveText("Профиль", {
-        timeout: 15000,
-    });
+    await expectProfileLoaded(page);
 }
 
 async function clickByDom(page, selector, textIncludes) {
@@ -472,73 +470,165 @@ async function clickByDom(page, selector, textIncludes) {
     });
 }
 
+async function openProfileSheet(
+    page,
+    rowName,
+    dialogName
+) {
+    await page.getByRole("button", {
+        name: rowName,
+    }).click();
+
+    const dialog = page.getByRole("dialog", {
+        name: dialogName,
+        exact: true,
+    });
+
+    await expect(dialog).toBeVisible();
+
+    return dialog;
+}
+
+async function openIdentitySheet(page) {
+    return openProfileSheet(
+        page,
+        /^Подтверждение личности/,
+        "Подтверждение личности"
+    );
+}
+
+async function openBenefitsSheet(page) {
+    return openProfileSheet(
+        page,
+        /^Социальные льготы/,
+        "Социальные льготы"
+    );
+}
+
+async function expectProfileLoaded(page) {
+    await expect(
+        page.getByRole("heading", {
+            name: "Профиль",
+            exact: true,
+        })
+    ).toBeVisible();
+}
+
 test.describe("ProfilePage", () => {
     test.beforeEach(async ({ page }) => {
         await openProfilePage(page);
     });
 
-    test("отображает страницу профиля", async ({ page }) => {
-        await expect(page.locator(".profile-page")).toBeVisible();
+    test(
+        "отображает страницу профиля",
+        async ({ page }) => {
+            await expectProfileLoaded(page);
 
-        await expect(page.locator(".profile-title")).toHaveText("Профиль");
-        await expect(page.locator(".profile-subtitle")).toHaveText(
-            "Управление аккаунтом и оплатой"
-        );
+            await expect(
+                page.locator(".profile-page")
+            ).toBeVisible();
 
-        await expect(page.locator(".header-mini-name")).toHaveText("testuser");
-        await expect(page.locator(".header-mini-pill")).toContainText("4.2");
-    });
+            const account = page.locator(
+                ".cc-profile-account"
+            );
+
+            await expect(
+                account.getByRole("heading", {
+                    name: "testuser",
+                    exact: true,
+                })
+            ).toBeVisible();
+
+            await expect(account)
+                .toContainText("ID: 123");
+
+            await expect(account)
+                .toContainText("Рейтинг: 4.2");
+        }
+    );
 
     test(
         "пользователь может зарегистрировать запрос удаления аккаунта",
         async ({ page }) => {
-            await openProfilePage(page);
+            let submittedBody = null;
+            let submittedCalls = 0;
 
-            await page.getByRole(
-                "button",
-                {
-                    name: "Удалить аккаунт",
-                    exact: true,
+            await page.route(
+                "**/api/account-deletion/request",
+                async (route) => {
+                    submittedCalls += 1;
+
+                    submittedBody =
+                        route.request()
+                            .postDataJSON();
+
+                    await route.fulfill({
+                        status: 200,
+
+                        json: {
+                            success: true,
+                            requested: true,
+                        },
+                    });
                 }
-            ).click();
+            );
 
-            await page.getByLabel(
+            const dialog = await openProfileSheet(
+                page,
+                "Удалить аккаунт",
+                "Удаление аккаунта"
+            );
+
+            const password = dialog.getByLabel(
                 "Пароль аккаунта",
                 {
                     exact: true,
                 }
-            ).fill("test-password");
+            );
 
-            await page.getByLabel(
-                "Я подтверждаю запрос на удаление аккаунта."
-            ).check();
+            const checkbox = dialog.getByRole(
+                "checkbox",
+                {
+                    name: "Я подтверждаю запрос на удаление аккаунта.",
+                }
+            );
 
-            const requestPromise =
-                page.waitForRequest(
-                    (request) =>
-                        request.url().includes(
-                            "/api/account-deletion/request"
-                        ) &&
-                        request.method() === "POST"
-                );
-
-            await page.getByRole(
+            const submit = dialog.getByRole(
                 "button",
                 {
                     name: "Подтвердить удаление",
                     exact: true,
                 }
-            ).click();
+            );
 
-            const request =
-                await requestPromise;
+            await expect(submit)
+                .toBeDisabled();
 
-            expect(
-                request.postDataJSON()
-            ).toEqual({
+            await password.fill(
+                "test-password"
+            );
+
+            await expect(submit)
+                .toBeDisabled();
+
+            await checkbox.check();
+
+            await expect(submit)
+                .toBeEnabled();
+
+            await submit.click();
+
+            await expect.poll(
+                () => submittedCalls
+            ).toBe(1);
+
+            expect(submittedBody).toEqual({
                 password: "test-password",
                 confirmed: true,
             });
+
+            await expect(dialog)
+                .not.toBeVisible();
 
             await expect(
                 page.getByText(
@@ -547,6 +637,139 @@ test.describe("ProfilePage", () => {
                         exact: true,
                     }
                 )
+            ).toBeVisible();
+
+            await expect(
+                page.getByRole("button", {
+                    name: "Удалить аккаунт",
+                    exact: true,
+                })
+            ).toHaveCount(0);
+        }
+    );
+
+    test(
+        "отмена удаления аккаунта очищает пароль и согласие",
+        async ({ page }) => {
+            let submittedCalls = 0;
+
+            await page.route(
+                "**/api/account-deletion/request",
+                async (route) => {
+                    submittedCalls += 1;
+
+                    await route.fulfill({
+                        json: {
+                            success: true,
+                            requested: true,
+                        },
+                    });
+                }
+            );
+
+            let dialog = await openProfileSheet(
+                page,
+                "Удалить аккаунт",
+                "Удаление аккаунта"
+            );
+
+            await dialog.getByLabel(
+                "Пароль аккаунта",
+                {
+                    exact: true,
+                }
+            ).fill("test-password");
+
+            await dialog.getByRole("checkbox", {
+                name: /Я подтверждаю запрос/,
+            }).check();
+
+            await dialog.getByRole("button", {
+                name: "Отмена",
+                exact: true,
+            }).click();
+
+            await expect(dialog)
+                .not.toBeVisible();
+
+            expect(submittedCalls).toBe(0);
+
+            dialog = await openProfileSheet(
+                page,
+                "Удалить аккаунт",
+                "Удаление аккаунта"
+            );
+
+            await expect(
+                dialog.getByLabel(
+                    "Пароль аккаунта",
+                    {
+                        exact: true,
+                    }
+                )
+            ).toHaveValue("");
+
+            await expect(
+                dialog.getByRole("checkbox", {
+                    name: /Я подтверждаю запрос/,
+                })
+            ).not.toBeChecked();
+
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Подтвердить удаление",
+                    exact: true,
+                })
+            ).toBeDisabled();
+        }
+    );
+
+    test(
+        "не позволяет отправить запрос удаления без проверки статуса",
+        async ({ page }) => {
+            await page.route(
+                "**/api/account-deletion/status",
+                async (route) => {
+                    await route.fulfill({
+                        status: 503,
+
+                        json: {
+                            message: "Сервис недоступен",
+                        },
+                    });
+                }
+            );
+
+            await page.reload({
+                waitUntil: "domcontentloaded",
+            });
+
+            await expectProfileLoaded(page);
+
+            const dialog = await openProfileSheet(
+                page,
+                "Удалить аккаунт",
+                "Удаление аккаунта"
+            );
+
+            await expect(
+                dialog.getByRole("alert")
+            ).toContainText(
+                "Не удалось проверить статус удаления"
+            );
+
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Подтвердить удаление",
+                    exact: true,
+                })
+            ).toHaveCount(0);
+
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Повторить проверку",
+                    exact: true,
+                })
             ).toBeVisible();
         }
     );
@@ -577,14 +800,41 @@ test.describe("ProfilePage", () => {
         await expect(page.locator(".profile-page")).toHaveClass(/profile-page--android/);
     });
 
-    test("показывает identity-блок пользователя", async ({ page }) => {
-        await expect(page.locator(".identity-name")).toHaveText("testuser");
-        await expect(page.locator(".identity-main")).toContainText("ID: 123");
-        await expect(page.locator(".identity-main")).toContainText("Рейтинг: 4.2");
+    test(
+        "показывает данные пользователя и аватар",
+        async ({ page }) => {
+            const account = page.locator(
+                ".cc-profile-account"
+            );
 
-        await expect(page.locator(".profile-avatar")).toBeVisible();
-        await expect(page.locator(".profile-avatar")).toHaveAttribute("src", /avatar_123\.jpg/);
-    });
+            await expect(account).toBeVisible();
+
+            await expect(
+                account.getByRole("heading", {
+                    name: "testuser",
+                    exact: true,
+                })
+            ).toBeVisible();
+
+            await expect(account)
+                .toContainText("ID: 123");
+
+            await expect(account)
+                .toContainText("Рейтинг: 4.2");
+
+            const avatar = account.getByRole("img", {
+                name: "Аватар",
+                exact: true,
+            });
+
+            await expect(avatar).toBeVisible();
+
+            await expect(avatar).toHaveAttribute(
+                "src",
+                /avatar_123\.jpg$/
+            );
+        }
+    );
 
     test("если аватара нет, показывает placeholder с первой буквой", async ({ page }) => {
         await openProfilePage(page, {
@@ -594,93 +844,487 @@ test.describe("ProfilePage", () => {
             },
         });
 
-        await expect(page.locator(".profile-avatar-placeholder")).toHaveText("T");
+        await expect(page.locator(
+            ".cc-profile-account__avatar > span"
+        )).toHaveText("T");
     });
 
-    test("кнопка Поддержка ведёт на /support", async ({ page }) => {
-        await page.getByRole("button", { name: /Поддержка/i }).click();
+    test("открывает поддержку внутри профиля", async ({ page }) => {
+        await page.getByRole("button", {
+            name: /Поддержка/i,
+        }).click();
 
-        await expect(page).toHaveURL(/\/support/);
-    });
-
-    test("показывает привязанную карту", async ({ page }) => {
-        const paymentsCard = page.locator(".profile-finance-card")
-
-        await expect(paymentsCard).toContainText("Привязана");
-        await expect(paymentsCard).toContainText("VISA");
-        await expect(paymentsCard).toContainText("•••• 1234");
-
-        await expect(
-            paymentsCard.getByRole("button", { name: "Отвязать" })
-        ).toBeVisible();
-    });
-
-    test("если карта не привязана, показывает кнопку Привязать карту", async ({ page }) => {
-        await openProfilePage(page, {
-            profileBody: profileWithoutCard,
+        const dialog = page.getByRole("dialog", {
+            name: "Поддержка CargoCamp",
+            exact: true,
         });
 
-        const paymentsCard =page.locator(".profile-finance-card")
+        await expect(dialog).toBeVisible();
 
-        await expect(paymentsCard.getByRole("button", { name: /Привязать карту/ })).toBeVisible();
+        await expect(page).toHaveURL(/\/profile/);
+
+        await dialog.getByRole("button", {
+            name: "Закрыть",
+            exact: true,
+        }).click();
+
+        await expect(dialog).not.toBeVisible();
+
+        await expect(page).toHaveURL(/\/profile/);
     });
 
-    test("открывает подтверждение удаления карты и отменяет", async ({ page }) => {
-        const paymentsCard = page.locator(".profile-finance-card")
+    test(
+        "открывает предложение улучшений в шторке",
+        async ({ page }) => {
+            const dialog = await openProfileSheet(
+                page,
+                /^Предложить идею/,
+                "Предложить улучшение"
+            );
 
-        await paymentsCard.getByRole("button", { name: "Отвязать" }).click();
+            await expect(dialog)
+                .toContainText(
+                    "Бонус за полезную идею"
+                );
 
-        await expect(page.locator(".modal-window-compact")).toBeVisible();
-        await expect(page.locator(".modal-window-compact")).toContainText("Удалить карту?");
-        await expect(page.locator(".modal-window-compact")).toContainText("VISA •••• 1234");
+            await expect(
+                dialog.getByRole("textbox", {
+                    name: "Ваше предложение",
+                    exact: true,
+                })
+            ).toBeVisible();
 
-        await page.locator(".modal-window-compact").getByRole("button", { name: "Отмена" }).click();
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Отправить идею",
+                    exact: true,
+                })
+            ).toBeDisabled();
+        }
+    );
 
-        await expect(page.locator(".modal-window-compact")).not.toBeVisible();
-    });
+    test(
+        "отправляет предложение в чат поддержки",
+        async ({ page }) => {
+            let submittedBody = null;
+            let submittedCalls = 0;
 
-    test("удаляет привязанную карту", async ({ page }) => {
-        let unbindCalled = false;
+            await page.route(
+                "**/api/support/messages",
+                async (route) => {
+                    if (
+                        route.request().method() !== "POST"
+                    ) {
+                        await route.fallback();
+                        return;
+                    }
 
-        await page.route("**/api/payments/card/unbind", async (route) => {
-            unbindCalled = true;
+                    submittedCalls += 1;
 
-            await route.fulfill({
-                status: 200,
-                contentType: "application/json",
-                body: JSON.stringify({
-                    success: true,
-                }),
+                    submittedBody =
+                        route.request()
+                            .postDataJSON();
+
+                    await route.fulfill({
+                        status: 200,
+
+                        json: {
+                            success: true,
+                        },
+                    });
+                }
+            );
+
+            const dialog = await openProfileSheet(
+                page,
+                /^Предложить идею/,
+                "Предложить улучшение"
+            );
+
+            const input = dialog.getByRole(
+                "textbox",
+                {
+                    name: "Ваше предложение",
+                    exact: true,
+                }
+            );
+
+            const submit = dialog.getByRole(
+                "button",
+                {
+                    name: "Отправить идею",
+                    exact: true,
+                }
+            );
+
+            await input.fill("Тест");
+
+            await expect(submit)
+                .toBeDisabled();
+
+            await input.fill(
+                "Добавьте фильтрацию заказов по времени."
+            );
+
+            await expect(submit)
+                .toBeEnabled();
+
+            await submit.click();
+
+            await expect.poll(
+                () => submittedCalls
+            ).toBe(1);
+
+            expect(submittedBody.text).toContain(
+                "ПРЕДЛОЖЕНИЕ ПО РАЗВИТИЮ CARGOCAMP"
+            );
+
+            expect(submittedBody.text).toContain(
+                "Добавьте фильтрацию заказов по времени."
+            );
+
+            expect(submittedBody.text).toContain(
+                "Платформа: Web"
+            );
+
+            expect(submittedBody.text).toContain(
+                "Пользователь: testuser"
+            );
+
+            expect(submittedBody.text).toContain(
+                "ID пользователя: 123"
+            );
+
+            await expect(dialog)
+                .not.toBeVisible();
+        }
+    );
+
+    test(
+        "при ошибке отправки сохраняет введённое предложение",
+        async ({ page }) => {
+            await page.route(
+                "**/api/support/messages",
+                async (route) => {
+                    await route.fulfill({
+                        status: 503,
+
+                        json: {
+                            message:
+                                "Поддержка временно недоступна",
+                        },
+                    });
+                }
+            );
+
+            const dialog = await openProfileSheet(
+                page,
+                /^Предложить идею/,
+                "Предложить улучшение"
+            );
+
+            const input = dialog.getByRole(
+                "textbox",
+                {
+                    name: "Ваше предложение",
+                    exact: true,
+                }
+            );
+
+            const suggestion =
+                "Добавьте фильтрацию заказов по времени.";
+
+            await input.fill(suggestion);
+
+            await dialog.getByRole("button", {
+                name: "Отправить идею",
+                exact: true,
+            }).click();
+
+            await expect(
+                page.getByText(
+                    "Поддержка временно недоступна",
+                    {
+                        exact: true,
+                    }
+                )
+            ).toBeVisible();
+
+            await expect(dialog)
+                .toBeVisible();
+
+            await expect(input)
+                .toHaveValue(suggestion);
+
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Отправить идею",
+                    exact: true,
+                })
+            ).toBeEnabled();
+        }
+    );
+
+    test(
+        "закрытие предложения очищает черновик",
+        async ({ page }) => {
+            let dialog = await openProfileSheet(
+                page,
+                /^Предложить идею/,
+                "Предложить улучшение"
+            );
+
+            await dialog.getByRole("textbox", {
+                name: "Ваше предложение",
+                exact: true,
+            }).fill(
+                "Тестовое предложение CargoCamp."
+            );
+
+            await dialog.getByRole("button", {
+                name: "Отмена",
+                exact: true,
+            }).click();
+
+            await expect(dialog)
+                .not.toBeVisible();
+
+            dialog = await openProfileSheet(
+                page,
+                /^Предложить идею/,
+                "Предложить улучшение"
+            );
+
+            await expect(
+                dialog.getByRole("textbox", {
+                    name: "Ваше предложение",
+                    exact: true,
+                })
+            ).toHaveValue("");
+        }
+    );
+
+    test(
+        "показывает привязанную карту",
+        async ({ page }) => {
+            const dialog = await openProfileSheet(
+                page,
+                /^Банковские карты/,
+                "Банковские карты"
+            );
+
+            await expect(dialog)
+                .toContainText("VISA");
+
+            await expect(dialog)
+                .toContainText("•••• 1234");
+
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Отвязать",
+                    exact: true,
+                })
+            ).toBeVisible();
+        }
+    );
+
+    test(
+        "показывает отсутствие сохранённых карт",
+        async ({ page }) => {
+            await openProfilePage(page, {
+                profileBody: profileWithoutCard,
             });
-        });
 
-        const paymentsCard = page.locator(".profile-finance-card")
+            const dialog = await openProfileSheet(
+                page,
+                /^Банковские карты/,
+                "Банковские карты"
+            );
 
-        await paymentsCard.getByRole("button", { name: "Отвязать" }).click();
-        await page.locator(".modal-window-compact").getByRole("button", { name: "Удалить карту" }).click();
+            await expect(dialog)
+                .toContainText(
+                    "У вас пока нет сохранённых карт"
+                );
 
-        await expect
-            .poll(() => unbindCalled, {
-                timeout: 10000,
-            })
-            .toBe(true);
+            await expect(
+                dialog.getByRole("button", {
+                    name: /Привязать карту/,
+                })
+            ).toBeVisible();
+        }
+    );
 
-        await expect(page.locator(".modal-window-compact")).not.toBeVisible();
-        await expect(paymentsCard.getByRole("button", { name: /Привязать карту/ })).toBeVisible();
-    });
+    test(
+        "отменяет отвязку без запроса к серверу",
+        async ({ page }) => {
+            let unbindCalls = 0;
 
-    test("показывает задолженность и кнопку оплаты", async ({ page }) => {
-        await openProfilePage(page, {
-            debt: 25000,
-        });
+            await page.route(
+                "**/api/payments/card/unbind",
+                async (route) => {
+                    unbindCalls += 1;
 
-        const paymentsCard = page.locator(".profile-finance-card")
+                    await route.fulfill({
+                        json: { success: true },
+                    });
+                }
+            );
 
-        await expect(paymentsCard.locator(".alert-danger")).toBeVisible();
-        await expect(paymentsCard.locator(".alert-title")).toHaveText("Задолженность по комиссии");
-        await expect(paymentsCard.locator(".alert-text")).toHaveText("250.00 ₽");
-        await expect(paymentsCard.getByRole("button", { name: "Оплатить задолженность" })).toBeVisible();
-    });
+            const dialog = await openProfileSheet(
+                page,
+                /^Банковские карты/,
+                "Банковские карты"
+            );
+
+            await dialog.getByRole("button", {
+                name: "Отвязать",
+                exact: true,
+            }).click();
+
+            const confirmation = page.getByRole(
+                "dialog",
+                {
+                    name: "Отвязать карту",
+                    exact: true,
+                }
+            );
+
+            await expect(confirmation)
+                .toContainText("•••• 1234");
+
+            await confirmation.getByRole("button", {
+                name: "Отмена",
+                exact: true,
+            }).click();
+
+            await expect(
+                page.getByRole("dialog", {
+                    name: "Банковские карты",
+                    exact: true,
+                })
+            ).toBeVisible();
+
+            expect(unbindCalls).toBe(0);
+        }
+    );
+
+    test(
+        "отвязывает карту и обновляет профиль",
+        async ({ page }) => {
+            let unbindCalls = 0;
+
+            await page.route(
+                "**/api/auth/profile",
+                async (route) => {
+                    await route.fulfill({
+                        json:
+                            unbindCalls > 0
+                                ? profileWithoutCard
+                                : profile,
+                    });
+                }
+            );
+
+            await page.route(
+                "**/api/payments/card/unbind",
+                async (route) => {
+                    unbindCalls += 1;
+
+                    await route.fulfill({
+                        json: { success: true },
+                    });
+                }
+            );
+
+            const dialog = await openProfileSheet(
+                page,
+                /^Банковские карты/,
+                "Банковские карты"
+            );
+
+            await dialog.getByRole("button", {
+                name: "Отвязать",
+                exact: true,
+            }).click();
+
+            await page.getByRole("dialog", {
+                name: "Отвязать карту",
+                exact: true,
+            }).getByRole("button", {
+                name: "Отвязать карту",
+                exact: true,
+            }).click();
+
+            await expect.poll(
+                () => unbindCalls
+            ).toBe(1);
+
+            const updatedDialog = page.getByRole(
+                "dialog",
+                {
+                    name: "Банковские карты",
+                    exact: true,
+                }
+            );
+
+            await expect(updatedDialog)
+                .toContainText(
+                    "У вас пока нет сохранённых карт"
+                );
+        }
+    );
+
+    test(
+        "показывает задолженность и кнопку оплаты",
+        async ({ page }) => {
+            await openProfilePage(page, {
+                debt: 25000,
+            });
+
+            const dialog = await openProfileSheet(
+                page,
+                /^Задолженность/,
+                "Задолженность"
+            );
+
+            await expect(dialog)
+                .toContainText("250.00 ₽");
+
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Оплатить задолженность",
+                    exact: true,
+                })
+            ).toBeVisible();
+        }
+    );
+
+    test(
+        "открывает шторку при нулевой задолженности",
+        async ({ page }) => {
+            const dialog = await openProfileSheet(
+                page,
+                /^Задолженность/,
+                "Задолженность"
+            );
+
+            await expect(dialog)
+                .toContainText("Задолженности нет");
+
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Оплатить задолженность",
+                })
+            ).toHaveCount(0);
+
+            await dialog.getByRole("button", {
+                name: "Понятно",
+            }).click();
+
+            await expect(dialog)
+                .not.toBeVisible();
+        }
+    );
 
     test("создаёт оплату задолженности и переходит на оплату", async ({ page }) => {
         await openProfilePage(page, {
@@ -689,7 +1333,11 @@ test.describe("ProfilePage", () => {
 
         const paymentNavigation = await mockPaymentNavigation(page);
 
-        const paymentsCard = page.locator(".profile-finance-card")
+        const paymentsCard = await openProfileSheet(
+            page,
+            /^Задолженность/,
+            "Задолженность"
+        );
 
         await paymentsCard
             .getByRole("button", { name: "Оплатить задолженность" })
@@ -709,324 +1357,666 @@ test.describe("ProfilePage", () => {
         );
     });
 
-    test("показывает Premium блок", async ({ page }) => {
-        const premiumCard = page.locator(".profile-card").filter({
-            hasText: "Premium",
-        });
+    test(
+        "показывает тарифы Premium",
+        async ({ page }) => {
+            const dialog = await openProfileSheet(
+                page,
+                /^CargoCamp Premium/,
+                "CargoCamp Premium"
+            );
 
-        await expect(premiumCard).toContainText("Обычный аккаунт");
-        await expect(premiumCard.getByRole("button", { name: "Купить на 7 дней" })).toBeVisible();
-        await expect(premiumCard.getByRole("button", { name: "Купить на 30 дней" })).toBeVisible();
-    });
+            await expect(dialog)
+                .toContainText("Обычный аккаунт");
 
-    test("показывает активный Premium", async ({ page }) => {
-        const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+            await expect(
+                dialog.getByRole("button", {
+                    name: /На 7 дней/,
+                })
+            ).toContainText("2 500 ₽");
 
-        await openProfilePage(page, {
-            profileBody: {
-                ...profile,
-                subscriptionType: "premium",
-                subscriptionExpiresAt: expiresAt,
-            },
-        });
+            await expect(
+                dialog.getByRole("button", {
+                    name: /На 30 дней/,
+                })
+            ).toContainText("9 000 ₽");
+        }
+    );
 
-        const premiumCard = page.locator(".profile-card").filter({
-            hasText: "Premium",
-        });
+    test(
+        "показывает активный Premium",
+        async ({ page }) => {
+            await openProfilePage(page, {
+                profileBody: {
+                    ...profile,
 
-        await expect(premiumCard).toContainText("Премиум активен");
-    });
+                    subscriptionType: "premium",
 
-    test("создаёт оплату Premium на 7 дней и переходит на оплату", async ({ page }) => {
-        const paymentNavigation = await mockPaymentNavigation(page);
+                    subscriptionExpiresAt:
+                        new Date(
+                            Date.now() +
+                            7 * 86400000
+                        ).toISOString(),
+                },
+            });
 
-        await page
-            .getByRole("button", { name: "Купить на 7 дней" })
-            .click();
+            const dialog = await openProfileSheet(
+                page,
+                /^CargoCamp Premium/,
+                "CargoCamp Premium"
+            );
 
-        await expect
-            .poll(() => paymentNavigation.getOpenedUrl(), {
-                timeout: 10000,
-            })
-            .toBe("https://payment.example.test/premium");
+            await expect(dialog)
+                .toContainText("Премиум активен");
+        }
+    );
 
-        await expect(page).toHaveURL(
-            "https://payment.example.test/premium",
-            {
-                timeout: 10000,
+    test(
+        "выбор тарифа не инициирует списание",
+        async ({ page }) => {
+            let paymentCalls = 0;
+
+            for (const endpoint of [
+                "**/api/payments/premium/create",
+                "**/api/tbank-payments/premium/create",
+            ]) {
+                await page.route(
+                    endpoint,
+                    async (route) => {
+                        paymentCalls += 1;
+
+                        await route.fulfill({
+                            json: { success: false },
+                        });
+                    }
+                );
+            }
+
+            const dialog = await openProfileSheet(
+                page,
+                /^CargoCamp Premium/,
+                "CargoCamp Premium"
+            );
+
+            await dialog.getByRole("button", {
+                name: /На 7 дней/,
+            }).click();
+
+            const paymentDialog = page.getByRole(
+                "dialog",
+                {
+                    name: "Оплата Premium",
+                    exact: true,
+                }
+            );
+
+            await expect(paymentDialog)
+                .toContainText("2 500 ₽");
+
+            await expect(paymentDialog)
+                .toContainText("•••• 1234");
+
+            expect(paymentCalls).toBe(0);
+        }
+    );
+
+    for (const provider of [
+        {
+            name: "ЮKassa",
+            endpoint: "**/api/payments/premium/create",
+        },
+        {
+            name: "Т-Банк",
+            endpoint: "**/api/tbank-payments/premium/create",
+        },
+    ]) {
+        test(
+            `оплачивает Premium без привязки через ${provider.name}`,
+            async ({ page }) => {
+                await openProfilePage(page, {
+                    profileBody: profileWithoutCard,
+                });
+
+                const navigation =
+                    await mockPaymentNavigation(page);
+
+                let submittedBody = null;
+
+                await page.route(
+                    provider.endpoint,
+                    async (route) => {
+                        submittedBody =
+                            route.request()
+                                .postDataJSON();
+
+                        await route.fulfill({
+                            json: {
+                                success: true,
+
+                                confirmationUrl:
+                                    "https://payment.example.test/premium",
+                            },
+                        });
+                    }
+                );
+
+                const dialog =
+                    await openProfileSheet(
+                        page,
+                        /^CargoCamp Premium/,
+                        "CargoCamp Premium"
+                    );
+
+                await dialog.getByRole("button", {
+                    name: /На 7 дней/,
+                }).click();
+
+                await page.getByRole("dialog", {
+                    name: "Оплата Premium",
+                    exact: true,
+                }).getByRole("button", {
+                    name: "Оплатить без привязки",
+                    exact: true,
+                }).click();
+
+                const providerDialog =
+                    page.getByRole("dialog", {
+                        name: "Способ оплаты",
+                        exact: true,
+                    });
+
+                await providerDialog
+                    .getByRole("button", {
+                        name: new RegExp(
+                            provider.name
+                        ),
+                    }).click();
+
+                await providerDialog
+                    .getByRole("button", {
+                        name: "Оплатить 2 500 ₽",
+                        exact: true,
+                    }).click();
+
+                await expect.poll(
+                    () => submittedBody
+                ).toEqual({
+                    duration: "7d",
+                    paymentMode: "redirect",
+                });
+
+                await expect.poll(
+                    () => navigation.getOpenedUrl()
+                ).toBe(
+                    "https://payment.example.test/premium"
+                );
             }
         );
-    });
+    }
 
-    test("показывает актуальные секции подтверждений", async ({ page }) => {
-        const card = page.locator(".profile-verification-card");
+    test(
+        "показывает актуальные секции подтверждений",
+        async ({ page }) => {
+            const card = page.locator(
+                ".profile-verification-card"
+            );
 
-        await expect(card).toContainText("Подтверждения и льготы");
+            await expect(card).toBeVisible();
 
-        await expect(
-            card.locator(".cc-identity .verification-panel-title")
-        ).toHaveText("Подтверждение личности");
+            await expect(card).toContainText(
+                "Подтверждения и льготы"
+            );
 
-        await expect(
-            card.locator(".cc-benefits .verification-panel-title")
-        ).toHaveText("Социальные льготы");
+            await expect(
+                card.getByRole("button", {
+                    name: /^Подтверждение личности/,
+                })
+            ).toBeVisible();
 
-        await expect(
-            card.locator(".verification-panel-vehicle")
-        ).toBeVisible();
-    });
+            await expect(
+                card.getByRole("button", {
+                    name: /^Социальные льготы/,
+                })
+            ).toBeVisible();
 
-    test("открывает информацию о подтверждениях", async ({ page }) => {
-        const card = page.locator(".profile-verification-card");
+            await expect(
+                page.getByRole("button", {
+                    name: /^Автомобиль/,
+                })
+            ).toBeVisible();
 
-        await card.getByRole("button", { name: "Подробнее" }).click();
+            await expect(
+                page.getByRole("dialog")
+            ).toHaveCount(0);
+        }
+    );
 
-        const modal = page.locator(".modal-window");
+    test(
+        "открывает информацию о подтверждениях",
+        async ({ page }) => {
+            const dialog = await openProfileSheet(
+                page,
+                "Подробнее о подтверждениях",
+                "О верификации пользователя"
+            );
 
-        await expect(modal).toBeVisible();
-        await expect(modal).toContainText("О верификации пользователя");
+            await expect(dialog).toContainText(
+                "Подтверждение личности"
+            );
 
-        await modal.getByRole("button", { name: "Закрыть" }).click();
+            await expect(dialog).toContainText(
+                "Автомобиль для такси"
+            );
 
-        await expect(modal).not.toBeVisible();
-    });
+            await expect(dialog).toContainText(
+                "Социальные льготы"
+            );
 
-    test("отображает неподтверждённую личность", async ({ page }) => {
-        const identity = page.locator(".cc-identity");
+            await dialog.getByRole("button", {
+                name: "Понятно",
+                exact: true,
+            }).click();
 
-        await expect(
-            identity.locator(".verification-summary-status")
-        ).toHaveText("Не подтверждена");
+            await expect(dialog).not.toBeVisible();
+        }
+    );
 
-        await identity.locator(".verification-panel-head").click();
+    test(
+        "отображает неподтверждённую личность",
+        async ({ page }) => {
+            await expect(
+                page.getByRole("button", {
+                    name: /^Подтверждение личности/,
+                })
+            ).toContainText("Не подтверждена");
 
-        await expect(
-            identity.locator("select")
-        ).toHaveValue("passport_rf");
+            const identity =
+                await openIdentitySheet(page);
 
-        await expect(
-            identity.locator(".cc-identity-submit")
-        ).toBeDisabled();
-    });
+            await expect(
+                identity.locator("select")
+            ).toHaveValue("passport_rf");
 
-    test("для подтверждённой личности скрывает повторную подачу", async ({ page }) => {
-        await openProfilePage(page, {
-            identityBody: {
-                success: true,
-                verification: {
-                    status: "verified",
-                    verifiedAt: "2026-11-01T12:00:00Z",
-                },
-            },
-        });
+            await expect(
+                identity.locator(".cc-identity-submit")
+            ).toBeDisabled();
+        }
+    );
 
-        const identity = page.locator(".cc-identity");
-
-        await expect(
-            identity.locator(".verification-summary-status")
-        ).toHaveText("Подтверждена");
-
-        await identity.locator(".verification-panel-head").click();
-
-        await expect(
-            identity.locator(".cc-identity-form")
-        ).toHaveCount(0);
-    });
-
-    test("при проверке личности блокирует повторную заявку", async ({ page }) => {
-        await openProfilePage(page, {
-            identityBody: {
-                success: true,
-                verification: {
-                    status: "pending",
-                },
-            },
-        });
-
-        const identity = page.locator(".cc-identity");
-
-        await identity.locator(".verification-panel-head").click();
-
-        await expect(identity).toContainText("На проверке");
-
-        await expect(
-            identity.locator(".cc-identity-form")
-        ).toHaveCount(0);
-
-        await expect(
-            identity.locator(".cc-identity-note")
-        ).toContainText("после рассмотрения заявки");
-    });
-
-    test("отклоняет недопустимый файл для проверки личности", async ({ page }) => {
-        const identity = page.locator(".cc-identity");
-
-        await identity.locator(".verification-panel-head").click();
-
-        await identity.locator('input[type="file"]').setInputFiles({
-            name: "document.exe",
-            mimeType: "application/octet-stream",
-            buffer: Buffer.from("invalid-file"),
-        });
-
-        await expect(
-            identity.locator(".cc-identity-error")
-        ).toContainText("Поддерживаются только PDF, JPG и PNG");
-
-        await expect(
-            identity.locator(".cc-identity-submit")
-        ).toBeDisabled();
-    });
-
-    test("отправляет документы личности через multipart API", async ({ page }) => {
-        let submittedBody = null;
-
-        await page.route("**/api/identity/me/apply", async (route) => {
-            submittedBody = route.request().postData();
-
-            await route.fulfill({
-                status: 200,
-                contentType: "application/json",
-                body: JSON.stringify({ success: true }),
-            });
-        });
-
-        const identity = page.locator(".cc-identity");
-
-        await identity.locator(".verification-panel-head").click();
-
-        await identity.locator('input[type="file"]').setInputFiles({
-            name: "passport.jpg",
-            mimeType: "image/jpeg",
-            buffer: Buffer.from("mock-passport"),
-        });
-
-        const submitButton = identity.locator(
-            ".cc-identity-submit"
-        );
-
-        await expect(submitButton).toBeDisabled();
-
-        await identity.getByRole("checkbox", {
-            name: /Подтверждаю, что отправляю свои документы/,
-        }).check();
-
-        await expect(submitButton).toBeDisabled();
-
-        await identity.getByRole("checkbox", {
-            name: /Я ознакомился с отдельным согласием/,
-        }).check();
-
-        await expect(submitButton).toBeEnabled();
-
-        page.once("dialog", (dialog) => dialog.accept());
-
-        await identity.locator(".cc-identity-submit").click();
-
-        await expect
-            .poll(() => submittedBody)
-            .toContain('name="documentType"');
-
-        expect(submittedBody).toContain("passport_rf");
-
-        expect(submittedBody).toContain(
-            'name="consentVersion"'
-        );
-
-        expect(submittedBody).toContain(
-            'name="consentSha256"'
-        );
-
-        expect(submittedBody).toContain(
-            'name="consentConfirmed"'
-        );
-
-        expect(submittedBody).toContain(
-            "2026-11-25"
-        );
-
-        expect(submittedBody).toContain(
-            "a".repeat(64)
-        );
-
-        expect(submittedBody).toMatch(
-            /name="consentConfirmed"\r?\n\r?\ntrue/
-        );
-
-        await expect(
-            identity.locator(".cc-identity-success")
-        ).toContainText("Документы отправлены на проверку");
-    });
-
-    test("отображает статусы подтверждённых и ожидающих льгот", async ({ page }) => {
-        await openProfilePage(page, {
-            benefitsBody: {
-                success: true,
-                benefits: [
-                    {
-                        code: "pension_recipient",
+    test(
+        "для подтверждённой личности скрывает повторную подачу",
+        async ({ page }) => {
+            await openProfilePage(page, {
+                identityBody: {
+                    success: true,
+                    verification: {
                         status: "verified",
+                        verifiedAt: "2026-11-01T12:00:00Z",
                     },
-                    {
-                        code: "disability_status",
+                },
+            });
+
+            await expect(
+                page.getByRole("button", {
+                    name: /^Подтверждение личности/,
+                })
+            ).toContainText("Подтверждена");
+
+            const identity =
+                await openIdentitySheet(page);
+
+            await expect(identity).toContainText(
+                "Личность подтверждена"
+            );
+
+            await expect(
+                identity.locator(".cc-identity-form")
+            ).toHaveCount(0);
+        }
+    );
+
+    test(
+        "при проверке личности блокирует повторную заявку",
+        async ({ page }) => {
+            await openProfilePage(page, {
+                identityBody: {
+                    success: true,
+                    verification: {
                         status: "pending",
                     },
-                ],
-            },
-        });
+                },
+            });
 
-        const section = page.locator(".cc-benefits");
+            const identity =
+                await openIdentitySheet(page);
 
-        await expect(
-            section.locator(".cc-benefits-header-status")
-        ).toHaveText("Подтверждено: 1");
+            await expect(identity)
+                .toContainText("На проверке");
 
-        await section.locator(".cc-benefits-heading").click();
+            await expect(
+                identity.locator(".cc-identity-form")
+            ).toHaveCount(0);
 
-        const pension = section.locator(".cc-benefit-item").filter({
-            hasText: "Пенсионер",
-        });
+            await expect(
+                identity.locator(".cc-identity-note")
+            ).toContainText(
+                "после рассмотрения заявки"
+            );
+        }
+    );
 
-        const disability = section.locator(".cc-benefit-item").filter({
-            hasText: "Льгота по инвалидности",
-        });
+    test(
+        "отклоняет недопустимый файл для проверки личности",
+        async ({ page }) => {
+            const identity =
+                await openIdentitySheet(page);
 
-        await expect(
-            pension.locator(".cc-benefit-status")
-        ).toContainText("Подтверждена");
+            await identity
+                .locator('input[type="file"]')
+                .setInputFiles({
+                    name: "document.exe",
+                    mimeType: "application/octet-stream",
+                    buffer: Buffer.from("invalid-file"),
+                });
 
-        await expect(
-            disability.locator(".cc-benefit-status")
-        ).toContainText("На проверке");
+            await expect(
+                identity.locator(".cc-identity-error")
+            ).toContainText(
+                "Поддерживаются только PDF, JPG и PNG"
+            );
 
-        await expect(
-            pension.locator('input[type="file"]')
-        ).toHaveCount(0);
+            await expect(
+                identity.locator(".cc-identity-submit")
+            ).toBeDisabled();
+        }
+    );
 
-        await expect(
-            disability.locator('input[type="file"]')
-        ).toHaveCount(0);
-    });
+    test(
+        "отправляет документы личности через multipart API",
+        async ({ page }) => {
+            let submittedBody = null;
+            let submittedCalls = 0;
+
+            await page.route(
+                "**/api/identity/me/apply",
+                async (route) => {
+                    submittedCalls += 1;
+
+                    submittedBody =
+                        route.request().postData();
+
+                    await route.fulfill({
+                        status: 200,
+                        json: {
+                            success: true,
+                        },
+                    });
+                }
+            );
+
+            const identity =
+                await openIdentitySheet(page);
+
+            await identity
+                .locator('input[type="file"]')
+                .setInputFiles({
+                    name: "passport.jpg",
+                    mimeType: "image/jpeg",
+                    buffer: Buffer.from("mock-passport"),
+                });
+
+            const submitButton = identity.locator(
+                ".cc-identity-submit"
+            );
+
+            await expect(submitButton)
+                .toBeDisabled();
+
+            await identity.getByRole("checkbox", {
+                name: /Подтверждаю, что отправляю свои документы/,
+            }).check();
+
+            await expect(submitButton)
+                .toBeDisabled();
+
+            await identity.getByRole("checkbox", {
+                name: /Я ознакомился с отдельным согласием/,
+            }).check();
+
+            await expect(submitButton)
+                .toBeEnabled();
+
+            await submitButton.click();
+
+            const confirmation = page.getByRole(
+                "dialog",
+                {
+                    name: "Отправка документов",
+                    exact: true,
+                }
+            );
+
+            await expect(confirmation)
+                .toBeVisible();
+
+            await expect(confirmation)
+                .toContainText("passport.jpg");
+
+            expect(submittedCalls).toBe(0);
+
+            await confirmation.getByRole("button", {
+                name: "Подтвердить отправку",
+                exact: true,
+            }).click();
+
+            await expect.poll(
+                () => submittedCalls
+            ).toBe(1);
+
+            expect(submittedBody).toContain(
+                'name="documentType"'
+            );
+
+            expect(submittedBody).toContain(
+                "passport_rf"
+            );
+
+            expect(submittedBody).toContain(
+                'name="documents"'
+            );
+
+            expect(submittedBody).toContain(
+                'filename="passport.jpg"'
+            );
+
+            expect(submittedBody).toContain(
+                'name="consentVersion"'
+            );
+
+            expect(submittedBody).toContain(
+                'name="consentSha256"'
+            );
+
+            expect(submittedBody).toContain(
+                "2026-11-25"
+            );
+
+            expect(submittedBody).toContain(
+                "a".repeat(64)
+            );
+
+            expect(submittedBody).toMatch(
+                /name="consentConfirmed"\r?\n\r?\ntrue/
+            );
+
+            await expect(
+                page.getByRole("dialog", {
+                    name: "Подтверждение личности",
+                    exact: true,
+                }).locator(".cc-identity-success")
+            ).toContainText(
+                "Документы отправлены на проверку"
+            );
+        }
+    );
+
+    test(
+        "отмена подтверждения личности не отправляет документы",
+        async ({ page }) => {
+            let submittedCalls = 0;
+
+            await page.route(
+                "**/api/identity/me/apply",
+                async (route) => {
+                    submittedCalls += 1;
+
+                    await route.fulfill({
+                        json: {
+                            success: true,
+                        },
+                    });
+                }
+            );
+
+            const identity =
+                await openIdentitySheet(page);
+
+            await identity
+                .locator('input[type="file"]')
+                .setInputFiles({
+                    name: "passport.jpg",
+                    mimeType: "image/jpeg",
+                    buffer: Buffer.from("mock-passport"),
+                });
+
+            await identity.getByRole("checkbox", {
+                name: /Подтверждаю, что отправляю свои документы/,
+            }).check();
+
+            await identity.getByRole("checkbox", {
+                name: /Я ознакомился с отдельным согласием/,
+            }).check();
+
+            await identity
+                .locator(".cc-identity-submit")
+                .click();
+
+            await page.getByRole("dialog", {
+                name: "Отправка документов",
+                exact: true,
+            }).getByRole("button", {
+                name: "Отмена",
+                exact: true,
+            }).click();
+
+            const returnedIdentity =
+                page.getByRole("dialog", {
+                    name: "Подтверждение личности",
+                    exact: true,
+                });
+
+            await expect(
+                returnedIdentity.locator(
+                    ".cc-identity-files"
+                )
+            ).toContainText("passport.jpg");
+
+            expect(submittedCalls).toBe(0);
+
+            await returnedIdentity.getByRole("button", {
+                name: "Закрыть",
+                exact: true,
+            }).click();
+
+            await expect(returnedIdentity)
+                .not.toBeVisible();
+
+            const reopened =
+                await openIdentitySheet(page);
+
+            await expect(
+                reopened.locator(".cc-identity-files")
+            ).toHaveCount(0);
+
+            await expect(
+                reopened.locator(".cc-identity-submit")
+            ).toBeDisabled();
+        }
+    );
+
+    test(
+        "отображает статусы подтверждённых и ожидающих льгот",
+        async ({ page }) => {
+            await openProfilePage(page, {
+                benefitsBody: {
+                    success: true,
+                    benefits: [
+                        {
+                            code: "pension_recipient",
+                            status: "verified",
+                        },
+                        {
+                            code: "disability_status",
+                            status: "pending",
+                        },
+                    ],
+                },
+            });
+
+            await expect(
+                page.getByRole("button", {
+                    name: /^Социальные льготы/,
+                })
+            ).toContainText("Подтверждено: 1");
+
+            const section =
+                await openBenefitsSheet(page);
+
+            const pension = section
+                .locator(".cc-benefit-item")
+                .filter({
+                    hasText: "Пенсионер",
+                });
+
+            const disability = section
+                .locator(".cc-benefit-item")
+                .filter({
+                    hasText: "Льгота по инвалидности",
+                });
+
+            await expect(
+                pension.locator(".cc-benefit-status")
+            ).toContainText("Подтверждена");
+
+            await expect(
+                disability.locator(".cc-benefit-status")
+            ).toContainText("На проверке");
+
+            await expect(
+                pension.locator('input[type="file"]')
+            ).toHaveCount(0);
+
+            await expect(
+                disability.locator('input[type="file"]')
+            ).toHaveCount(0);
+        }
+    );
 
     test(
         "не позволяет загружать документы для временно недоступных льгот",
         async ({ page }) => {
             const section =
-                page.locator(".cc-benefits");
+                await openBenefitsSheet(page);
 
-            await section
-                .locator(".cc-benefits-heading")
-                .click();
+            const disabledPrograms = section
+                .locator(".cc-benefit-item")
+                .filter({
+                    hasText:
+                        /Приём новых заявок временно недоступен/,
+                });
 
-            const disabledPrograms =
-                section.locator(".cc-benefit-item")
-                    .filter({
-                        hasText: /Приём новых заявок временно недоступен/,
-                    });
-
-            await expect(
-                disabledPrograms
-            ).toHaveCount(2);
+            await expect(disabledPrograms)
+                .toHaveCount(2);
 
             await expect(
                 disabledPrograms.locator(
@@ -1040,135 +2030,266 @@ test.describe("ProfilePage", () => {
                 )
             ).toHaveCount(0);
 
-            const pension =
-                section.locator(".cc-benefit-item")
-                    .filter({
-                        hasText: "Пенсионер",
-                    });
+            const pension = section
+                .locator(".cc-benefit-item")
+                .filter({
+                    hasText: "Пенсионер",
+                });
 
             await expect(
-                pension.locator(
-                    'input[type="file"]'
-                )
+                pension.locator('input[type="file"]')
             ).toHaveCount(1);
         }
     );
 
-    test("отправляет документ на социальную льготу", async ({ page }) => {
-        let submittedBody = null;
+    test(
+        "отправляет документ на социальную льготу",
+        async ({ page }) => {
+            let submittedBody = null;
+            let submittedCalls = 0;
 
-        await page.route(
-            "**/api/benefits/me/pension_recipient/apply",
-            async (route) => {
-                submittedBody = route.request().postData();
+            await page.route(
+                "**/api/benefits/me/pension_recipient/apply",
+                async (route) => {
+                    submittedCalls += 1;
 
-                await route.fulfill({
-                    status: 200,
-                    contentType: "application/json",
-                    body: JSON.stringify({ success: true }),
+                    submittedBody =
+                        route.request().postData();
+
+                    await route.fulfill({
+                        status: 200,
+                        json: {
+                            success: true,
+                        },
+                    });
+                }
+            );
+
+            const section =
+                await openBenefitsSheet(page);
+
+            const pension = section
+                .locator(".cc-benefit-item")
+                .filter({
+                    hasText: "Пенсионер",
                 });
-            }
-        );
 
-        const section = page.locator(".cc-benefits");
+            await pension
+                .locator('input[type="file"]')
+                .setInputFiles({
+                    name: "pension.pdf",
+                    mimeType: "application/pdf",
+                    buffer: Buffer.from("mock-pdf"),
+                });
 
-        await section.locator(".cc-benefits-heading").click();
+            const submitButton = pension.locator(
+                ".cc-benefit-submit"
+            );
 
-        const pension = section.locator(".cc-benefit-item").filter({
-            hasText: "Пенсионер",
-        });
+            await expect(submitButton)
+                .toBeDisabled();
 
-        await pension.locator('input[type="file"]').setInputFiles({
-            name: "pension.pdf",
-            mimeType: "application/pdf",
-            buffer: Buffer.from("mock-pdf"),
-        });
+            await pension.getByRole("checkbox", {
+                name: /Я ознакомился с отдельным согласием/,
+            }).check();
 
-        await expect(
-            pension.locator(".cc-benefit-submit")
-        ).toBeDisabled();
+            await expect(submitButton)
+                .toBeEnabled();
 
-        await pension.getByRole("checkbox", {
-            name: /Я ознакомился с отдельным согласием/,
-        }).check();
+            page.once(
+                "dialog",
+                (dialog) => dialog.accept()
+            );
 
-        await expect(
-            pension.locator(".cc-benefit-submit")
-        ).toBeEnabled();
+            await submitButton.click();
 
-        page.once("dialog", (dialog) => dialog.accept());
+            await expect.poll(
+                () => submittedCalls
+            ).toBe(1);
 
-        await pension.locator(".cc-benefit-submit").click();
+            expect(submittedBody).toContain(
+                'name="document"'
+            );
 
-        await expect
-            .poll(() => submittedBody)
-            .toContain('name="document"');
+            expect(submittedBody).toContain(
+                'filename="pension.pdf"'
+            );
 
-        expect(submittedBody).toContain(
-            'name="consentVersion"'
-        );
+            expect(submittedBody).toContain(
+                'name="consentVersion"'
+            );
 
-        expect(submittedBody).toContain(
-            'name="consentSha256"'
-        );
+            expect(submittedBody).toContain(
+                'name="consentSha256"'
+            );
 
-        expect(submittedBody).toContain(
-            'name="consentConfirmed"'
-        );
+            expect(submittedBody).toContain(
+                "2026-11-25"
+            );
 
-        expect(submittedBody).toContain(
-            "2026-11-25"
-        );
+            expect(submittedBody).toContain(
+                "a".repeat(64)
+            );
 
-        expect(submittedBody).toContain(
-            "a".repeat(64)
-        );
+            expect(submittedBody).toMatch(
+                /name="consentConfirmed"\r?\n\r?\ntrue/
+            );
 
-        expect(submittedBody).toMatch(
-            /name="consentConfirmed"\r?\n\r?\ntrue/
-        );
+            await expect(
+                section.locator(".cc-benefits-success")
+            ).toContainText(
+                "Документ успешно отправлен"
+            );
+        }
+    );
 
-        await expect(
-            section.locator(".cc-benefits-success")
-        ).toContainText("Документ успешно отправлен");
-    });
+    for (const width of [320, 375, 430]) {
+        for (const colorScheme of ["light", "dark"]) {
+            test(
+                `верификация помещается на ${width}px в теме ${colorScheme}`,
+                async ({ page }) => {
+                    await page.setViewportSize({
+                        width,
+                        height: 740,
+                    });
 
-    test("загружает аватар", async ({ page }) => {
-        let avatarCalled = false;
+                    await page.emulateMedia({
+                        colorScheme,
+                    });
 
-        await page.route("**/api/auth/upload-avatar", async (route) => {
-            avatarCalled = true;
+                    const identity =
+                        await openIdentitySheet(page);
 
-            await route.fulfill({
-                status: 200,
-                contentType: "application/json",
-                body: JSON.stringify({
-                    avatar: "/uploads/avatars/new_avatar.jpg",
-                }),
+                    await expect(identity)
+                        .toBeVisible();
+
+                    const identityOverflow =
+                        await identity.evaluate(
+                            (element) =>
+                                element.scrollWidth >
+                                element.clientWidth + 2
+                        );
+
+                    expect(identityOverflow)
+                        .toBe(false);
+
+                    await identity.getByRole(
+                        "button",
+                        {
+                            name: "Закрыть",
+                            exact: true,
+                        }
+                    ).click();
+
+                    await expect(identity)
+                        .not.toBeVisible();
+
+                    const benefits =
+                        await openBenefitsSheet(page);
+
+                    await expect(
+                        benefits.locator(".cc-benefit-item")
+                    ).toHaveCount(3);
+
+                    const overflow =
+                        await benefits.locator(
+                            ".cc-benefit-item"
+                        ).evaluateAll(
+                            (elements) =>
+                                elements.some(
+                                    (element) =>
+                                        element.scrollWidth >
+                                        element.clientWidth + 2
+                                )
+                        );
+
+                    expect(overflow).toBe(false);
+                }
+            );
+        }
+    }
+
+    test(
+        "загружает аватар",
+        async ({ page }) => {
+            let uploadCalls = 0;
+            let submittedBody = null;
+
+            await page.route(
+                "**/api/auth/upload-avatar",
+                async (route) => {
+                    if (
+                        route.request().method() !== "POST"
+                    ) {
+                        await route.fallback();
+                        return;
+                    }
+
+                    uploadCalls += 1;
+
+                    submittedBody =
+                        route.request().postData();
+
+                    await route.fulfill({
+                        status: 200,
+
+                        json: {
+                            avatar:
+                                "/uploads/avatars/new_avatar.jpg",
+                        },
+                    });
+                }
+            );
+
+            const avatarInput = page.getByLabel(
+                "Изменить фото профиля",
+                {
+                    exact: true,
+                }
+            );
+
+            await avatarInput.setInputFiles({
+                name: "avatar.png",
+
+                mimeType: "image/png",
+
+                buffer: Buffer.from(
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=",
+                    "base64"
+                ),
             });
-        });
 
-        const avatarInput = page.locator(".avatar-block input[type='file']");
+            await expect.poll(
+                () => uploadCalls
+            ).toBe(1);
 
-        await avatarInput.setInputFiles({
-            name: "avatar.jpg",
-            mimeType: "image/jpeg",
-            buffer: Buffer.from("fake-avatar"),
-        });
+            expect(submittedBody).toContain(
+                'name="avatar"'
+            );
 
-        await expect
-            .poll(() => avatarCalled, {
-                timeout: 10000,
-            })
-            .toBe(true);
+            expect(submittedBody).toContain(
+                'filename="avatar.png"'
+            );
 
-        await expect(page.locator(".profile-avatar")).toHaveAttribute("src", /new_avatar\.jpg/);
-    });
+            await expect(
+                page.getByRole("img", {
+                    name: "Аватар",
+                    exact: true,
+                })
+            ).toHaveAttribute(
+                "src",
+                /new_avatar\.jpg$/
+            );
+        }
+    );
 
     test("показывает профессии и активные категории", async ({ page }) => {
-        const professionsCard = page.locator(".profile-card").filter({
-            hasText: "Профессии",
-        });
+        const professionsCard =
+            await openProfileSheet(
+                page,
+                /^Профессии/,
+                "Мои профессии"
+            );
 
         await expect(professionsCard).toContainText("Грузы");
         await expect(professionsCard).toContainText("Такси");
@@ -1193,9 +2314,12 @@ test.describe("ProfilePage", () => {
             });
         });
 
-        const professionsCard = page.locator(".profile-card").filter({
-            hasText: "Профессии",
-        });
+        const professionsCard =
+            await openProfileSheet(
+                page,
+                /^Профессии/,
+                "Мои профессии"
+            );
 
         await professionsCard.getByRole("button", { name: "Ремонт" }).click();
         await professionsCard.getByRole("button", { name: "Сохранить" }).click();
@@ -1210,9 +2334,12 @@ test.describe("ProfilePage", () => {
     });
 
     test("сбрасывает выбранные профессии", async ({ page }) => {
-        const professionsCard = page.locator(".profile-card").filter({
-            hasText: "Профессии",
-        });
+        const professionsCard =
+            await openProfileSheet(
+                page,
+                /^Профессии/,
+                "Мои профессии"
+            );
 
         await professionsCard.getByRole("button", { name: "Сбросить" }).click();
 
@@ -1220,115 +2347,699 @@ test.describe("ProfilePage", () => {
         await expect(professionsCard.getByRole("button", { name: "Такси" })).not.toHaveClass(/active/);
     });
 
-    test("показывает местоположение из профиля", async ({ page }) => {
-        const locationCard = page.locator(".profile-card").filter({
-            hasText: "Местоположение",
-        });
+    test(
+        "показывает местоположение из профиля",
+        async ({ page }) => {
+            const dialog = await openProfileSheet(
+                page,
+                /^Местоположение/,
+                "Местоположение"
+            );
 
-        await expect(locationCard.getByPlaceholder("Введите район / улицу / адрес")).toHaveValue(
-            "Симферополь, улица Пушкина, 1"
-        );
+            await expect(
+                dialog.getByRole("textbox", {
+                    name: "Адрес",
+                    exact: true,
+                })
+            ).toHaveValue(
+                "Симферополь, улица Пушкина, 1"
+            );
+        }
+    );
 
-        await expect(locationCard).toContainText("Источник: manual");
-    });
+    test(
+        "показывает подсказки адреса и выбирает подсказку",
+        async ({ page }) => {
+            const dialog = await openProfileSheet(
+                page,
+                /^Местоположение/,
+                "Местоположение"
+            );
 
-    test("показывает подсказки адреса и выбирает подсказку", async ({ page }) => {
-        const locationCard = page.locator(".profile-card").filter({
-            hasText: "Местоположение",
-        });
+            const input = dialog.getByRole(
+                "textbox",
+                {
+                    name: "Адрес",
+                    exact: true,
+                }
+            );
 
-        const input = locationCard.getByPlaceholder("Введите район / улицу / адрес");
+            await input.fill(
+                "Симферополь Пушкина"
+            );
 
-        await input.fill("Симферополь Пушкина");
+            const suggestion = dialog.locator(
+                ".cc-profile-address-suggestions button"
+            ).first();
 
-        await expect(page.locator(".loc-suggestions li").first()).toBeVisible({
-            timeout: 10000,
-        });
-
-        await page.evaluate(() => {
-            const suggestion = document.querySelector(".loc-suggestions li");
-
-            if (!suggestion) {
-                throw new Error("Подсказка адреса не найдена");
-            }
-
-            suggestion.click();
-        });
-
-        await expect(input).toHaveValue(
-            "Россия, Республика Крым, Симферополь, улица Пушкина, 1"
-        );
-    });
-
-    test("сохраняет местоположение вручную", async ({ page }) => {
-        let locationBody = null;
-
-        await page.route("**/api/auth/location/me", async (route) => {
-            locationBody = route.request().postDataJSON();
-
-            await route.fulfill({
-                status: 200,
-                contentType: "application/json",
-                body: JSON.stringify({
-                    location: {
-                        locationAddress: locationBody.address,
-                        locationLat: locationBody.lat,
-                        locationLng: locationBody.lng,
-                        locationSource: locationBody.source,
-                    },
-                }),
-            });
-        });
-
-        const locationCard = page.locator(".profile-card").filter({
-            hasText: "Местоположение",
-        });
-
-        const input = locationCard.getByPlaceholder("Введите район / улицу / адрес");
-
-        await input.fill("Симферополь Пушкина 1");
-
-        await locationCard.getByRole("button", { name: "Сохранить" }).click();
-
-        await expect
-            .poll(() => locationBody, {
+            await expect(suggestion).toBeVisible({
                 timeout: 10000,
-            })
-            .toEqual({
-                address: "Россия, Республика Крым, Симферополь, улица Пушкина, 1",
+            });
+
+            await suggestion.click();
+
+            await expect(input).toHaveValue(
+                "Россия, Республика Крым, Симферополь, улица Пушкина, 1"
+            );
+
+            await expect(
+                dialog.locator(
+                    ".cc-profile-address-suggestions"
+                )
+            ).toHaveCount(0);
+        }
+    );
+
+    test(
+        "сохраняет местоположение вручную и закрывает шторку",
+        async ({ page }) => {
+            let locationBody = null;
+            let saveCalls = 0;
+
+            await page.route(
+                "**/api/auth/location/me",
+                async (route) => {
+                    saveCalls += 1;
+
+                    locationBody =
+                        route.request()
+                            .postDataJSON();
+
+                    await route.fulfill({
+                        status: 200,
+
+                        json: {
+                            location: {
+                                locationAddress:
+                                locationBody.address,
+
+                                locationLat:
+                                locationBody.lat,
+
+                                locationLng:
+                                locationBody.lng,
+
+                                locationSource:
+                                locationBody.source,
+                            },
+                        },
+                    });
+                }
+            );
+
+            const dialog = await openProfileSheet(
+                page,
+                /^Местоположение/,
+                "Местоположение"
+            );
+
+            await dialog.getByRole("textbox", {
+                name: "Адрес",
+                exact: true,
+            }).fill(
+                "Симферополь Пушкина 1"
+            );
+
+            await dialog.getByRole("button", {
+                name: "Сохранить",
+                exact: true,
+            }).click();
+
+            await expect.poll(
+                () => locationBody
+            ).toEqual({
+                address:
+                    "Россия, Республика Крым, Симферополь, улица Пушкина, 1",
+
                 lat: 44.9521,
+
                 lng: 34.1024,
+
                 source: "manual",
             });
-    });
 
-    test("не сохраняет пустой адрес", async ({ page }) => {
-        const locationCard = page.locator(".profile-card").filter({
-            hasText: "Местоположение",
-        });
+            expect(saveCalls).toBe(1);
 
-        const input = locationCard.getByPlaceholder("Введите район / улицу / адрес");
+            await expect(dialog)
+                .not.toBeVisible();
 
-        await input.fill("");
+            await expect(
+                page.getByRole("button", {
+                    name: /^Местоположение/,
+                })
+            ).toContainText(
+                "Симферополь, улица Пушкина, 1"
+            );
+        }
+    );
 
-        await locationCard.getByRole("button", { name: "Сохранить" }).click();
+    test(
+        "не сохраняет пустой адрес",
+        async ({ page }) => {
+            let saveCalls = 0;
 
-        await expect(locationCard.locator(".loc-error")).toHaveText("Введите адрес");
-    });
+            await page.route(
+                "**/api/auth/location/me",
+                async (route) => {
+                    saveCalls += 1;
 
-    test("открывает карту выбора местоположения", async ({ page }) => {
-        const locationCard = page.locator(".profile-card").filter({
-            hasText: "Местоположение",
-        });
+                    await route.fulfill({
+                        json: {},
+                    });
+                }
+            );
 
-        await locationCard.getByRole("button", { name: "Выбрать на карте" }).click();
+            const dialog = await openProfileSheet(
+                page,
+                /^Местоположение/,
+                "Местоположение"
+            );
 
-        await expect(page.locator("body")).toContainText(/Карта|Выбрать|Закрыть|Местоположение/i, {
-            timeout: 10000,
-        });
+            await dialog.getByRole("textbox", {
+                name: "Адрес",
+                exact: true,
+            }).fill("");
 
-        await expect(page.locator(".profile-title")).toHaveText("Профиль");
-    });
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Сохранить",
+                    exact: true,
+                })
+            ).toBeDisabled();
+
+            await expect(dialog)
+                .toBeVisible();
+
+            expect(saveCalls).toBe(0);
+        }
+    );
+
+    test(
+        "при ошибке сохранения оставляет шторку открытой",
+        async ({ page }) => {
+            await page.route(
+                "**/api/auth/location/me",
+                async (route) => {
+                    await route.fulfill({
+                        status: 503,
+
+                        json: {
+                            message:
+                                "Сервис временно недоступен",
+                        },
+                    });
+                }
+            );
+
+            const dialog = await openProfileSheet(
+                page,
+                /^Местоположение/,
+                "Местоположение"
+            );
+
+            const input = dialog.getByRole(
+                "textbox",
+                {
+                    name: "Адрес",
+                    exact: true,
+                }
+            );
+
+            await dialog.getByRole("button", {
+                name: "Сохранить",
+                exact: true,
+            }).click();
+
+            await expect(
+                dialog.getByRole("alert")
+            ).toContainText(
+                "Сервис временно недоступен"
+            );
+
+            await expect(dialog)
+                .toBeVisible();
+
+            await expect(input).toHaveValue(
+                "Симферополь, улица Пушкина, 1"
+            );
+
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Сохранить",
+                    exact: true,
+                })
+            ).toBeEnabled();
+        }
+    );
+
+    test(
+        "открывает встроенную карту и возвращается к адресу",
+        async ({ page }) => {
+            const dialog = await openProfileSheet(
+                page,
+                /^Местоположение/,
+                "Местоположение"
+            );
+
+            await dialog.getByRole("button", {
+                name: /^Выбрать на карте/,
+            }).click();
+
+            const mapDialog = page.getByRole(
+                "dialog",
+                {
+                    name: "Выбрать на карте",
+                    exact: true,
+                }
+            );
+
+            await expect(mapDialog)
+                .toBeVisible();
+
+            await expect(
+                mapDialog.locator(
+                    ".cc-embedded-map__canvas"
+                )
+            ).toBeVisible();
+
+            await expect(
+                page.locator(
+                    ".yandex-map-modal-overlay"
+                )
+            ).toHaveCount(0);
+
+            await expect(
+                mapDialog.getByRole("button", {
+                    name:
+                        "Подтвердить местоположение",
+                    exact: true,
+                })
+            ).toBeDisabled();
+
+            await mapDialog.getByRole("button", {
+                name: "Назад",
+                exact: true,
+            }).click();
+
+            const locationDialog = page.getByRole(
+                "dialog",
+                {
+                    name: "Местоположение",
+                    exact: true,
+                }
+            );
+
+            await expect(
+                locationDialog.getByRole("textbox", {
+                    name: "Адрес",
+                    exact: true,
+                })
+            ).toHaveValue(
+                "Симферополь, улица Пушкина, 1"
+            );
+
+            await expect(
+                page.locator(".cc-embedded-map")
+            ).toHaveCount(0);
+        }
+    );
+
+    test(
+        "для неподтверждённого автомобиля показывает форму",
+        async ({ page }) => {
+            const dialog = await openProfileSheet(
+                page,
+                /^Автомобиль/,
+                "Автомобиль"
+            );
+
+            await expect(
+                dialog.getByRole("textbox", {
+                    name: "Марка автомобиля",
+                    exact: true,
+                })
+            ).toBeVisible();
+
+            await expect(
+                dialog.getByRole("textbox", {
+                    name: "Госномер автомобиля",
+                    exact: true,
+                })
+            ).toBeVisible();
+
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Отправить на проверку",
+                    exact: true,
+                })
+            ).toBeVisible();
+        }
+    );
+
+    test(
+        "для подтверждённого автомобиля показывает карточку без формы",
+        async ({ page }) => {
+            await openProfilePage(page, {
+                profileBody: {
+                    ...profile,
+
+                    vehicleBrand: "Toyota",
+
+                    vehicleModel: "Camry",
+
+                    vehicleColor: "Белый",
+
+                    vehiclePlate: "А123ВС82",
+
+                    vehicleYear: 2020,
+
+                    vehicleVerificationStatus:
+                        "verified",
+                },
+            });
+
+            const dialog = await openProfileSheet(
+                page,
+                /^Автомобиль/,
+                "Автомобиль"
+            );
+
+            await expect(dialog)
+                .toContainText("Toyota Camry");
+
+            await expect(dialog)
+                .toContainText("А123ВС82");
+
+            await expect(dialog)
+                .toContainText("Автомобиль подтверждён");
+
+            await expect(
+                dialog.getByRole("textbox", {
+                    name: "Марка автомобиля",
+                    exact: true,
+                })
+            ).toHaveCount(0);
+
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Сменить автомобиль",
+                    exact: true,
+                })
+            ).toBeVisible();
+        }
+    );
+
+    test(
+        "открывает редактирование автомобиля и отменяет изменения",
+        async ({ page }) => {
+            await openProfilePage(page, {
+                profileBody: {
+                    ...profile,
+
+                    vehicleBrand: "Toyota",
+
+                    vehicleModel: "Camry",
+
+                    vehicleColor: "Белый",
+
+                    vehiclePlate: "А123ВС82",
+
+                    vehicleYear: 2020,
+
+                    vehicleVerificationStatus:
+                        "verified",
+                },
+            });
+
+            let saveCalls = 0;
+
+            await page.route(
+                "**/api/auth/vehicle/me",
+                async (route) => {
+                    saveCalls += 1;
+
+                    await route.fulfill({
+                        json: {
+                            success: true,
+                        },
+                    });
+                }
+            );
+
+            const dialog = await openProfileSheet(
+                page,
+                /^Автомобиль/,
+                "Автомобиль"
+            );
+
+            await dialog.getByRole("button", {
+                name: "Сменить автомобиль",
+                exact: true,
+            }).click();
+
+            const editor = page.getByRole(
+                "dialog",
+                {
+                    name: "Сменить автомобиль",
+                    exact: true,
+                }
+            );
+
+            const brandInput = editor.getByRole(
+                "textbox",
+                {
+                    name: "Марка автомобиля",
+                    exact: true,
+                }
+            );
+
+            await expect(brandInput)
+                .toHaveValue("Toyota");
+
+            await brandInput.fill("BMW");
+
+            await editor.getByRole("button", {
+                name: "Назад",
+                exact: true,
+            }).click();
+
+            await expect(
+                page.getByRole("dialog", {
+                    name: "Автомобиль",
+                    exact: true,
+                })
+            ).toContainText(
+                "Toyota Camry"
+            );
+
+            expect(saveCalls).toBe(0);
+
+            await page.getByRole("dialog", {
+                name: "Автомобиль",
+                exact: true,
+            }).getByRole("button", {
+                name: "Сменить автомобиль",
+                exact: true,
+            }).click();
+
+            await expect(
+                page.getByRole("textbox", {
+                    name: "Марка автомобиля",
+                    exact: true,
+                })
+            ).toHaveValue("Toyota");
+        }
+    );
+
+    test(
+        "не отправляет пустую форму автомобиля",
+        async ({ page }) => {
+            let saveCalls = 0;
+
+            await page.route(
+                "**/api/auth/vehicle/me",
+                async (route) => {
+                    saveCalls += 1;
+
+                    await route.fulfill({
+                        json: {
+                            success: true,
+                        },
+                    });
+                }
+            );
+
+            const dialog = await openProfileSheet(
+                page,
+                /^Автомобиль/,
+                "Автомобиль"
+            );
+
+            await dialog.getByRole("textbox", {
+                name: "Марка автомобиля",
+                exact: true,
+            }).fill("");
+
+            await dialog.getByRole("button", {
+                name: "Отправить на проверку",
+                exact: true,
+            }).click();
+
+            await expect(
+                page.getByText(
+                    "Укажите марку автомобиля",
+                    {
+                        exact: true,
+                    }
+                )
+            ).toBeVisible();
+
+            await expect(dialog)
+                .toBeVisible();
+
+            expect(saveCalls).toBe(0);
+        }
+    );
+
+    test(
+        "открывает публичную оферту для ознакомления",
+        async ({ page }) => {
+            let acceptCalls = 0;
+
+            await page.route(
+                "**/api/legal/offer/accept",
+                async (route) => {
+                    acceptCalls += 1;
+
+                    await route.fulfill({
+                        json: {
+                            accepted: true,
+                        },
+                    });
+                }
+            );
+
+            const dialog = await openProfileSheet(
+                page,
+                /^Публичная оферта/,
+                "Публичная оферта"
+            );
+
+            const document = dialog.locator(
+                ".cc-profile-legal-document"
+            );
+
+            await expect(document)
+                .toBeVisible();
+
+            await expect(document)
+                .not.toBeEmpty();
+
+            await expect(
+                dialog.getByRole("button", {
+                    name: "Принять оферту",
+                    exact: true,
+                })
+            ).toHaveCount(0);
+
+            await dialog.getByRole("button", {
+                name: "Закрыть документ",
+                exact: true,
+            }).click();
+
+            await expect(dialog)
+                .not.toBeVisible();
+
+            expect(acceptCalls).toBe(0);
+        }
+    );
+
+    test(
+        "открывает информацию об электронной подписи",
+        async ({ page }) => {
+            let statusCalls = 0;
+
+            await page.route(
+                "**/api/contracts/signing/pep-status",
+                async (route) => {
+                    expect(
+                        route.request().method()
+                    ).toBe("GET");
+
+                    statusCalls += 1;
+
+                    await route.fulfill({
+                        status: 200,
+                        json: {
+                            success: true,
+                            active: false,
+                            enabled: true,
+                            accepted: false,
+                            identityVerified: true,
+                            phoneAvailable: true,
+                            maskedPhone: "+7 *** *** 12 34",
+                            policyVersion: "1.1",
+                        },
+                    });
+                }
+            );
+
+            const dialog = await openProfileSheet(
+                page,
+                /^Электронная подпись/,
+                "Электронная подпись"
+            );
+
+            await expect.poll(
+                () => statusCalls
+            ).toBeGreaterThan(0);
+
+            await expect(dialog).toContainText(
+                "ПЭП не активирована"
+            );
+
+            await expect(dialog).toContainText(
+                "Проверка личности"
+            );
+
+            await expect(dialog).toContainText(
+                "Правила ПЭП"
+            );
+
+            await expect(dialog).toContainText(
+                "1.1"
+            );
+
+            await expect(dialog).toContainText(
+                "Ознакомьтесь и примите правила ПЭП."
+            );
+
+            await expect(dialog).toContainText(
+                "Правила использования электронной подписи"
+            );
+
+            await dialog.getByRole("button", {
+                name: "Обновить статус",
+                exact: true,
+            }).click();
+
+            await expect.poll(
+                () => statusCalls
+            ).toBeGreaterThan(1);
+
+            await expect(dialog).toContainText(
+                "ПЭП не активирована"
+            );
+
+            await dialog.getByRole("button", {
+                name: "Закрыть",
+                exact: true,
+            }).last().click();
+
+            await expect(dialog)
+                .not.toBeVisible();
+        }
+    );
 
     test("переходит на отзывы пользователя", async ({ page }) => {
         await page.getByRole("button", { name: "Отзывы" }).click();
@@ -1342,41 +3053,130 @@ test.describe("ProfilePage", () => {
         await expect(page).toHaveURL(/\/orders-history\/123/);
     });
 
-    test("переходит на информацию и контакты", async ({ page }) => {
-        await page.getByRole("button", { name: "Информация и контакты" }).click();
+    test("открывает информацию и контакты внутри профиля", async ({ page }) => {
+        await page.getByRole("button", {
+            name: "Информация и контакты",
+            exact: true,
+        }).click();
 
-        await expect(page).toHaveURL(/\/info/);
-    });
-
-    test("выходит из аккаунта", async ({ page }) => {
-        let logoutBody = null;
-
-        await page.route("**/api/auth/session/logout", async (route) => {
-            logoutBody = route.request().postDataJSON();
-
-            await route.fulfill({
-                status: 200,
-                contentType: "application/json",
-                body: JSON.stringify({ success: true }),
-            });
+        const dialog = page.getByRole("dialog", {
+            name: "Информация и контакты",
+            exact: true,
         });
 
-        await page.getByRole("button", { name: "Выйти" }).click();
+        await expect(dialog).toBeVisible();
 
-        await expect(page).toHaveURL(/\/login/);
+        await expect(page).toHaveURL(/\/profile/);
 
-        await expect
-            .poll(() => logoutBody)
-            .toEqual({
-                sessionClient: "web",
-            });
+        await dialog.getByRole("button", {
+            name: "Закрыть",
+            exact: true,
+        }).click();
 
-        const storedToken = await page.evaluate(() =>
-            localStorage.getItem("authToken")
-        );
-
-        expect(storedToken).toBeNull();
+        await expect(dialog).not.toBeVisible();
     });
+
+    test(
+        "выходит из аккаунта после подтверждения",
+        async ({ page }) => {
+            let logoutCalls = 0;
+
+            await page.route(
+                "**/api/auth/session/logout",
+                async (route) => {
+                    logoutCalls += 1;
+
+                    await route.fulfill({
+                        status: 200,
+
+                        json: {
+                            success: true,
+                        },
+                    });
+                }
+            );
+
+            await page.getByRole("button", {
+                name: "Выйти",
+                exact: true,
+            }).click();
+
+            const dialog = page.getByRole(
+                "dialog",
+                {
+                    name: "Выйти из аккаунта?",
+                    exact: true,
+                }
+            );
+
+            await expect(dialog).toBeVisible();
+
+            expect(logoutCalls).toBe(0);
+
+            await dialog.getByRole("button", {
+                name: "Выйти",
+                exact: true,
+            }).click();
+
+            await expect(page)
+                .toHaveURL(/\/login/);
+
+            await expect.poll(
+                () => logoutCalls
+            ).toBe(1);
+
+            const storedToken = await page.evaluate(
+                () => localStorage.getItem("authToken")
+            );
+
+            expect(storedToken).toBeNull();
+        }
+    );
+
+    test(
+        "отмена выхода сохраняет пользовательскую сессию",
+        async ({ page }) => {
+            let logoutCalls = 0;
+
+            await page.route(
+                "**/api/auth/session/logout",
+                async (route) => {
+                    logoutCalls += 1;
+
+                    await route.fulfill({
+                        json: {
+                            success: true,
+                        },
+                    });
+                }
+            );
+
+            const dialog = await openProfileSheet(
+                page,
+                "Выйти",
+                "Выйти из аккаунта?"
+            );
+
+            await dialog.getByRole("button", {
+                name: "Остаться",
+                exact: true,
+            }).click();
+
+            await expect(dialog)
+                .not.toBeVisible();
+
+            await expect(page)
+                .toHaveURL(/\/profile/);
+
+            const storedToken = await page.evaluate(
+                () => localStorage.getItem("authToken")
+            );
+
+            expect(storedToken).not.toBeNull();
+
+            expect(logoutCalls).toBe(0);
+        }
+    );
 
     test("редиректит на login, если нет токена", async ({ page }) => {
         await page.addInitScript(() => {
@@ -1409,6 +3209,137 @@ test.describe("ProfilePage", () => {
             timeout: 10000,
         });
     });
+
+    for (const width of [
+        320,
+        360,
+        390,
+        430,
+    ]) {
+        for (const colorScheme of [
+            "light",
+            "dark",
+        ]) {
+            test(
+                `@release-smoke профиль адаптивен на ${width}px в теме ${colorScheme}`,
+                async ({ page }) => {
+                    await page.setViewportSize({
+                        width,
+                        height: 800,
+                    });
+
+                    await page.emulateMedia({
+                        colorScheme,
+                    });
+
+                    await expectProfileLoaded(
+                        page
+                    );
+
+                    const profilePage =
+                        page.locator(
+                            ".profile-page"
+                        );
+
+                    await expect(profilePage)
+                        .toBeVisible();
+
+                    const shell = profilePage.locator(
+                        ".profile-shell"
+                    );
+
+                    await expect(shell)
+                        .toBeVisible();
+
+                    const overflow =
+                        await shell.evaluate(
+                            (element) => ({
+                                scrollWidth:
+                                element.scrollWidth,
+
+                                clientWidth:
+                                element.clientWidth,
+                            })
+                        );
+
+                    expect(
+                        overflow.scrollWidth
+                    ).toBeLessThanOrEqual(
+                        overflow.clientWidth + 2
+                    );
+
+                    const overflowingRows =
+                        await profilePage
+                            .locator(".cc-settings-row")
+                            .evaluateAll(
+                                (rows) =>
+                                    rows
+                                        .filter(
+                                            (row) =>
+                                                row.scrollWidth >
+                                                row.clientWidth + 2
+                                        )
+                                        .map(
+                                            (row) =>
+                                                row.innerText
+                                        )
+                            );
+
+                    expect(
+                        overflowingRows
+                    ).toEqual([]);
+
+                    for (const title of [
+                        "Финансы",
+                        "Работа и услуги",
+                        "Подтверждения и льготы",
+                        "Документы",
+                        "Моя активность",
+                        "Помощь и поддержка",
+                        "Управление аккаунтом",
+                    ]) {
+                        await expect(
+                            profilePage.getByRole(
+                                "heading",
+                                {
+                                    name: title,
+                                    exact: true,
+                                }
+                            )
+                        ).toBeVisible();
+                    }
+
+                    const dialog =
+                        await openProfileSheet(
+                            page,
+                            /^Банковские карты/,
+                            "Банковские карты"
+                        );
+
+                    const dialogOverflow =
+                        await dialog.evaluate(
+                            (element) =>
+                                element.scrollWidth >
+                                element.clientWidth + 2
+                        );
+
+                    expect(dialogOverflow)
+                        .toBe(false);
+
+                    await dialog.getByRole(
+                        "button",
+                        {
+                            name: "Закрыть",
+                            exact: true,
+                        }
+                    ).click();
+
+                    await expect(dialog)
+                        .not.toBeVisible();
+                }
+            );
+        }
+    }
 
     test("pull-to-refresh повторно загружает профиль, долг и категории", async ({ page }) => {
         let profileCalls = 0;
@@ -1459,9 +3390,7 @@ test.describe("ProfilePage", () => {
 
         });
 
-        await expect(page.locator(".profile-title")).toHaveText("Профиль", {
-            timeout: 15000,
-        });
+        await expectProfileLoaded(page);
 
         await expect
             .poll(() => profileCalls, {
@@ -1511,4 +3440,70 @@ test.describe("ProfilePage", () => {
             })
             .toBe(true);
     });
+});
+
+test.describe("ProfilePage — местоположение нового пользователя", () => {
+    for (const [label, lat, lng] of [
+        ["отсутствующие координаты", null, null],
+        ["нулевые координаты", "0.0000000", "0.0000000"],
+    ]) {
+        test(
+            `не определяет Атлантический океан: ${label}`,
+            async ({ page }) => {
+                const geocodeRequests = [];
+
+                page.on("request", (request) => {
+                    if (
+                        request.url().includes(
+                            "geocode-maps.yandex.ru/1.x/"
+                        )
+                    ) {
+                        geocodeRequests.push(
+                            request.url()
+                        );
+                    }
+                });
+
+                await openProfilePage(page, {
+                    profileBody: {
+                        ...profile,
+                        locationLat: lat,
+                        locationLng: lng,
+                        locationAddress: null,
+                        locationSource: null,
+                        locationUpdatedAt: null,
+                    },
+                });
+
+                await expect(
+                    page.getByRole("button", {
+                        name: /^Местоположение/,
+                    })
+                ).toContainText(
+                    "Укажите ваш адрес"
+                );
+
+                const dialog = await openProfileSheet(
+                    page,
+                    /^Местоположение/,
+                    "Местоположение"
+                );
+
+                await expect(
+                    dialog.getByRole("textbox", {
+                        name: "Адрес",
+                        exact: true,
+                    })
+                ).toHaveValue("");
+
+                expect(geocodeRequests).toEqual([]);
+
+                await expect(
+                    dialog
+                ).not.toContainText(
+                    "Атлантический океан"
+                );
+            }
+        );
+    }
 });

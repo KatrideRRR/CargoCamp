@@ -5,6 +5,14 @@ const {
     OrderChangeRequest,
 } = require("../models");
 
+const {
+    getOrderPayablePriceKopecks,
+} = require("./orderPayablePriceService");
+
+const {
+    assertHourlyContractAgreement,
+} = require("./hourlyContractEvidenceService");
+
 function validPrice(value) {
     const number = Number(value);
 
@@ -62,7 +70,11 @@ async function readDisputesSnapshot(orderId) {
     }));
 }
 
-async function buildCompletionActEvidence(order, assignment) {
+async function buildAgreedPriceEvidence(
+    order,
+    assignment,
+    transaction = null
+) {
     const initialPrice = validPrice(
         assignment.metadata?.snapshot?.terms?.priceKopecks
     );
@@ -80,6 +92,7 @@ async function buildCompletionActEvidence(order, assignment) {
             ["appliedAt", "ASC"],
             ["id", "ASC"],
         ],
+        transaction,
     });
 
     const addenda = [];
@@ -87,7 +100,10 @@ async function buildCompletionActEvidence(order, assignment) {
 
     for (const change of changes) {
         const contract = change.agreementContractId
-            ? await Contract.findByPk(change.agreementContractId)
+            ? await Contract.findByPk(
+                change.agreementContractId,
+                { transaction }
+            )
             : null;
 
         if (
@@ -148,8 +164,64 @@ async function buildCompletionActEvidence(order, assignment) {
     }
 
     return {
+        initialPrice,
+        finalPrice,
+        addenda,
+    };
+}
+
+async function buildCompletionActEvidence(order, assignment) {
+    const {
+        initialPrice,
+        finalPrice,
+        addenda,
+    } = await buildAgreedPriceEvidence(
+        order,
+        assignment
+    );
+
+    const hourlyAgreement =
+        assertHourlyContractAgreement(
+            order,
+            assignment
+        );
+
+    let payablePrice = finalPrice;
+
+    let hourlyEvidence = {};
+
+    if (hourlyAgreement) {
+        if (
+            !order.hourlySettlement ||
+            order.settledPriceKopecks == null
+        ) {
+            throw new Error(
+                "Окончательный почасовой расчёт отсутствует"
+            );
+        }
+
+        payablePrice =
+            getOrderPayablePriceKopecks(order);
+
+        hourlyEvidence = {
+            agreedPriceKopecks:
+                finalPrice,
+
+            hourlySettlement:
+                JSON.parse(
+                    JSON.stringify(order.hourlySettlement)
+                ),
+        };
+    } else {
+        getOrderPayablePriceKopecks(order);
+    }
+
+    return {
         originalPriceKopecks: initialPrice,
-        finalPriceKopecks: finalPrice,
+        finalPriceKopecks: payablePrice,
+
+        ...hourlyEvidence,
+
         addenda,
         disputesCapturedAt: new Date().toISOString(),
         disputes: await readDisputesSnapshot(order.id),
@@ -157,6 +229,7 @@ async function buildCompletionActEvidence(order, assignment) {
 }
 
 module.exports = {
+    buildAgreedPriceEvidence,
     buildCompletionActEvidence,
     readDisputesSnapshot,
 };
