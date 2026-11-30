@@ -1713,6 +1713,34 @@ test.describe("OrdersPage", () => {
 
     test("ручной адрес геокодится и сохраняется в профиль", async ({ page }) => {
         let saveLocationBody = null;
+        let manualGeocodeCalls = 0;
+
+        // Проверяем ручной ввод адреса независимо
+        // от системного GPS и разрешений браузера.
+        await page.addInitScript(() => {
+            Object.defineProperty(
+                navigator.geolocation,
+                "getCurrentPosition",
+                {
+                    configurable: true,
+
+                    value: (_success, error) => {
+                        if (typeof error === "function") {
+                            error({
+                                code: 1,
+
+                                message:
+                                    "Geolocation permission denied",
+
+                                PERMISSION_DENIED: 1,
+                                POSITION_UNAVAILABLE: 2,
+                                TIMEOUT: 3,
+                            });
+                        }
+                    },
+                }
+            );
+        });
 
         await openOrdersPage(page, {
             profileBody: {
@@ -1723,7 +1751,46 @@ test.describe("OrdersPage", () => {
             },
         });
 
+        await page.route(
+            "https://geocode-maps.yandex.ru/1.x/**",
+            async (route) => {
+                const url = new URL(
+                    route.request().url()
+                );
+
+                expect(
+                    url.searchParams.get("geocode")
+                ).toBe("Симферополь Пушкина 1");
+
+                manualGeocodeCalls++;
+
+                await route.fulfill({
+                    status: 200,
+
+                    json: {
+                        response: {
+                            GeoObjectCollection: {
+                                featureMember: [
+                                    {
+                                        GeoObject: {
+                                            Point: {
+                                                pos: "34.1024 44.9521",
+                                            },
+                                        },
+                                    },
+                                ],
+                            },
+                        },
+                    },
+                });
+            }
+        );
+
         await page.route("**/api/auth/location/me", async (route) => {
+            expect(
+                route.request().method()
+            ).toBe("POST");
+
             saveLocationBody = route.request().postDataJSON();
 
             await route.fulfill({
@@ -1744,13 +1811,27 @@ test.describe("OrdersPage", () => {
         await addressInput.clear();
         await addressInput.fill("Симферополь Пушкина 1");
 
-        await page.getByRole("button", { name: "Применить" }).click();
+        const applyButton =
+            page.getByRole("button", {
+                name: "Применить",
+                exact: true,
+            });
+
+        await expect(addressInput).toHaveValue(
+            "Симферополь Пушкина 1"
+        );
+
+        await expect(applyButton).toBeEnabled();
+
+        await applyButton.click();
 
         await expect
             .poll(() => saveLocationBody, {
                 timeout: 10000,
             })
             .not.toBeNull();
+
+        expect(manualGeocodeCalls).toBe(1);
 
         expect(saveLocationBody).toMatchObject({
             lat: 44.9521,
