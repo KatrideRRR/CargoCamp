@@ -715,6 +715,8 @@ function calculateLoadersPrice(
         )
     );
 
+    const billedHours = minimumHours;
+
     const pricePerHelperHour = Math.max(
         0,
         toFiniteNumber(
