@@ -428,11 +428,22 @@ test(
                     }
                 );
 
+            const hourlyIdentityGuard =
+                loadIsolatedService(
+                    "hourlyIdentityGuard.js",
+                    {
+                        "./identityStatusService":
+                            identityService,
+                    }
+                );
+
             const regularRequestService =
                 loadIsolatedService(
                     "regularOrderRequestService.js",
                     {
                         "./hourlyRequestQuoteService": require("../../services/hourlyRequestQuoteService"),
+                        "./hourlyIdentityGuard":
+                            hourlyIdentityGuard,
 
                         sequelize: {
                             Op,

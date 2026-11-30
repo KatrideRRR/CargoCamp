@@ -5,6 +5,10 @@ const {
 } = require("./hourlyRequestConsentService");
 
 const {
+    assertHourlyPartiesVerified,
+} = require("./hourlyIdentityGuard");
+
+const {
     sequelize,
     Order,
     ExpressOrder,
@@ -265,6 +269,23 @@ async function reserveRegularOrder({
                 request,
                 acceptedHourlyTermsHash,
             });
+
+        if (hourlyAgreement) {
+            if (order.paymentType !== "cash") {
+                throw reservationError(
+                    409,
+                    "Почасовой заказ требует прямой оплаты"
+                );
+            }
+
+            await assertHourlyPartiesVerified({
+                order,
+
+                executorId,
+
+                transaction,
+            });
+        }
 
         if (
             order.hourlySettlement != null ||

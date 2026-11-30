@@ -193,9 +193,33 @@ test("Обычные заказы: конкурентные отклики MySQL
             }
         );
 
+
+        const unverifiedHourlyUsers = new Set();
+
+        const hourlyIdentityGuard = loadIsolatedService(
+            "hourlyIdentityGuard.js",
+            {
+                "./identityStatusService": {
+                    async getCurrentVerifiedIdentity(
+                        userId,
+                        { transaction }
+                    ) {
+                        assert.ok(transaction);
+
+                        return unverifiedHourlyUsers.has(
+                            Number(userId)
+                        )
+                            ? null
+                            : { userId: Number(userId) };
+                    },
+                },
+            }
+        );
+
         const service = loadIsolatedService(
             "regularOrderRequestService.js",
             {
+                "./hourlyIdentityGuard": hourlyIdentityGuard,
                 "./hourlyRequestQuoteService": require("../../services/hourlyRequestQuoteService"),
 
                 sequelize: { Op },
@@ -442,6 +466,45 @@ test("Обычные заказы: конкурентные отклики MySQL
                         serviceDetails:
                             originalDetails,
                     });
+
+                    // Корректный тариф не заменяет
+                    // действующую верификацию личности.
+
+                    for (const userId of [100, 11]) {
+                        unverifiedHourlyUsers.add(userId);
+
+                        try {
+                            await assert.rejects(
+                                submit(),
+
+                                {
+                                    httpStatus: 409,
+
+                                    code:
+                                        "HOURLY_IDENTITY_REQUIRED",
+                                }
+                            );
+
+                            await order.reload();
+
+                            assert.deepEqual(
+                                JSON.parse(order.requests),
+                                []
+                            );
+
+                            assert.deepEqual(
+                                JSON.parse(
+                                    order.requestedExecutors
+                                ),
+                                []
+                            );
+
+                        } finally {
+                            unverifiedHourlyUsers.delete(
+                                userId
+                            );
+                        }
+                    }
 
                     // Корректное подтверждение.
 
