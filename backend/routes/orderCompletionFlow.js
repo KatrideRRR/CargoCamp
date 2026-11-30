@@ -117,6 +117,27 @@ async function ensureCompletionDocuments(order) {
         return actSummary(result?.contract);
     }
 
+    // Почасовой заказ обязан иметь проверенный
+    // договор-задание. Создание обычного PDF
+    // вместо проверенного акта недопустимо.
+    if (
+        order.hourlyAgreement != null ||
+        order.hourlySettlement != null ||
+        order.settledPriceKopecks != null
+    ) {
+        throw Object.assign(
+            new Error(
+                "Для почасового заказа отсутствует " +
+                "проверенный договор-задание. " +
+                "Обратитесь в поддержку."
+            ),
+            {
+                httpStatus: 409,
+                code: "HOURLY_ASSIGNMENT_REQUIRED",
+            }
+        );
+    }
+
     // Для обычной сделки сохраняем отдельный
     // PDF завершения, не перезаписывая исходный договор.
     const fileName = `completion_order_${order.id}_v1.pdf`;

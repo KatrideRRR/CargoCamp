@@ -5,11 +5,19 @@ import "../styles/OrderDetailsPage.css";
 import OrderServiceDetails from "../components/OrderServiceDetails";
 import DisputeEvidenceGallery from "../components/DisputeEvidenceGallery";
 
+import {
+    formatAdminMoney,
+    getOrderFinancialSummary,
+} from "../utils/orderFinancialSummary";
+
 const apiUrl = process.env.REACT_APP_API_URL;
 
 function OrderDetailsPage() {
     const { id } = useParams();
     const [order, setOrder] = useState(null);
+
+    const financialSummary =
+        getOrderFinancialSummary(order);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [logs, setLogs] = useState([]);
@@ -488,8 +496,125 @@ function OrderDetailsPage() {
                     </div>
 
                     <div className="info-item">
-                        <span className="info-label">Цена</span>
-                        <span className="info-value">{order.proposedSum ?? "—"}</span>
+                        <span className="info-label">
+                            Режим расчёта
+                        </span>
+
+                        <span className="info-value">
+                            {financialSummary.isHourly
+                                ? "Почасовой"
+                                : "Фиксированный"}
+                        </span>
+                    </div>
+
+                    <div className="info-item">
+                        <span className="info-label">
+                            Согласованная стоимость
+                        </span>
+
+                        <span className="info-value">
+                            {formatAdminMoney(
+                                financialSummary.agreedPriceKopecks
+                            )}
+                        </span>
+                    </div>
+
+                    {financialSummary.isHourly && (
+                        <>
+                            <div className="info-item">
+                                <span className="info-label">
+                                    Минимальный период
+                                </span>
+
+                                <span className="info-value">
+                                    {financialSummary.minimumHours != null
+                                        ? `${financialSummary.minimumHours} ч`
+                                        : "—"}
+                                </span>
+                            </div>
+
+                            <div className="info-item">
+                                <span className="info-label">
+                                    Дополнительный час
+                                </span>
+
+                                <span className="info-value">
+                                    {formatAdminMoney(
+                                        financialSummary.nextHourPriceKopecks
+                                    )}
+                                </span>
+                            </div>
+
+                            <div className="info-item">
+                                <span className="info-label">
+                                    Окончательная стоимость
+                                </span>
+
+                                <span className="info-value">
+                                    {financialSummary.inconsistent
+                                        ? "Расчёт недействителен"
+                                        : financialSummary.frozen
+                                            ? formatAdminMoney(
+                                                financialSummary.payablePriceKopecks
+                                            )
+                                            : "Ещё не зафиксирована"}
+                                </span>
+                            </div>
+
+                            {financialSummary.frozen && (
+                                <>
+                                    <div className="info-item">
+                                        <span className="info-label">
+                                            Оплачиваемое время
+                                        </span>
+
+                                        <span className="info-value">
+                                            {financialSummary.billedHours != null
+                                                ? `${financialSummary.billedHours} ч`
+                                                : "—"}
+                                        </span>
+                                    </div>
+
+                                    <div className="info-item">
+                                        <span className="info-label">
+                                            Дополнительное время
+                                        </span>
+
+                                        <span className="info-value">
+                                            {financialSummary.excessHours != null
+                                                ? `${financialSummary.excessHours} ч`
+                                                : "—"}
+                                        </span>
+                                    </div>
+
+                                    <div className="info-item">
+                                        <span className="info-label">
+                                            Доплата за время
+                                        </span>
+
+                                        <span className="info-value">
+                                            {formatAdminMoney(
+                                                financialSummary.excessPriceKopecks
+                                            )}
+                                        </span>
+                                    </div>
+                                </>
+                            )}
+                        </>
+                    )}
+
+                    <div className="info-item">
+                        <span className="info-label">
+                            Начисленная комиссия
+                        </span>
+
+                        <span className="info-value">
+                            {financialSummary.commissionAccruedAt
+                                ? formatAdminMoney(
+                                    financialSummary.commissionKopecks
+                                )
+                                : "Не начислена"}
+                        </span>
                     </div>
 
                     <div className="info-item">
