@@ -3,6 +3,10 @@ import { ModalContext } from "../components/modalContext";
 import { Capacitor } from "@capacitor/core";
 import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import axiosInstance from "../utils/axiosInstance";
+
+import {
+    formatOrderDisplayPrice,
+} from "../utils/orderDisplayPrice";
 import OrderServiceDetails from "../components/OrderServiceDetails";
 import { getOrderServiceDetails } from "../utils/orderServiceDetails";
 import TaxiVehicleGateModal from "../components/TaxiVehicleGateModal";
@@ -983,9 +987,11 @@ const OrderPage = () => {
 
                             <div className="cc-detail-amount">
 
-                                {Number(
-                                    order.proposedSum ?? 0
-                                ).toLocaleString("ru-RU")} ₽
+                                {isExpress
+                                    ? `${Number(
+                                        order.proposedSum ?? 0
+                                    ).toLocaleString("ru-RU")} ₽`
+                                    : formatOrderDisplayPrice(order)}
 
                             </div>
 
@@ -1348,9 +1354,11 @@ const OrderPage = () => {
                             <div className="cc-detail-footer__price">
 
                                 <strong>
-                                    {Number(
+                                    {isExpress
+                                    ? `${Number(
                                         order.proposedSum ?? 0
-                                    ).toLocaleString("ru-RU")} ₽
+                                    ).toLocaleString("ru-RU")} ₽`
+                                    : formatOrderDisplayPrice(order)}
                                 </strong>
 
                                 <small>

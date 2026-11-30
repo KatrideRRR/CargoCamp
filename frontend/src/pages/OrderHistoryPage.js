@@ -2,6 +2,10 @@ import React, {useCallback, useEffect, useMemo, useState,} from "react";
 import { Capacitor } from "@capacitor/core";
 import { useParams } from "react-router-dom";
 import axiosInstance from "../utils/axiosInstance";
+
+import {
+    getDisplayedPriceKopecks,
+} from "../utils/orderDisplayPrice";
 import OrderServiceDetails from "../components/OrderServiceDetails";
 import "../styles/OrderHistotyPage.css";
 import "../styles/OrderHistoryPageDark.css";
@@ -659,11 +663,15 @@ const OrderHistoryPage = () => {
                                         0
                                     );
 
-                                const regularPrice =
-                                    Number(
-                                        order.proposedSum ||
-                                        0
+                                const regularPriceKopecks =
+                                    getDisplayedPriceKopecks(
+                                        order
                                     );
+
+                                const regularPrice =
+                                    regularPriceKopecks == null
+                                        ? null
+                                        : regularPriceKopecks / 100;
 
                                 const displayedPrice =
                                     isExpress

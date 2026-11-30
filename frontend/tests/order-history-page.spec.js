@@ -955,3 +955,157 @@ test.describe("OrderHistoryPage — итоговые сценарии", () => {
         }
     );
 });
+
+test.describe(
+    "OrderHistoryPage — окончательная стоимость",
+    () => {
+        test(
+            "отображает окончательную стоимость почасового заказа",
+            async ({ page }) => {
+                await openHistoryPage(page, {
+                    orders: [
+                        {
+                            ...completedOrders[0],
+
+                            proposedSum: 3000,
+
+                            finalPriceKopecks:
+                                300000,
+
+                            hourlyAgreement: {
+                                schemaVersion: 1,
+
+                                mode: "hourly",
+
+                                calculator: "cargo_hourly",
+
+                                agreedMinimumPriceKopecks:
+                                    300000,
+                            },
+
+                            workStartedAt:
+                                "2026-07-01T09:00:00.000Z",
+
+                            workEndedAt:
+                                "2026-07-01T12:00:00.000Z",
+
+                            hourlySettlement: {
+                                payablePriceKopecks:
+                                    420000,
+                            },
+
+                            settledPriceKopecks:
+                                420000,
+                        },
+                    ],
+                });
+
+                const card = historyCard(
+                    page,
+                    "Заказ №123"
+                );
+
+                await expect(card)
+                    .toBeVisible();
+
+                await expect(card)
+                    .toContainText("4200 ₽");
+
+                await expect(card)
+                    .not.toContainText("3000 ₽");
+            }
+        );
+
+        test(
+            "отображает согласованную стоимость фиксированного заказа с копейками",
+            async ({ page }) => {
+                await openHistoryPage(page, {
+                    orders: [
+                        {
+                            ...completedOrders[0],
+
+                            proposedSum: 3000,
+
+                            finalPriceKopecks:
+                                380050,
+                        },
+                    ],
+                });
+
+                const card = historyCard(
+                    page,
+                    "Заказ №123"
+                );
+
+                await expect(card)
+                    .toContainText(/3800[.,]5\s*₽/);
+
+                await expect(card)
+                    .not.toContainText("3000 ₽");
+            }
+        );
+
+        test(
+            "сохраняет отображение стоимости старого заказа",
+            async ({ page }) => {
+                await openHistoryPage(page, {
+                    orders: [
+                        completedOrders[0],
+                    ],
+                });
+
+                await expect(
+                    historyCard(
+                        page,
+                        "Заказ №123"
+                    )
+                ).toContainText("3000 ₽");
+            }
+        );
+
+        test(
+            "не подменяет повреждённый почасовой расчёт минимальной стоимостью",
+            async ({ page }) => {
+                await openHistoryPage(page, {
+                    orders: [
+                        {
+                            ...completedOrders[0],
+
+                            proposedSum: 3000,
+
+                            finalPriceKopecks:
+                                300000,
+
+                            hourlyAgreement: {
+                                mode: "hourly",
+                            },
+
+                            hourlySettlement:
+                                null,
+
+                            settledPriceKopecks:
+                                420000,
+
+                            workEndedAt:
+                                "2026-07-01T12:00:00.000Z",
+                        },
+                    ],
+                });
+
+                const card = historyCard(
+                    page,
+                    "Заказ №123"
+                );
+
+                await expect(card)
+                    .toBeVisible();
+
+                await expect(card)
+                    .not.toContainText("3000 ₽");
+
+                await expect(card)
+                    .not.toContainText("4200 ₽");
+            }
+        );
+    }
+);

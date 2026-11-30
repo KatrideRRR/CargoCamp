@@ -11,6 +11,13 @@ import Modal from "react-modal";
 import { BottomSheet, Button } from "../components/ui";
 import "../styles/ActiveOrdersModern.css";
 import axiosInstance from "../utils/axiosInstance";
+
+import {
+    hasHourlyAgreement,
+    hasFrozenHourlySettlement,
+    getDisplayedPriceKopecks,
+    formatOrderDisplayPrice,
+} from "../utils/orderDisplayPrice";
 import { FaUniversity, FaMoneyBillWave, FaCreditCard, FaQuestionCircle } from "react-icons/fa";
 import ExpressOrderCard from "../components/ExpressOrderCard";
 import RegularReservedOrderCard from "../components/RegularReservedOrderCard";
@@ -94,28 +101,6 @@ const isHourlyOrder = (order) => {
         "cargo_hourly",
         "loaders",
     ].includes(calculator);
-};
-
-const hasHourlyAgreement = (order) =>
-    order?.hourlyAgreement != null;
-
-const hasFrozenHourlySettlement = (order) =>
-    hasHourlyAgreement(order) &&
-    Boolean(order.workEndedAt) &&
-    order.hourlySettlement != null &&
-    Number.isSafeInteger(order.settledPriceKopecks) &&
-    order.settledPriceKopecks > 0;
-
-const getDisplayedPriceKopecks = (order) => {
-    if (hasFrozenHourlySettlement(order)) {
-        return order.settledPriceKopecks;
-    }
-
-    return Number(order?.finalPriceKopecks) > 0
-        ? Number(order.finalPriceKopecks)
-        : Math.round(
-            Number(order?.proposedSum || 0) * 100
-        );
 };
 
 const getWorkEndTime = (order) => {
@@ -615,9 +600,9 @@ const ActiveOrdersPage = () => {
                 `Заказ №${order.id} выполнен.`,
 
             amount:
-                Number(
-                    order.proposedSum || 0
-                ),
+                getDisplayedPriceKopecks(order) == null
+                    ? null
+                    : getDisplayedPriceKopecks(order) / 100,
 
             startedAt:
                 order.workStartedAt ||
@@ -2114,11 +2099,7 @@ const ActiveOrdersPage = () => {
 
                                                             <div className="pay-right">
                                                                 <div className="pay-price">
-                                                                    {(
-                                                                        getDisplayedPriceKopecks(order) / 100
-                                                                    ).toLocaleString("ru-RU", {
-                                                                        maximumFractionDigits: 2,
-                                                                    })} ₽                                                                </div>
+                                                                    {formatOrderDisplayPrice(order)}                                                                </div>
                                                                 <div className="pay-type">{getPaymentLabel(order.paymentType)}</div>
                                                             </div>
                                                         </div>
@@ -2774,7 +2755,7 @@ const ActiveOrdersPage = () => {
                                 Number.isFinite(savedPriceKopecks) &&
                                 savedPriceKopecks > 0
                                     ? savedPriceKopecks / 100
-                                    : Number(completionModalOrder.proposedSum || 0);
+                                    : 0;
 
                             const hourly =
                                 isHourlyOrder(
