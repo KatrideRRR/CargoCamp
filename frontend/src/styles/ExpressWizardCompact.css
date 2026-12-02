@@ -744,3 +744,89 @@ html .cc-order-composer-content
         padding: 8px;
     }
 }
+
+/* ===== Unified express form controls ===== */
+
+html .cc-order-composer-content.cc-express-composer
+.exo-control {
+    box-sizing: border-box;
+
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+
+    padding: 12px 14px;
+
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.4;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 14px;
+
+    outline: none;
+    box-shadow: none;
+
+    transition:
+        border-color 150ms ease,
+        background-color 150ms ease;
+}
+
+html .cc-order-composer-content.cc-express-composer
+.exo-control:focus {
+    color: var(--cc-text);
+    background: var(--cc-surface);
+
+    border-color: var(--cc-text);
+
+    outline: none;
+    box-shadow: none;
+}
+
+html .cc-order-composer-content.cc-express-composer
+.exo-control::placeholder {
+    color: var(--cc-muted);
+    font-weight: 400;
+    opacity: 1;
+}
+
+html .cc-order-composer-content.cc-express-composer
+textarea.exo-control {
+    min-height: 96px;
+    resize: vertical;
+}
+
+html .cc-order-composer-content.cc-express-composer
+.cc-express-price__input input {
+    font-size: 16px;
+}
+
+html .cc-order-composer-content.cc-express-composer
+.exo-control:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+html .cc-order-composer-content.cc-express-composer
+.suggestions {
+    background: var(--cc-surface);
+    border: 1px solid var(--cc-border);
+    border-radius: 14px;
+    box-shadow: none;
+}
+
+html .cc-order-composer-content.cc-express-composer
+.suggestions li button {
+    background: transparent;
+    color: var(--cc-text);
+    box-shadow: none;
+}
+
+html .cc-order-composer-content.cc-express-composer
+.suggestions li button:hover {
+    background: var(--cc-surface-soft);
+}

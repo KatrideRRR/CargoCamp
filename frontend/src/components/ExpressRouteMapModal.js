@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Modal from "react-modal";
 import "../styles/CreateExpressOrder.css";
+import "../styles/YandexMapModal.css";
 
 Modal.setAppElement("#root");
 

@@ -548,6 +548,46 @@ test.describe("CreateExpressOrder", () => {
         }
     );
 
+    test(
+        "адресные поля используют единую стилистику",
+        async ({ page }) => {
+            await page.getByRole("button", {
+                name: "Далее",
+                exact: true,
+            }).click();
+
+            const from = page.locator("#express-from");
+            const to = page.locator("#express-to");
+
+            await expect(from).toBeVisible();
+            await expect(to).toBeVisible();
+
+            await expect(from).toHaveCSS(
+                "font-size",
+                "16px"
+            );
+
+            await expect(to).toHaveCSS(
+                "font-size",
+                "16px"
+            );
+
+            await from.focus();
+
+            await expect(from).toHaveCSS(
+                "box-shadow",
+                "none"
+            );
+
+            await to.focus();
+
+            await expect(to).toHaveCSS(
+                "box-shadow",
+                "none"
+            );
+        }
+    );
+
     test("по умолчанию выбран тип Такси", async ({ page }) => {
         await expect(page.locator(".exo-typeBtn.isActive")).toContainText("Такси");
         await expect(page.locator(".exo-typeBtn.isActive")).toHaveCount(1);
