@@ -20,25 +20,30 @@ function getVerifiedWorkStartBlockReason(
         }
     }
 
-    // Если подтверждённого договора нет,
-    // действует обычный порядок выполнения заказа.
     if (!assignment) {
         return null;
     }
 
+    // Электронное подписание добровольное.
+    // Проверяем целостность метаданных документа,
+    // но не требуем подписей для начала работы.
     if (
         assignment.type !== "verified_assignment" ||
-        assignment.status !== "fully_signed" ||
-        !assignment.fullySignedAt ||
+        ![
+            "draft",
+            "partially_signed",
+            "fully_signed",
+        ].includes(assignment.status) ||
         assignment.supersededAt ||
         !/^[a-f0-9]{64}$/i.test(
             String(assignment.documentHash || "")
+        ) ||
+        (
+            assignment.status === "fully_signed" &&
+            !assignment.fullySignedAt
         )
     ) {
-        return (
-            "Перед началом работы заказчик и исполнитель " +
-            "должны подписать договор-задание."
-        );
+        return "Некорректные данные договора-задания";
     }
 
     return null;

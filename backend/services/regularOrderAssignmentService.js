@@ -6,10 +6,6 @@ const {
 } = require("./hourlyRequestConsentService");
 
 const {
-    assertHourlyPartiesVerified,
-} = require("./hourlyIdentityGuard");
-
-const {
     sequelize,
     Order,
     ExpressOrder,
@@ -231,13 +227,6 @@ async function assignCashRegularOrder({
                 );
             }
 
-            await assertHourlyPartiesVerified({
-                order,
-
-                executorId,
-
-                transaction,
-            });
         }
 
         // Не принимаем новый расчёт для заказа,

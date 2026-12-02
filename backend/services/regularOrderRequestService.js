@@ -5,10 +5,6 @@ const {
 } = require("./hourlyRequestQuoteService");
 
 const {
-    assertHourlyPartiesVerified,
-} = require("./hourlyIdentityGuard");
-
-const {
     sequelize,
     Order,
     ExpressOrder,
@@ -294,13 +290,6 @@ async function createRegularOrderRequest({
                 acceptedQuoteHash,
             });
 
-            await assertHourlyPartiesVerified({
-                order,
-
-                executorId: workerId,
-
-                transaction,
-            });
 
             hourlyAgreement = quote.agreement;
             hourlyQuoteHash = quote.quoteHash;

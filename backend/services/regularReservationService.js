@@ -5,10 +5,6 @@ const {
 } = require("./hourlyRequestConsentService");
 
 const {
-    assertHourlyPartiesVerified,
-} = require("./hourlyIdentityGuard");
-
-const {
     sequelize,
     Order,
     ExpressOrder,
@@ -278,13 +274,6 @@ async function reserveRegularOrder({
                 );
             }
 
-            await assertHourlyPartiesVerified({
-                order,
-
-                executorId,
-
-                transaction,
-            });
         }
 
         if (

@@ -25,6 +25,12 @@ function assertHourlyContractAgreement(
     order,
     assignment
 ) {
+    if (!order) {
+        throw new Error(
+            "Заказ не найден"
+        );
+    }
+
     const saved = order.hourlyAgreement;
 
     const terms =
@@ -37,52 +43,96 @@ function assertHourlyContractAgreement(
         return null;
     }
 
+    if (!saved) {
+        throw new Error(
+            "Отсутствуют согласованные почасовые условия"
+        );
+    }
+
+    const agreement =
+        validateHourlyAgreement(saved);
+
+    if (order.paymentType !== "cash") {
+        throw new Error(
+            "Несоответствие условий оплаты договора"
+        );
+    }
+
+    const creatorId = Number(order.creatorId);
+    const executorId = Number(order.executorId);
+
     if (
-        !saved ||
+        !Number.isSafeInteger(creatorId) ||
+        creatorId <= 0 ||
+        !Number.isSafeInteger(executorId) ||
+        executorId <= 0 ||
+        creatorId === executorId
+    ) {
+        throw new Error(
+            "Некорректные участники заказа"
+        );
+    }
+
+    // В обычном режиме действуют условия,
+    // согласованные при назначении исполнителя.
+    if (!assignment) {
+        return agreement;
+    }
+
+    // Наличие электронного документа не требует
+    // обязательного подписания, но его содержание
+    // должно соответствовать заказу.
+    if (
         !documented ||
-        !assignment ||
         assignment.type !== "verified_assignment" ||
-        assignment.status !== "fully_signed" ||
-        !assignment.fullySignedAt ||
+        ![
+            "draft",
+            "partially_signed",
+            "fully_signed",
+        ].includes(assignment.status) ||
+        (
+            assignment.status === "fully_signed" &&
+            !assignment.fullySignedAt
+        ) ||
         !/^[a-f0-9]{64}$/i.test(
             String(assignment.documentHash || "")
         ) ||
         assignment.supersededAt ||
         Number(assignment.orderId) !== Number(order.id) ||
         Number(terms.orderId) !== Number(order.id) ||
-        Number(assignment.metadata.snapshot.customer?.userId) !==
-            Number(order.creatorId) ||
-        Number(assignment.metadata.snapshot.executor?.userId) !==
-            Number(order.executorId)
+        Number(
+            assignment.metadata.snapshot.customer?.userId
+        ) !== creatorId ||
+        Number(
+            assignment.metadata.snapshot.executor?.userId
+        ) !== executorId
     ) {
         throw new Error(
-            "Не найдено действующее подписанное " +
-            "почасовое соглашение"
+            "Не найдено действующее почасовое соглашение"
         );
     }
 
     if (
-        canonicalAgreement(saved) !==
+        canonicalAgreement(agreement) !==
         canonicalAgreement(documented)
     ) {
         throw new Error(
             "Почасовой тариф не совпадает " +
-            "с подписанным договором"
+            "с условиями договора"
         );
     }
 
     if (
         Number(terms.priceKopecks) !==
-            saved.agreedMinimumPriceKopecks ||
-        terms.paymentType !== "cash" ||
-        order.paymentType !== "cash"
+            agreement.agreedMinimumPriceKopecks ||
+        terms.paymentType !== "cash"
     ) {
         throw new Error(
             "Несоответствие условий оплаты договора"
         );
     }
 
-    return saved;
+    return agreement;
 }
 
 module.exports = {

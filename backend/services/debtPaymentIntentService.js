@@ -13,9 +13,7 @@ const {
     assertHourlyRequestQuote,
 } = require("./hourlyRequestQuoteService");
 
-const {
-    getCurrentVerifiedIdentity,
-} = require("./identityStatusService");
+
 
 const ACTIVE_STATUSES = [
     "creating",
@@ -409,27 +407,6 @@ async function claimDebtPaymentIntent({
                             orderRequest.hourlyQuoteHash,
                     });
 
-                    const executorVerified =
-                        await getCurrentVerifiedIdentity(
-                            uid,
-                            { transaction }
-                        );
-
-                    const creatorVerified =
-                        await getCurrentVerifiedIdentity(
-                            Number(order.creatorId),
-                            { transaction }
-                        );
-
-                    if (
-                        !executorVerified ||
-                        !creatorVerified
-                    ) {
-                        throw fail(
-                            "Для почасового заказа обе стороны " +
-                            "должны подтвердить личность"
-                        );
-                    }
                 }
             }
 

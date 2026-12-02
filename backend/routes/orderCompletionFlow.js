@@ -110,34 +110,6 @@ async function ensureCompletionDocuments(order) {
         order: [["version", "DESC"]],
     });
 
-    if (assignment) {
-        const result =
-            await createVerifiedCompletionActIfEligible(order);
-
-        return actSummary(result?.contract);
-    }
-
-    // Почасовой заказ обязан иметь проверенный
-    // договор-задание. Создание обычного PDF
-    // вместо проверенного акта недопустимо.
-    if (
-        order.hourlyAgreement != null ||
-        order.hourlySettlement != null ||
-        order.settledPriceKopecks != null
-    ) {
-        throw Object.assign(
-            new Error(
-                "Для почасового заказа отсутствует " +
-                "проверенный договор-задание. " +
-                "Обратитесь в поддержку."
-            ),
-            {
-                httpStatus: 409,
-                code: "HOURLY_ASSIGNMENT_REQUIRED",
-            }
-        );
-    }
-
     // Для обычной сделки сохраняем отдельный
     // PDF завершения, не перезаписывая исходный договор.
     const fileName = `completion_order_${order.id}_v1.pdf`;
@@ -183,9 +155,8 @@ async function ensureCompletionDocuments(order) {
             address: order.address,
             description: order.description,
             price:
-                Number(order.finalPriceKopecks) > 0
-                    ? Number(order.finalPriceKopecks) / 100
-                    : Number(order.proposedSum || 0),
+                require("../services/orderPayablePriceService")
+                    .getOrderPayablePriceKopecks(order) / 100,
             paymentType: order.paymentType,
             completeAt: order.completedAt,
             completedBy: order.completedBy,
@@ -216,6 +187,21 @@ async function ensureCompletionDocuments(order) {
         await order.update({
             contractPath: `/contracts/${fileName}`,
         });
+    }
+
+    // Обычный документ уже сформирован.
+    // Электронный акт дополнительно создаётся,
+    // когда имеется подписанное обеими сторонами
+    // верифицированное договорное основание.
+    if (
+        assignment?.status === "fully_signed" &&
+        assignment.fullySignedAt &&
+        !assignment.supersededAt
+    ) {
+        const result =
+            await createVerifiedCompletionActIfEligible(order);
+
+        return actSummary(result?.contract);
     }
 
     return null;

@@ -1,3 +1,7 @@
+import {
+    downloadOriginalContract,
+} from "../utils/downloadOriginalContract";
+
 import React, {useCallback, useEffect, useMemo, useState,} from "react";
 import { Capacitor } from "@capacitor/core";
 import { useParams } from "react-router-dom";
@@ -1072,7 +1076,6 @@ const OrderHistoryPage = () => {
                                         <div className="oh-actions">
                                             {!isExpress &&
                                                 hasContract &&
-                                                !verifiedAssignment &&
                                                 !assignmentsLoading && (
                                                     <button
                                                         type="button"
@@ -1096,6 +1099,31 @@ const OrderHistoryPage = () => {
 
                                                         Скачать договор (PDF)
                                                     </button>
+{verifiedAssignment && (
+        <button
+                                                        type="button"
+                                                        className="btn btn-ghost"
+                                                        onClick={async (event) => {
+                                                            event.stopPropagation();
+
+                                                            try {
+                                                                await downloadOriginalContract(
+                                                                    order.id
+                                                                );
+                                                            } catch (error) {
+                                                                window.alert(
+                                                                    error.message ||
+                                                                    "Не удалось скачать договор"
+                                                                );
+                                                            }
+                                                        }}
+                                                    >
+                                                        <FiFileText />
+
+                                                        Скачать первоначальный договор (PDF)
+                                                    </button>
+    )}
+
                                                 )}
 
                                             {canReview(

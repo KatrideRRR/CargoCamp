@@ -2111,30 +2111,6 @@ module.exports = (io) => {
                             req.body?.proposedSum,
                     });
 
-                const [
-                    executorVerified,
-                    creatorVerified,
-                ] = await Promise.all([
-                    hasVerifiedIdentity(executorId),
-
-                    hasVerifiedIdentity(
-                        Number(order.creatorId)
-                    ),
-                ]);
-
-                if (
-                    !executorVerified ||
-                    !creatorVerified
-                ) {
-                    return res.status(409).json({
-                        code:
-                            "HOURLY_IDENTITY_REQUIRED",
-
-                        message:
-                            "Для почасового заказа обе стороны " +
-                            "должны подтвердить личность",
-                    });
-                }
 
                 res.setHeader(
                     "Cache-Control",
@@ -2190,30 +2166,6 @@ module.exports = (io) => {
                     });
                 }
 
-                const [
-                    executorVerified,
-                    creatorVerified,
-                ] = await Promise.all([
-                    hasVerifiedIdentity(executorId),
-
-                    hasVerifiedIdentity(
-                        Number(hourlyOrder.creatorId)
-                    ),
-                ]);
-
-                if (
-                    !executorVerified ||
-                    !creatorVerified
-                ) {
-                    return res.status(409).json({
-                        code:
-                            "HOURLY_IDENTITY_REQUIRED",
-
-                        message:
-                            "Для почасового заказа обе стороны " +
-                            "должны подтвердить личность",
-                    });
-                }
             }
 
             const result = await createRegularOrderRequest({
@@ -2962,19 +2914,16 @@ module.exports = (io) => {
             });
 
 
-            // ===== ДОГОВОР ЗАКАЗА =====
-            // Сначала пытаемся создать подтверждённый договор.
-            // Обычный PDF нужен только если подтверждённого нет.
-
-            let hasVerifiedAssignment = false;
+            // ===== ДОГОВОРЫ ЗАКАЗА =====
+            // Обычный договор формируется для всех заказов.
+            // Верифицированный договор является дополнительным
+            // документом для добровольного электронного подписания.
 
             try {
                 const result =
                     await createVerifiedAssignmentIfEligible(fullOrder);
 
-                hasVerifiedAssignment = Boolean(result?.contract);
-
-                if (hasVerifiedAssignment) {
+                if (result?.contract) {
                     console.log(
                         result.created
                             ? "✅ Подтверждённый договор создан"
@@ -2996,9 +2945,9 @@ module.exports = (io) => {
                 );
             }
 
-            // Если подтверждённого договора нет,
-            // используем существующий обычный PDF.
-            if (!hasVerifiedAssignment) {
+            // Формируем обычный договор независимо
+            // от наличия верифицированного договора.
+            {
                 const contractData = {
                     serviceName:
                         fullOrder.service?.name || "—",
@@ -3893,6 +3842,75 @@ module.exports = (io) => {
             });
         }
     });
+
+    router.get(
+        "/:id/original-contract-file",
+        authenticateToken,
+        async (req, res) => {
+            try {
+                const orderId =
+                    Number(req.params.id);
+
+                const userId =
+                    Number(req.user.id);
+
+                if (
+                    !Number.isSafeInteger(orderId) ||
+                    orderId <= 0
+                ) {
+                    return res.sendStatus(400);
+                }
+
+                const order =
+                    await Order.findByPk(orderId);
+
+                if (
+                    !order ||
+                    (
+                        Number(order.creatorId) !== userId &&
+                        Number(order.executorId) !== userId
+                    )
+                ) {
+                    return res.sendStatus(404);
+                }
+
+                const fileName =
+                    `contract_${orderId}.pdf`;
+
+                const filePath =
+                    path.join(contractsRoot, fileName);
+
+                res.setHeader(
+                    "Cache-Control",
+                    "private, no-store"
+                );
+
+                res.setHeader(
+                    "X-Content-Type-Options",
+                    "nosniff"
+                );
+
+                return res.download(
+                    filePath,
+                    fileName,
+                    error => {
+                        if (error && !res.headersSent) {
+                            res.sendStatus(
+                                error.code === "ENOENT"
+                                    ? 404
+                                    : 500
+                            );
+                        }
+                    }
+                );
+
+            } catch (error) {
+                if (!res.headersSent) {
+                    return res.sendStatus(500);
+                }
+            }
+        }
+    );
 
     router.get("/:id/contract-file", authenticateToken, async (req, res) => {
             try {
