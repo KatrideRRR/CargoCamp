@@ -749,3 +749,215 @@ html .cc-order-composer-content
     border-color: var(--cc-border);
     box-shadow: none;
 }
+
+
+/* ===== Compact order wizard viewport ===== */
+
+html .cc-order-wizard {
+    box-sizing: border-box;
+    min-height: 0;
+    overflow: hidden;
+}
+
+html .cc-order-wizard .cc-sheet__body {
+    flex: 1 1 0%;
+    min-height: 0;
+    min-width: 0;
+
+    overflow-x: hidden;
+    overflow-y: auto;
+
+    overscroll-behavior-y: none;
+
+    padding-bottom: 0;
+}
+
+html .cc-order-wizard .cc-sheet__footer {
+    flex: 0 0 auto;
+    margin: 0;
+}
+
+html .cc-order-wizard .cc-order-wizard__focus,
+html .cc-order-wizard .cc-order-wizard__step,
+html .cc-order-wizard .cc-order-composer-content {
+    box-sizing: border-box;
+
+    height: auto;
+    min-height: 0;
+    max-height: none;
+
+    margin-bottom: 0;
+    padding-bottom: 0;
+
+    overflow: visible;
+}
+
+html .cc-order-wizard
+.cc-order-composer-content:is(.create-page, .exo-page) {
+    height: auto;
+    min-height: 0;
+    max-height: none;
+
+    padding: 0;
+    margin: 0;
+
+    overflow: visible;
+}
+
+html .cc-order-wizard
+.cc-order-composer-content
+:is(.create-shell, .exo-shell, .create-container) {
+    height: auto;
+    min-height: 0;
+    max-height: none;
+
+    margin-bottom: 0;
+    padding-bottom: 0;
+
+    overflow: visible;
+}
+
+html .cc-order-wizard
+:is(input, textarea, select) {
+    font-size: 16px !important;
+    box-sizing: border-box;
+    max-width: 100%;
+    scroll-margin-block: 12px;
+}
+
+html .cc-order-wizard
+:is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+    textarea,
+    select
+) {
+    color: var(--cc-text);
+    background-color: var(--cc-surface-soft);
+    border-color: var(--cc-border);
+    box-shadow: none;
+}
+
+html .cc-order-wizard
+:is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+    textarea,
+    select
+):focus {
+    border-color: var(--cc-text);
+    outline: 1px solid var(--cc-text);
+    outline-offset: -1px;
+    box-shadow: none;
+}
+
+html .cc-order-wizard
+:is(input, textarea)::placeholder {
+    color: var(--cc-placeholder);
+    opacity: 1;
+}
+
+html .cc-order-wizard
+.cc-task-input {
+    font-size: 16px !important;
+    font-weight: 500;
+}
+
+html .cc-order-wizard
+.recommendedPriceApply {
+    color: var(--cc-text);
+}
+
+html .cc-order-wizard
+.cc-order-wizard__progress {
+    margin-bottom: 12px;
+}
+
+@media (max-height: 720px) {
+    html .cc-order-wizard
+    .cc-order-wizard__progress {
+        margin-top: 0;
+        margin-bottom: 8px;
+    }
+
+    html .cc-order-wizard
+    .cc-order-wizard__progress-item {
+        padding-top: 6px;
+        padding-bottom: 6px;
+        gap: 4px;
+    }
+}
+
+
+/* ===== Regular order budget ===== */
+
+html .cc-order-wizard
+.cc-task-budget-label {
+    display: block;
+
+    margin: 14px 0 8px;
+
+    color: var(--cc-text);
+    font-size: 15px;
+    font-weight: 650;
+}
+
+html .cc-order-wizard
+#order-proposed-sum {
+    min-height: 48px;
+    font-size: 18px !important;
+    font-weight: 650;
+    border-radius: 14px;
+}
+
+html .cc-order-wizard
+.cc-price-breakdown {
+    margin-top: 10px;
+
+    padding-top: 10px;
+
+    border-top: 1px solid var(--cc-border);
+}
+
+html .cc-order-wizard
+.cc-price-breakdown summary {
+    color: var(--cc-text);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+html .cc-order-wizard
+.cc-price-breakdown[open] summary {
+    margin-bottom: 10px;
+}
+
+html .cc-order-wizard
+.cc-task-review {
+    margin-bottom: 12px;
+}
+
+html .cc-order-wizard
+.cc-regular-composer
+.section-card {
+    margin-bottom: 0;
+}
+
+html .cc-order-wizard
+.cc-regular-composer
+.recommendedPriceHint {
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+html .cc-order-wizard
+.cc-regular-composer
+.cargoHourlySummary {
+    margin-top: 8px;
+    margin-bottom: 8px;
+}
+
+html .cc-order-wizard
+.cc-regular-composer
+.recommendedPriceCard {
+    padding: 12px;
+    margin-bottom: 12px;
+}

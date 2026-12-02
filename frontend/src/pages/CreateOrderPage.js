@@ -252,8 +252,8 @@ function CreateOrderForm({ draftUserId }) {
     const wizardSteps = [
         "Задача",
         "Где и когда",
+        "Стоимость",
         "Публикация",
-        "Проверка",
     ];
     const [markerPosition, setMarkerPosition] = useState(isValidOrderCoords(initialDraft?.markerPosition)
             ? initialDraft.markerPosition
@@ -1435,10 +1435,16 @@ function CreateOrderForm({ draftUserId }) {
                 return "Выберите подходящую услугу из подсказки";
             }
 
-            return validateServiceDetails() || "";
+            return "";
         }
 
         if (step === 2) {
+            const detailsError = validateServiceDetails();
+
+            if (detailsError) {
+                return detailsError;
+            }
+
             if (!formData.address?.trim()) {
                 return "Адрес обязателен";
             }
@@ -1501,14 +1507,16 @@ function CreateOrderForm({ draftUserId }) {
                 );
             }
 
-            if (paymentType === "guarantee") {
-                return (
-                    "Гарантийная оплата пока не подключена. " +
-                    "Выберите обычную оплату."
-                );
-            }
 
 
+
+        }
+
+        if (step === 4 && paymentType === "guarantee") {
+            return (
+                "Гарантийная оплата пока не подключена. " +
+                "Выберите обычную оплату."
+            );
         }
 
         return "";
@@ -1521,7 +1529,7 @@ function CreateOrderForm({ draftUserId }) {
         setWizardStep(step);
         setError(message);
         if (
-            step === 1 &&
+            step === 2 &&
             selectedService &&
             validateServiceDetails()
         ) {
@@ -1581,7 +1589,7 @@ function CreateOrderForm({ draftUserId }) {
 
         setError("");
 
-        for (const step of [1, 2, 3]) {
+        for (const step of [1, 2, 3, 4]) {
             const validationError =
                 validateWizardStep(step);
 
@@ -1861,6 +1869,11 @@ function CreateOrderForm({ draftUserId }) {
             onStepChange={goToWizardStep}
             onNext={nextWizardStep}
             onPublish={handleSubmit}
+            publishLabel={
+                promotionTotal > 0
+                    ? "Оплатить и опубликовать"
+                    : "Создать заказ"
+            }
             onSaveDraft={() => {
                 const saved = saveRegularOrderDraft(
                     draftUserId,
@@ -2359,36 +2372,7 @@ function CreateOrderForm({ draftUserId }) {
 
 
 
-                    {selectedService && (
-                        <button
-                            type="button"
 
-                            className="cc-task-action"
-
-                            onClick={() =>
-                                setExtraScreen("details")
-                            }
-                        >
-                            <SlidersHorizontal size={22} />
-
-                            <span className="cc-task-action-text">
-
-                <strong>
-                    Параметры заказа
-                </strong>
-
-                <small>
-                    {validateServiceDetails()
-                        ? "Необходимо уточнить"
-                        : "Посмотреть и изменить"}
-                </small>
-
-            </span>
-
-                            <ChevronRight size={17} />
-
-                        </button>
-                    )}
 
                     <button
                         type="button"
@@ -2429,7 +2413,7 @@ function CreateOrderForm({ draftUserId }) {
                             <div className="headerTopRow">
                                 <div className="header-titles">
 
-                                    <div className="header-sub">Адрес и время подставятся автоматически</div>
+                                    <div className="header-sub">Проверьте адрес и время выполнения</div>
                                 </div>
 
                                 {/* компактный чип времени справа */}
@@ -2549,7 +2533,7 @@ function CreateOrderForm({ draftUserId }) {
                                             </div>
 
                                             <div className="address-row" style={{marginTop: 10, paddingTop: 10}}>
-                                                <div className="muted-strong">Адрес из профиля?</div>
+                                                <div className="muted-strong">Использовать адрес из профиля?</div>
 
                                                 <div className="chip-row">
                                                     <button
@@ -2615,7 +2599,7 @@ function CreateOrderForm({ draftUserId }) {
                                                             setAddrResolveError("В профиле нет адреса. Введите вручную или выберите на карте.");
                                                         }}
                                                     >
-                                                        Да
+                                                        Да, верно
                                                     </button>
 
                                                     <button
@@ -2623,7 +2607,7 @@ function CreateOrderForm({ draftUserId }) {
                                                         className={`chip-btn ${addressMode === "custom" ? "active" : ""}`}
                                                         onClick={() => setAddressMode("custom")}
                                                     >
-                                                        Нет
+                                                        Изменить
                                                     </button>
                                                 </div>
 
@@ -2651,7 +2635,41 @@ function CreateOrderForm({ draftUserId }) {
                         </div>
                     </div>
 
-</OrderWizardStep>
+
+                <div className="cc-task-actions">
+                    {selectedService && (
+                        <button
+                            type="button"
+
+                            className="cc-task-action"
+
+                            onClick={() =>
+                                setExtraScreen("details")
+                            }
+                        >
+                            <SlidersHorizontal size={22} />
+
+                            <span className="cc-task-action-text">
+
+                <strong>
+                    Параметры заказа
+                </strong>
+
+                <small>
+                    {validateServiceDetails()
+                        ? "Необходимо уточнить"
+                        : "Посмотреть и изменить"}
+                </small>
+
+            </span>
+
+                            <ChevronRight size={17} />
+
+                        </button>
+                    )}
+                </div>
+
+            </OrderWizardStep>
 
             <OrderWizardStep number={3}>
 <div className="cc-task-budget">
@@ -2728,6 +2746,11 @@ function CreateOrderForm({ draftUserId }) {
                                             ) &&
                                             recommendedPrice.breakdown.length > 0 && (
 
+                                                <details className="cc-price-breakdown">
+                                                    <summary>
+                                                        Детализация тарифа
+                                                    </summary>
+
                                                 <div className="recommendedPriceBreakdown">
                                                     {recommendedPrice.breakdown.map(
                                                         (item) => (
@@ -2751,6 +2774,7 @@ function CreateOrderForm({ draftUserId }) {
                                                         )
                                                     )}
                                                 </div>
+                                                </details>
                                             )}
 
                                         <div className="recommendedPriceHint">
@@ -2802,13 +2826,9 @@ function CreateOrderForm({ draftUserId }) {
 
                             <label
                                 htmlFor="order-proposed-sum"
-                                className="cc-sr-only"
+                                className="cc-task-budget-label"
                             >
-                                {isHourlyCargo
-                                    ? "Ориентировочная сумма"
-                                    : isIntercityCargo
-                                        ? "Ориентировочная сумма за перевозку"
-                                        : "Сумма за работу"}
+                                Сколько вы готовы заплатить?
                             </label>
 
 
@@ -2925,7 +2945,160 @@ function CreateOrderForm({ draftUserId }) {
 
 </div>
 
-                {/* Payment + promotion */}
+                </OrderWizardStep>
+
+            <OrderWizardStep number={4}>
+
+                <div className="cc-task-review">
+
+                    <button
+                        type="button"
+
+                        className="cc-task-review__row"
+
+                        onClick={() =>
+                            goToWizardStep(1)
+                        }
+
+                        aria-label="Изменить: Услуга и описание"
+                    >
+            <span className="cc-task-review__text">
+
+                <small>
+                    {selectedService?.subcategoryName ||
+                        selectedService?.categoryName ||
+                        "Услуга не выбрана"}
+                </small>
+
+                <strong className="cc-task-review__title">
+                    {formData.description ||
+                        selectedService?.subcategoryName ||
+                        selectedService?.categoryName ||
+                        "Описание задачи"}
+                </strong>
+
+                {reviewFields
+                    .filter(field =>
+                        field.value !== "" &&
+                        field.value != null
+                    )
+                    .slice(0, 3)
+                    .map((field) => (
+                        <small key={field.label}>
+                            {field.label}: {field.value}
+                        </small>
+                    ))}
+
+                {images.length > 0 && (
+                    <small>
+                        Фотографии: {images.length}
+                    </small>
+                )}
+
+            </span>
+
+                        <Pencil size={17} />
+
+                    </button>
+
+                    {materialsRequired && (
+                        <div className="cc-task-review__row">
+
+                            <ShoppingBasket
+                                size={23}
+                                aria-hidden="true"
+                            />
+
+                            <span className="cc-task-review__text">
+
+                    <strong>
+                        Нужно купить материалы
+                    </strong>
+
+                    <small>
+                        Материалы оплачиваются по чеку.
+                        Вознаграждение за закупку
+                        включается в согласованную стоимость работы.
+                    </small>
+
+                </span>
+
+                        </div>
+                    )}
+
+                    <button
+                        type="button"
+
+                        className="cc-task-review__row"
+
+                        onClick={() =>
+                            goToWizardStep(2)
+                        }
+
+                        aria-label="Изменить: Адрес и время"
+                    >
+                        <MapPin size={22} />
+
+                        <span className="cc-task-review__text">
+
+                <strong>
+                    {formData.address || "Адрес не указан"}
+                </strong>
+
+                <small>
+                    {isAsap
+                        ? "Как можно скорее"
+                        : formData.workTime
+                            ? new Date(
+                                formData.workTime
+                            ).toLocaleString("ru-RU")
+                            : "Время не выбрано"}
+                </small>
+
+            </span>
+
+                        <Pencil size={17} />
+
+                    </button>
+
+                    <button
+                        type="button"
+
+                        className="cc-task-review__row"
+
+                        onClick={() =>
+                            goToWizardStep(3)
+                        }
+
+                        aria-label="Изменить: Стоимость"
+                    >
+                        <Wallet size={22} />
+
+                        <span className="cc-task-review__text">
+
+                <strong className="cc-task-review__price">
+                    {formData.proposedSum
+                        ? Number(formData.proposedSum)
+                            .toLocaleString("ru-RU")
+                        : "—"} ₽
+                </strong>
+
+                <small>
+                    Оплата работы исполнителю
+                </small>
+
+            </span>
+
+                        <Pencil size={17} />
+
+                    </button>
+
+
+
+                </div>
+
+
+{/* Payment + promotion */}
                     <div className="glass section-card">
                         <div className="section-head">
                             <div>
@@ -3166,201 +3339,8 @@ function CreateOrderForm({ draftUserId }) {
                                     : "При создании заказа ничего оплачивать не нужно."}
                         </div>
                     </div>
-            </OrderWizardStep>
 
-            <OrderWizardStep number={4}>
-
-                <div className="cc-task-review">
-
-                    <button
-                        type="button"
-
-                        className="cc-task-review__row"
-
-                        onClick={() =>
-                            goToWizardStep(1)
-                        }
-
-                        aria-label="Изменить: Услуга и описание"
-                    >
-            <span className="cc-task-review__text">
-
-                <small>
-                    {selectedService?.subcategoryName ||
-                        selectedService?.categoryName ||
-                        "Услуга не выбрана"}
-                </small>
-
-                <strong className="cc-task-review__title">
-                    {formData.description ||
-                        selectedService?.subcategoryName ||
-                        selectedService?.categoryName ||
-                        "Описание задачи"}
-                </strong>
-
-                {reviewFields
-                    .filter(field =>
-                        field.value !== "" &&
-                        field.value != null
-                    )
-                    .slice(0, 3)
-                    .map((field) => (
-                        <small key={field.label}>
-                            {field.label}: {field.value}
-                        </small>
-                    ))}
-
-                {images.length > 0 && (
-                    <small>
-                        Фотографии: {images.length}
-                    </small>
-                )}
-
-            </span>
-
-                        <Pencil size={17} />
-
-                    </button>
-
-                    {materialsRequired && (
-                        <div className="cc-task-review__row">
-
-                            <ShoppingBasket
-                                size={23}
-                                aria-hidden="true"
-                            />
-
-                            <span className="cc-task-review__text">
-
-                    <strong>
-                        Нужно купить материалы
-                    </strong>
-
-                    <small>
-                        Материалы оплачиваются по чеку.
-                        Вознаграждение за закупку
-                        включается в согласованную стоимость работы.
-                    </small>
-
-                </span>
-
-                        </div>
-                    )}
-
-                    <button
-                        type="button"
-
-                        className="cc-task-review__row"
-
-                        onClick={() =>
-                            goToWizardStep(2)
-                        }
-
-                        aria-label="Изменить: Адрес и время"
-                    >
-                        <MapPin size={22} />
-
-                        <span className="cc-task-review__text">
-
-                <strong>
-                    {formData.address || "Адрес не указан"}
-                </strong>
-
-                <small>
-                    {isAsap
-                        ? "Как можно скорее"
-                        : formData.workTime
-                            ? new Date(
-                                formData.workTime
-                            ).toLocaleString("ru-RU")
-                            : "Время не выбрано"}
-                </small>
-
-            </span>
-
-                        <Pencil size={17} />
-
-                    </button>
-
-                    <button
-                        type="button"
-
-                        className="cc-task-review__row"
-
-                        onClick={() =>
-                            goToWizardStep(3)
-                        }
-
-                        aria-label="Изменить: Стоимость"
-                    >
-                        <Wallet size={22} />
-
-                        <span className="cc-task-review__text">
-
-                <strong className="cc-task-review__price">
-                    {formData.proposedSum
-                        ? Number(formData.proposedSum)
-                            .toLocaleString("ru-RU")
-                        : "—"} ₽
-                </strong>
-
-                <small>
-                    Оплата работы исполнителю
-                </small>
-
-            </span>
-
-                        <Pencil size={17} />
-
-                    </button>
-
-                    <button
-                        type="button"
-
-                        className="cc-task-review__row"
-
-                        onClick={() =>
-                            goToWizardStep(3)
-                        }
-
-                        aria-label="Изменить: Продвижение"
-                    >
-            <span className="cc-task-review__text">
-
-                <small>
-                    Публикация заказа
-                </small>
-
-                <strong>
-                    {promotionTotal > 0
-                        ? `Продвижение · ${promotionTotal} ₽`
-                        : "Бесплатно"}
-                </strong>
-
-                {promotionTotal > 0 && (
-                    <small>
-                        {[
-                            promotion.highlight &&
-                            "Выделение",
-
-                            promotion.recommended &&
-                            "Рекомендация",
-
-                            promotion.push &&
-                            "Push-уведомление",
-                        ].filter(Boolean).join(", ")}
-                    </small>
-                )}
-
-            </span>
-
-                        <Pencil size={17} />
-
-                    </button>
-
-                </div>
-
-            </OrderWizardStep>
+</OrderWizardStep>
         </OrderWizard>
     );
 }

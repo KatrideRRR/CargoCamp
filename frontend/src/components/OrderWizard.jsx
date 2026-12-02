@@ -236,6 +236,7 @@ export default function OrderWizard({
                                         errorClassName = "",
                                         auxiliary = null,
                                         contentClassName = "",
+                                        publishLabel = "Создать заказ",
                                         children,
                                     }) {
     const navigate = useNavigate();
@@ -421,7 +422,7 @@ export default function OrderWizard({
                 }
             >
                 {lastStep
-                    ? "Создать заказ"
+                    ? publishLabel
                     : "Далее"}
             </Button>
 

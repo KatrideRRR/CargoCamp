@@ -318,6 +318,51 @@ async function fillValidExpressOrder(page) {
 }
 
 test.describe("CreateExpressOrder", () => {
+
+    test("мастер использует компактный мобильный viewport", async ({ page }) => {
+        await page.setViewportSize({
+            width: 390,
+            height: 844,
+        });
+
+        await goToExpressStep(page, 2);
+
+        const wizard = page.locator(".cc-order-wizard");
+        const body = wizard.locator(".cc-sheet__body");
+        const field = page.locator("#express-from");
+
+        await expect(field).toBeVisible();
+
+        const fontSize = await field.evaluate(
+            element => parseFloat(
+                getComputedStyle(element).fontSize
+            )
+        );
+
+        expect(fontSize).toBeGreaterThanOrEqual(16);
+
+        await expect(body).toHaveCount(1);
+
+        const geometry = await body.evaluate(element => ({
+            clientWidth: element.clientWidth,
+            scrollWidth: element.scrollWidth,
+            clientHeight: element.clientHeight,
+            scrollHeight: element.scrollHeight,
+        }));
+
+        expect(
+            geometry.scrollWidth - geometry.clientWidth
+        ).toBeLessThanOrEqual(1);
+
+        expect(
+            geometry.clientHeight
+        ).toBeGreaterThan(0);
+
+        await expect(
+            wizard.locator(".cc-sheet__footer")
+        ).toBeVisible();
+    });
+
     test.beforeEach(async ({ page }) => {
         await openExpressPage(page);
     });
