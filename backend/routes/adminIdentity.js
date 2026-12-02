@@ -39,6 +39,23 @@ const {
 
 const router = express.Router();
 
+function notifyIdentityStatusChanged(userId) {
+    try {
+        const { sendToUser } = require("../socket");
+
+        sendToUser(
+            userId,
+            "identityStatusChanged",
+            {}
+        );
+    } catch (error) {
+        console.error(
+            "Identity status notification failed:",
+            error.message
+        );
+    }
+}
+
 /*
  * Базовая проверка авторизации
  * и роли администратора.
@@ -1109,6 +1126,10 @@ router.post(
                     }
                 );
 
+            notifyIdentityStatusChanged(
+                updated.userId
+            );
+
             return res.json({
                 success: true,
 
@@ -1347,6 +1368,10 @@ router.post(
                         };
                     }
                 );
+
+            notifyIdentityStatusChanged(
+                result.userId
+            );
 
             return res.json({
                 success: true,

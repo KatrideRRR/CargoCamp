@@ -19,6 +19,10 @@ import {
 } from "./ui";
 import axios from "axios";
 import axiosInstance from "../utils/axiosInstance";
+import { socket } from "../socketClient";
+import {
+    subscribeToIdentityStatusChanges,
+} from "../utils/identityStatusRefresh";
 import PersonalDataConsent from "./PersonalDataConsent";
 import "../styles/UserIdentityVerification.css";
 
@@ -162,6 +166,7 @@ export default function UserIdentityVerification({
                                                  }) {
     const inputId = useId();
     const submittingRef = useRef(false);
+    const statusRequestId = useRef(0);
 
     const [opened, setOpened] = useState(false);
     const [identityScreen, setIdentityScreen] =
@@ -187,6 +192,8 @@ export default function UserIdentityVerification({
     const [confirmed, setConfirmed] = useState(false);
 
     const loadStatus = useCallback(async () => {
+        const requestId = ++statusRequestId.current;
+
         if (!userId) {
             setVerification(null);
             setLoading(false);
@@ -207,39 +214,48 @@ export default function UserIdentityVerification({
                 );
             }
 
-            setVerification(
-                response.data.verification || null
-            );
+            if (
+                requestId === statusRequestId.current
+            ) {
+                setVerification(
+                    response.data.verification || null
+                );
+            }
         } catch (error) {
-            setLoadError(getErrorMessage(error));
+            if (
+                requestId === statusRequestId.current
+            ) {
+                setLoadError(getErrorMessage(error));
+            }
         } finally {
-            setLoading(false);
+            if (
+                requestId === statusRequestId.current
+            ) {
+                setLoading(false);
+            }
         }
     }, [userId]);
 
     useEffect(() => {
         loadStatus();
+
+        return () => {
+            statusRequestId.current += 1;
+        };
     }, [loadStatus]);
 
     useEffect(() => {
-        const handleRefresh = () => {
-            if (opened && !submittingRef.current) {
-                loadStatus();
-            }
-        };
+        if (!userId) return undefined;
 
-        window.addEventListener(
-            "appPullToRefresh",
-            handleRefresh
-        );
-
-        return () => {
-            window.removeEventListener(
-                "appPullToRefresh",
-                handleRefresh
-            );
-        };
-    }, [opened, loadStatus]);
+        return subscribeToIdentityStatusChanges({
+            socket,
+            onRefresh: () => {
+                if (!submittingRef.current) {
+                    loadStatus();
+                }
+            },
+        });
+    }, [userId, loadStatus]);
 
     const status = verification?.status || "not_requested";
 
@@ -272,6 +288,7 @@ export default function UserIdentityVerification({
         setIdentityDirection(1);
 
         setOpened(true);
+        loadStatus();
         setFormError("");
         setSuccess("");
     };

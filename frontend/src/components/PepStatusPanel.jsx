@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { ShieldCheck, ShieldAlert } from "lucide-react";
 import axiosInstance from "../utils/axiosInstance";
+import { socket } from "../socketClient";
+import {
+    subscribeToIdentityStatusChanges,
+} from "../utils/identityStatusRefresh";
 import { Button } from "./ui";
 import PepActivationPanel from "./PepActivationPanel";
 
@@ -13,6 +17,15 @@ export default function PepStatusPanel({
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [reload, setReload] = useState(0);
+
+    useEffect(() => {
+        return subscribeToIdentityStatusChanges({
+            socket,
+            onRefresh: () => {
+                setReload(value => value + 1);
+            },
+        });
+    }, []);
 
     useEffect(() => {
         let cancelled = false;
@@ -57,7 +70,7 @@ export default function PepStatusPanel({
         };
     }, [reload, agreementRevision]);
 
-    if (loading) {
+    if (loading && !data) {
         return (
             <div className="cc-pep-status">
                 Проверяем статус электронной подписи…
