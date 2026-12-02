@@ -7,6 +7,9 @@ import {
 
 import axiosInstance from "../utils/axiosInstance";
 import { socket } from "../socketClient";
+import {
+    filterChatMessages,
+} from "../utils/chatDisplayData";
 
 import {
     readChatOffline,
@@ -22,7 +25,10 @@ const PAGE_SIZE = 100;
  * сообщение, но на экране оно останется одним.
  */
 function mergeMessages(previous, incoming) {
-    if (!Array.isArray(incoming) || !incoming.length) {
+    previous = filterChatMessages(previous);
+    incoming = filterChatMessages(incoming);
+
+    if (!incoming.length) {
         return previous;
     }
 

@@ -1,4 +1,7 @@
 import { jwtDecode } from "jwt-decode";
+import {
+    filterChatMessages,
+} from "./chatDisplayData";
 
 const DB_NAME = "cargocamp-chat-offline-v1";
 const STORE_NAME = "conversations";
@@ -190,9 +193,9 @@ export async function readChatOffline(key) {
     }
 
     return {
-        messages: Array.isArray(record.messages)
-            ? record.messages
-            : [],
+        messages: filterChatMessages(
+            record.messages
+        ),
 
         cursor:
             Number.isSafeInteger(record.cursor)

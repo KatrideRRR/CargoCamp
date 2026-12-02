@@ -18,6 +18,14 @@ import Modal from "react-modal";
 import { openOrderRoute } from "../utils/orderNavigation";
 import ReliableChatComposer from "../components/ReliableChatComposer";
 import ChatReadTracker from "../components/ChatReadTracker";
+import ChatErrorBoundary from "../components/ChatErrorBoundary";
+import {
+    getChatUserName,
+    getChatAvatarUrl,
+    getChatUserInitial,
+    getChatMessageContent,
+    filterChatMessages,
+} from "../utils/chatDisplayData";
 import {
     ChevronLeft,
     Reply,
@@ -30,8 +38,7 @@ import {
 const apiUrl = process.env.REACT_APP_API_URL;
 
 function getAvatarUrl(user) {
-    if (!user?.avatar) return null;
-    return user.avatar.startsWith("http") ? user.avatar : `${apiUrl}${user.avatar}`;
+    return getChatAvatarUrl(user, apiUrl);
 }
 
 function getOrderStatusLabel(status) {
@@ -605,7 +612,7 @@ const ChatPage = () => {
     const groupedMessages = useMemo(() => {
         let lastDate = null;
 
-        return messages.map((msg) => {
+        return filterChatMessages(messages).map((msg) => {
             const d = msg.createdAt || msg.created_at || msg.timestamp;
             const currentDate = d ? new Date(d).toDateString() : "unknown";
             const showDate = currentDate !== lastDate;
@@ -645,6 +652,16 @@ const ChatPage = () => {
         };
     }, [fetchChatData, refreshMessages]);
 
+    if (!currentUser?.id || !orderId) {
+        return (
+            <div className="chat-page">
+                <div className="chat-loading">
+                    Подключение к чату...
+                </div>
+            </div>
+        );
+    }
+
     if (loading && messages.length === 0) {
         return (
             <div className="chat-page">
@@ -679,19 +696,19 @@ const ChatPage = () => {
                             {selectedUserAvatar ? (
                                 <img
                                     src={selectedUserAvatar}
-                                    alt={selectedUser?.username || "Пользователь"}
+                                    alt={getChatUserName(selectedUser)}
                                     className="chat-avatar"
                                 />
                             ) : (
                                 <div className="chat-avatar chat-avatar-placeholder">
-                                    {(selectedUser?.username || "U").charAt(0).toUpperCase()}
+                                    {getChatUserInitial(selectedUser)}
                                 </div>
                             )}
                         </div>
 
                         <div className="chat-header-text">
                             <div className="chat-header-title">
-                                {selectedUser?.username || "Собеседник"}
+                                {getChatUserName(selectedUser)}
                             </div>
                             <div
                                 className={
@@ -839,7 +856,7 @@ const ChatPage = () => {
                                                     />
                                                 ) : (
                                                     <div className="chat-message-avatar chat-avatar-placeholder small">
-                                                        {(selectedUser?.username || "U").charAt(0).toUpperCase()}
+                                                        {getChatUserInitial(selectedUser)}
                                                     </div>
                                                 )}
                                             </div>
@@ -855,8 +872,7 @@ const ChatPage = () => {
                                                     message={msg.replyTo}
                                                     currentUserId={currentUser.id}
                                                     otherUserName={
-                                                        selectedUser?.username ||
-                                                        "Собеседник"
+                                                        getChatUserName(selectedUser)
                                                     }
                                                     onClick={() =>
                                                         jumpToReplyMessage(
@@ -866,7 +882,7 @@ const ChatPage = () => {
                                                 />
                                             )}
 
-                                            <p>{msg.content}</p>
+                                            <p>{getChatMessageContent(msg)}</p>
 
                                             <span className="chat-message-time">
     <button
@@ -957,8 +973,7 @@ const ChatPage = () => {
                     replyTo={replyTo}
                     onReplyCleared={clearReply}
                     otherUserName={
-                        selectedUser?.username ||
-                        "Собеседник"
+                        getChatUserName(selectedUser)
                     }
                 />
 
@@ -1059,4 +1074,17 @@ const ChatPage = () => {
     );
 };
 
-export default ChatPage;
+export default function ProtectedChatPage() {
+    const navigate = useNavigate();
+    const params = useParams();
+    const { currentUser } = useUser();
+
+    return (
+        <ChatErrorBoundary
+            key={`${currentUser?.id || "none"}:${params.orderType || "regular"}:${params.orderId}`}
+            onBack={() => navigate(-1)}
+        >
+            <ChatPage />
+        </ChatErrorBoundary>
+    );
+}

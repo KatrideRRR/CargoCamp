@@ -2570,3 +2570,61 @@ test.describe("ChatPage — изоляция переписки", () => {
         }
     );
 });
+
+test(
+    "чат не падает при некорректных данных собеседника",
+    async ({ page }) => {
+        const errors = [];
+
+        page.on("pageerror", error => {
+            errors.push(error.message);
+        });
+
+        await setFakeAuth(page);
+
+        await setupChatMocks(page, {
+            otherUser: {
+                ...customerUser,
+                username: { invalid: true },
+                avatar: 12345,
+            },
+            messages: [
+                ...initialMessages,
+                {
+                    ...initialMessages[0],
+                    id: 3,
+                    content: {
+                        invalid: true,
+                    },
+                },
+            ],
+        });
+
+        await page.goto(
+            `${FRONT_URL}/messages/regular/101?platform=ios`,
+            {
+                waitUntil: "domcontentloaded",
+            }
+        );
+
+        await expect(
+            page.locator(".chat-header-title")
+        ).toHaveText("Собеседник");
+
+        await expect(
+            page.getByText(
+                "Здравствуйте, заказ актуален?"
+            )
+        ).toBeVisible();
+
+        await expect(
+            page.getByText("Сообщение недоступно")
+        ).toBeVisible();
+
+        await expect(
+            page.locator(".chat-input")
+        ).toBeVisible();
+
+        expect(errors).toEqual([]);
+    }
+);

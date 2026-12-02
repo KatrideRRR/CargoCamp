@@ -1,0 +1,62 @@
+.cc-chat-recovery {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    box-sizing: border-box;
+    min-height: 60vh;
+    min-height: 60dvh;
+    padding: 20px;
+
+    color: var(--cc-text);
+}
+
+.cc-chat-recovery__card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+
+    width: 100%;
+    max-width: 360px;
+    padding: 22px;
+
+    background: var(--cc-surface);
+    border: 1px solid var(--cc-border);
+    border-radius: 20px;
+
+    text-align: center;
+}
+
+.cc-chat-recovery__card strong {
+    font-size: 19px;
+}
+
+.cc-chat-recovery__card p {
+    margin: 0;
+
+    color: var(--cc-text-secondary);
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.cc-chat-recovery__card button {
+    min-height: 46px;
+    padding: 10px 14px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.cc-chat-recovery__card
+.cc-chat-recovery__back {
+    background: transparent;
+    border-color: transparent;
+    color: var(--cc-text-secondary);
+}
