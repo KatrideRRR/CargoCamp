@@ -363,6 +363,20 @@ async function setupProfileMocks(page, options = {}) {
         });
     });
 
+    await page.route(
+        "**/api/payments/premium/intent/active",
+        async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify({
+                    success: true,
+                    intent: null,
+                }),
+            });
+        }
+    );
+
     await page.route("**/api/payments/premium/create", async (route) => {
         await route.fulfill({
             status: 200,

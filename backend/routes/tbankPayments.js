@@ -120,12 +120,16 @@ function buildReceipt({ user, amountKopecks, description }) {
 }
 
 router.post("/premium/create", authenticateToken, async (req, res) => {
+    let intent = null;
+    let guard = null;
+
     try {
         const userId = req.user.id;
         const {
             duration,
             paymentMode = "redirect",
             agreementConfirmed = false,
+            requestKey,
         } = req.body || {};
 
         if (!["redirect", "saved_card", "redirect_bind"].includes(paymentMode)) {
@@ -179,7 +183,30 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
 
         const addDays = duration === "7d" ? 7 : 30;
         const amountKopecks = rubToKopecks(amountRub);
-        const orderId = buildTBankOrderId("premium", userId, duration);
+        guard = require("../services/premiumPaymentGuard");
+
+        const purchase = await guard.beginPremiumPurchase({
+            userId,
+            provider: "tbank",
+            duration,
+            paymentMode,
+            agreementConfirmed,
+            requestKey,
+        });
+
+        if (!purchase.created) {
+            return res.json(purchase.response);
+        }
+
+        intent = purchase.intent;
+
+        const orderId = intent.provider_order_id;
+
+        const bindingGeneration =
+            paymentMode === "redirect_bind"
+                ? await require("../services/tbankBindingGenerationService")
+                    .nextBindingGeneration(userId)
+                : null;
 
         const description = `Premium ${duration} для пользователя #${userId}`;
 
@@ -213,6 +240,16 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
             }),
         });
 
+        intent = await guard.recordPremiumPurchase({
+            intent,
+            paymentId: String(payment.PaymentId || ""),
+            confirmationUrl:
+                paymentMode === "saved_card"
+                    ? null
+                    : payment.PaymentURL,
+            providerStatus: payment.Status,
+        });
+
         if (paymentMode === "redirect_bind") {
             if (!payment.PaymentId || !payment.PaymentURL) {
                 throw new Error(
@@ -229,6 +266,7 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
                 paymentId: String(payment.PaymentId),
                 orderId,
                 amountKopecks,
+                bindingGeneration,
             });
         }
 
@@ -295,6 +333,8 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
                     }
                 );
             } catch (verificationError) {
+                await guard.markPurchaseUnknown(intent);
+
                 return res.json({
                     success: true,
                     provider: "tbank",
@@ -318,82 +358,38 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
                 );
             }
 
-            if (
-                ["REJECTED", "CANCELED", "AUTH_FAIL"]
-                    .includes(verified.Status)
-            ) {
-                return res.json({
-                    success: false,
-                    provider: "tbank",
-                    paymentId,
-                    paidBySavedCard: true,
-                    paymentProcessing: false,
-                    paid: false,
-                    status: verified.Status,
-                    error: "Не удалось оплатить сохранённой картой",
-                });
-            }
-
-            if (verified.Status === "CONFIRMED") {
-                const result = await applyConfirmedPayment({
-                    provider: "tbank",
-                    paymentId,
-                    userId,
-                    purpose: "premium",
-                    duration,
-                    amountKopecks,
+            const result =
+                await guard.settleVerifiedPremiumPayment({
+                    intent,
+                    payment: verified,
                 });
 
-                if (!result.duplicate) {
-                    await req.logAction?.({
-                        req,
-                        actorUserId: userId,
-                        actorRole: "system",
-                        actionType: "premium_activated",
-                        entityType: "user",
-                        entityId: userId,
-                        paymentId,
-                        severity: "info",
-                        meta: {
-                            provider: "tbank",
-                            duration,
-                            activatedBy: "saved_card_payment",
-                        },
-                    });
-                }
-
-                return res.json({
-                    success: true,
-                    provider: "tbank",
-                    paymentId,
-                    paidBySavedCard: true,
-                    paymentProcessing: false,
-                    paid: true,
-                    status: verified.Status,
-                });
-            }
-
-            return res.json({
-                success: true,
-                provider: "tbank",
-                paymentId,
-                paidBySavedCard: true,
-                paymentProcessing: true,
-                paid: false,
-                status: verified.Status,
-            });
+            return res.json(result);
         }
 
         return res.json({
             success: true,
             provider: "tbank",
+            intentId: Number(intent.id),
+            requestKey: intent.request_key,
             paymentId: String(payment.PaymentId),
             orderId,
             confirmationUrl: payment.PaymentURL,
             status: payment.Status,
         });
     } catch (e) {
-        console.error("tbank premium/create error:", e);
+        if (intent && guard) {
+            await guard.markPurchaseUnknown(intent);
+        }
+
+        if (e.httpStatus) {
+            return res.status(e.httpStatus).json({
+                success: false,
+                error: e.message,
+            });
+        }
+
+        console.error("tbank premium/create error:", e?.name);
 
         notifyPaymentProblem({
             provider: "T-Bank",
@@ -822,6 +818,31 @@ router.post("/webhook", async (req, res) => {
             "REJECTED",
         ]);
 
+        if (
+            type === "premium" &&
+            ["CANCELED", "REJECTED", "AUTH_FAIL"].includes(status)
+        ) {
+            const verified = await requestTBank(
+                "GetState",
+                { PaymentId: paymentId }
+            );
+
+            if (
+                String(verified.PaymentId) !== paymentId ||
+                String(verified.OrderId) !== String(body.OrderId)
+            ) {
+                throw new Error(
+                    "Premium payment identity mismatch"
+                );
+            }
+
+            const {
+                settleTbankPremiumIntent,
+            } = require("../services/premiumWebhookIntentService");
+
+            await settleTbankPremiumIntent(verified);
+        }
+
         if (problemStatuses.has(status)) {
 
             if (isDebtPaymentIntent) {
@@ -994,6 +1015,25 @@ router.post("/webhook", async (req, res) => {
                 throw new Error(
                     "Не удалось подтвердить платёж Т-Банка"
                 );
+            }
+
+            if (type === "premium") {
+                const {
+                    settleTbankPremiumIntent,
+                } = require("../services/premiumWebhookIntentService");
+
+                const settled =
+                    await settleTbankPremiumIntent(verified);
+
+                if (settled) {
+                    const {
+                        processPremiumBindingNotification,
+                    } = require("../services/tbankPremiumBindingService");
+
+                    await processPremiumBindingNotification(body);
+
+                    return res.status(200).send("OK");
+                }
             }
 
             const result = isDebtPaymentIntent

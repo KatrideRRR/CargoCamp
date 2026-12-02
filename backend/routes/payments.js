@@ -86,13 +86,109 @@ function notifyPaymentProblem({provider, type, title, message, userId = null, or
     });
 }
 
+router.get(
+    "/premium/intent/active",
+    authenticateToken,
+    async (req, res) => {
+        try {
+            const {
+                getActivePremiumPaymentIntent,
+            } = require("../services/premiumPaymentIntentService");
+
+            const {
+                existingPremiumPaymentResponse,
+            } = require("../services/premiumPaymentIntentRules");
+
+            const {
+                reconcilePremiumPayment,
+            } = require("../services/premiumPaymentReconciliationService");
+
+            const intent =
+                await getActivePremiumPaymentIntent({
+                    userId: req.user.id,
+                });
+
+            res.setHeader("Cache-Control", "no-store");
+
+            if (!intent) {
+                return res.json({
+                    success: true,
+                    intent: null,
+                });
+            }
+
+            let result;
+
+            try {
+                result =
+                    await reconcilePremiumPayment({
+                        intentId: intent.id,
+                        userId: req.user.id,
+                    });
+            } catch {
+                result =
+                    existingPremiumPaymentResponse(intent);
+            }
+
+            return res.json({
+                success: true,
+                intent: result,
+            });
+
+        } catch (error) {
+            return res.status(503).json({
+                success: false,
+                error:
+                    "Не удалось проверить состояние покупки Premium",
+            });
+        }
+    }
+);
+
+router.get(
+    "/premium/intent/:intentId",
+    authenticateToken,
+    async (req, res) => {
+        try {
+            const {
+                reconcilePremiumPayment,
+            } = require("../services/premiumPaymentReconciliationService");
+
+            const result =
+                await reconcilePremiumPayment({
+                    intentId: req.params.intentId,
+                    userId: req.user.id,
+                });
+
+            res.setHeader("Cache-Control", "no-store");
+
+            return res.json(result);
+
+        } catch (error) {
+            return res.status(error.httpStatus || 503).json({
+                success: false,
+                error: error.httpStatus
+                    ? error.message
+                    : "Не удалось проверить состояние платежа",
+            });
+        }
+    }
+);
+
 router.post('/premium/create', authenticateToken, async (req, res) => {
+    let intent = null;
+    let guard = null;
+
     try {
         const userId = req.user.id;
         const {
             duration,
-            paymentMode = "auto",
+            paymentMode: requestedMode = "auto",
+            agreementConfirmed = false,
+            requestKey,
         } = req.body || {};
+
+        let paymentMode = requestedMode;
 
         if (
             ![
@@ -115,7 +211,7 @@ router.post('/premium/create', authenticateToken, async (req, res) => {
 
         const amountValue = prices[duration];
 
-        if (!amountValue) {
+        if (!["7d", "30d"].includes(duration) || !amountValue) {
             return res.status(400).json({
                 success: false,
                 error: "Неверная длительность",
@@ -132,7 +228,32 @@ router.post('/premium/create', authenticateToken, async (req, res) => {
         }
 
         const addDays = duration === "7d" ? 7 : 30;
-        const idempotenceKey = uuidv4();
+        if (paymentMode === "auto") {
+            paymentMode =
+                user.yookassa_payment_method_id
+                    ? "saved_card"
+                    : "redirect";
+        }
+
+        guard = require("../services/premiumPaymentGuard");
+
+        const purchase = await guard.beginPremiumPurchase({
+            userId,
+            provider: "yookassa",
+            duration,
+            paymentMode,
+            requestKey,
+            agreementConfirmed,
+        });
+
+        if (!purchase.created) {
+            return res.json(purchase.response);
+        }
+
+        intent = purchase.intent;
+
+        const idempotenceKey =
+            intent.idempotency_key;
 
         const basePayload = {
             amount: {
@@ -144,6 +265,7 @@ router.post('/premium/create', authenticateToken, async (req, res) => {
             metadata: {
                 type: "premium",
                 userId: String(userId),
+                premiumIntentId: String(intent.id),
                 duration,
                 bindCard: paymentMode === "redirect_bind"
                     ? "1"
@@ -195,100 +317,22 @@ router.post('/premium/create', authenticateToken, async (req, res) => {
                 idempotenceKey
             );
 
-            await req.logAction?.({
-                req,
-                actorUserId: userId,
-                actorRole: "user",
-                actionType: "payment_create",
-                entityType: "payment",
+            intent = await guard.recordPremiumPurchase({
+                intent,
                 paymentId: payment.id,
-                severity: payment.status === "canceled" ? "warn" : "info",
-                meta: {
-                    provider: "yookassa",
-                    type: "premium",
-                    duration,
-                    amount: amountValue,
-                    status: payment.status,
-                    paidBySavedCard: true,
-                },
+                providerStatus: payment.status,
             });
 
-            if (payment.status === "canceled") {
+            const verified =
+                await yooKassa.getPayment(payment.id);
 
-                notifyPaymentProblem({
-                    provider: "YooKassa",
-                    type: "premium",
-
-                    title: "❌ Не удалось оплатить Premium",
-
-                    userId,
-
-                    message: [
-                        `Payment ID: ${payment.id}`,
-                        `Статус: ${payment.status}`,
-                        `Сумма: ${amountValue} ₽`,
-                        `Период: ${duration}`,
-                    ].join("\n"),
+            const result =
+                await guard.settleVerifiedPremiumPayment({
+                    intent,
+                    payment: verified,
                 });
 
-                return res.json({
-                    success: false,
-                    paidBySavedCard: true,
-                    paymentProcessing: false,
-                    paymentId: payment.id,
-                    status: payment.status,
-                    error:
-                        "Не удалось списать с привязанной карты. Проверьте баланс карты или выберите другой способ оплаты.",
-                });
-            }
-
-            /**
-             * ✅ Если ЮKassa сразу вернула succeeded —
-             * активируем Premium сразу, не дожидаясь webhook.
-             */
-            if (payment.status === "succeeded") {
-                const result = await applyConfirmedPayment({
-                    provider: "yookassa",
-                    paymentId: payment.id,
-                    userId,
-                    purpose: "premium",
-                    duration,
-                    amountKopecks: Math.round(
-                        Number(amountValue) * 100
-                    ),
-                });
-
-                if (!result.duplicate) {
-                    await req.logAction?.({
-                        req,
-                        actorUserId: userId,
-                        actorRole: "system",
-                        actionType: "premium_activated",
-                        entityType: "user",
-                        entityId: userId,
-                        paymentId: payment.id,
-                        severity: "info",
-                        meta: {
-                            provider: "yookassa",
-                            duration,
-                            activatedBy: "saved_card_payment",
-                        },
-                    });
-                }
-            }
-
-            return res.json({
-                success: true,
-                paidBySavedCard: true,
-                paymentProcessing: payment.status !== "succeeded",
-                paid: payment.status === "succeeded",
-                paymentId: payment.id,
-                status: payment.status,
-                message:
-                    payment.status === "succeeded"
-                        ? "Premium оплачен с привязанной карты"
-                        : "Платёж создан. Premium активируется после подтверждения оплаты.",
-            });
+            return res.json(result);
         }
 
         /**
@@ -317,37 +361,40 @@ router.post('/premium/create', authenticateToken, async (req, res) => {
             idempotenceKey
         );
 
-        await req.logAction?.({
-            req,
-            actorUserId: userId,
-            actorRole: "user",
-            actionType: "payment_create",
-            entityType: "payment",
+        intent = await guard.recordPremiumPurchase({
+            intent,
             paymentId: payment.id,
-            severity: "info",
-            meta: {
-                provider: "yookassa",
-                type: "premium",
-                duration,
-                amount: amountValue,
-                status: payment.status,
-                paidBySavedCard: false,
-            },
+            confirmationUrl:
+                payment.confirmation?.confirmation_url,
+            providerStatus: payment.status,
         });
 
-        return res.json({
-            success: true,
-            paidBySavedCard: false,
-            paymentId: payment.id,
-            confirmationUrl: payment.confirmation?.confirmation_url,
-            status: payment.status,
-        });
+        const verified =
+            await yooKassa.getPayment(payment.id);
+
+        const result =
+            await guard.settleVerifiedPremiumPayment({
+                intent,
+                payment: verified,
+            });
+
+        return res.json(result);
+
     } catch (e) {
-        console.error("premium/create error:", e);
+        if (intent && guard) {
+            await guard.markPurchaseUnknown(intent);
+        }
 
-        return res.status(500).json({
+        console.error(
+            "premium/create error:",
+            e?.name || "Error"
+        );
+
+        return res.status(e.httpStatus || 500).json({
             success: false,
-            error: e?.message || "Internal server error",
+            error: e.httpStatus
+                ? e.message
+                : "Не удалось установить результат оплаты. Проверьте состояние покупки.",
         });
     }
 });
@@ -1567,6 +1614,30 @@ router.post("/yookassa/webhook", async (req, res) => {
             paymentStatus = verified.status;
         }
 
+        if (
+            meta.type === "premium" &&
+            eventName === "payment.canceled" &&
+            payment?.id
+        ) {
+            const verified =
+                await yooKassa.getPayment(payment.id);
+
+            if (
+                String(verified?.id) !== String(payment.id) ||
+                verified?.metadata?.type !== "premium"
+            ) {
+                throw new Error(
+                    "Premium payment identity mismatch"
+                );
+            }
+
+            const {
+                settleYooPremiumIntent,
+            } = require("../services/premiumWebhookIntentService");
+
+            await settleYooPremiumIntent(verified);
+        }
+
         /*
  * Передаём подтверждённую
  * выручку CargoCamp в BusinessCash.
@@ -1664,6 +1735,14 @@ router.post("/yookassa/webhook", async (req, res) => {
         if (meta.type === "premium") {
             if (eventName !== "payment.succeeded") {
                 return res.sendStatus(200);
+            }
+
+            if (meta.premiumIntentId) {
+                const {
+                    settleYooPremiumIntent,
+                } = require("../services/premiumWebhookIntentService");
+
+                await settleYooPremiumIntent(payment);
             }
 
             const result = await applyConfirmedPayment({

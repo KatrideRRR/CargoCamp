@@ -1,4 +1,10 @@
 import {
+    preparePremiumPurchase,
+    clearPremiumPurchase,
+    readPremiumPurchase,
+} from "../utils/premiumPurchaseStorage";
+
+import {
     validatePremiumPayment,
     getPremiumAvailableCards,
     getPremiumPaymentEndpoint,
@@ -1135,6 +1141,44 @@ const ProfilePage = () => {
 
                 await loadDebtStatus();
 
+                if (
+                    freshProfile.id &&
+                    readPremiumPurchase(freshProfile.id)
+                ) {
+                    try {
+                        const token =
+                            localStorage.getItem("authToken");
+
+                        const { data } =
+                            await axios.get(
+                                `${apiUrl}/api/payments/premium/intent/active`,
+                                {
+                                    headers: {
+                                        Authorization:
+                                            `Bearer ${token}`,
+                                    },
+                                }
+                            );
+
+                        if (
+                            data?.intent?.paid === true ||
+                            (
+                                data?.intent?.success === false &&
+                                data?.intent?.paymentProcessing === false
+                            )
+                        ) {
+                            clearPremiumPurchase(
+                                freshProfile.id
+                            );
+
+                            await fetchProfileData();
+                        }
+                    } catch {
+                        // Не удаляем локальную покупку,
+                        // пока её состояние неизвестно.
+                    }
+                }
+
                 return !disposed;
             } catch (error) {
                 console.warn(
@@ -1717,10 +1761,10 @@ const ProfilePage = () => {
     };
 
     const handleBuyPremium = async ({
-                                        duration,
-                                        provider,
-                                        paymentMode,
-                                    }) => {
+        duration,
+        provider,
+        paymentMode,
+    }) => {
         if (premiumPayRef.current) return;
 
         const validationError =
@@ -1744,89 +1788,127 @@ const ProfilePage = () => {
             const token =
                 localStorage.getItem("authToken");
 
-            if (!token) {
+            if (!token || !profile?.id) {
                 toast.error("Вы не авторизованы");
                 return;
             }
 
-            const endpoint =
-                getPremiumPaymentEndpoint(provider);
+            const headers = {
+                Authorization: `Bearer ${token}`,
+            };
 
-            const response = await axios.post(
-                `${apiUrl}${endpoint}`,
-                {
-                    duration,
-                    paymentMode,
-                },
-                {
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
-                }
-            );
-
-            const payment = response.data;
-
-            if (!payment?.success) {
-                toast.error(
-                    payment?.error ||
-                    "Не удалось создать платёж"
+            const activeResponse =
+                await axios.get(
+                    `${apiUrl}/api/payments/premium/intent/active`,
+                    { headers }
                 );
 
-                return;
-            }
+            let payment =
+                activeResponse.data?.intent;
 
-            if (payment.paidBySavedCard) {
+            if (!payment) {
+                const purchase =
+                    preparePremiumPurchase({
+                        userId: profile.id,
+                        provider,
+                        duration,
+                        paymentMode,
+                    });
+
                 if (
-                    payment.paid === true &&
-                    payment.paymentProcessing !== true
+                    purchase.provider !== provider ||
+                    purchase.duration !== duration ||
+                    purchase.paymentMode !== paymentMode
                 ) {
-                    toast.success(
-                        "Premium успешно оплачен"
+                    toast.info(
+                        "Сначала необходимо проверить предыдущую покупку Premium."
                     );
-
-                    closeProfileSheet();
-
-                    await fetchProfileData();
                     return;
                 }
 
-                toast.info(
-                    "Платёж обрабатывается. " +
-                    "Не повторяйте оплату до подтверждения."
+                const endpoint =
+                    getPremiumPaymentEndpoint(provider);
+
+                const response = await axios.post(
+                    `${apiUrl}${endpoint}`,
+                    {
+                        duration,
+                        paymentMode,
+                        requestKey:
+                            purchase.requestKey,
+                        agreementConfirmed:
+                            premiumAgreementChecked === true,
+                    },
+                    { headers }
+                );
+
+                payment = response.data;
+            }
+
+            if (
+                payment?.paid === true &&
+                payment.paymentProcessing !== true
+            ) {
+                clearPremiumPurchase(profile.id);
+
+                toast.success(
+                    "Premium успешно оплачен"
                 );
 
                 closeProfileSheet();
-
                 await fetchProfileData();
                 return;
             }
 
-            if (!payment.confirmationUrl) {
-                toast.error(
-                    "Не получена ссылка на оплату"
-                );
+            if (!payment?.success) {
+                if (
+                    payment?.paymentProcessing === false &&
+                    payment?.intentId
+                ) {
+                    clearPremiumPurchase(profile.id);
+                }
 
+                toast.error(
+                    payment?.error ||
+                    "Не удалось завершить оплату"
+                );
                 return;
             }
 
-            await openPaymentPage(
-                payment.confirmationUrl
-            );
+            if (payment.confirmationUrl) {
+                await openPaymentPage(
+                    payment.confirmationUrl
+                );
 
-            closeProfileSheet();
+                closeProfileSheet();
+                return;
+            }
+
+            if (payment.paymentProcessing) {
+                toast.info(
+                    "Предыдущий платёж проверяется. Повторное списание не выполняется."
+                );
+
+                closeProfileSheet();
+                await fetchProfileData();
+                return;
+            }
+
+            toast.error(
+                "Не удалось получить состояние платежа"
+            );
 
         } catch (error) {
             console.error(
                 "Premium payment error:",
-                error
+                error?.name
             );
 
             toast.error(
                 error.response?.data?.error ||
-                "Не удалось завершить запрос оплаты. " +
-                "Проверьте статус платежа перед повторной попыткой."
+                "Не удалось проверить оплату. Повторное списание заблокировано до уточнения результата."
             );
+
         } finally {
             premiumPayRef.current = false;
             setPremiumPayLoading(false);
@@ -3213,18 +3295,11 @@ const ProfilePage = () => {
 
                                 <PaymentCardOption
                                     title="Т-Банк"
-                                    description={
-                                        premiumMode === "redirect_bind"
-                                            ? "Оплата с привязкой пока недоступна"
-                                            : "Оплата банковской картой"
-                                    }
+                                    description="Оплата банковской картой"
                                     selected={
                                         premiumProvider === "tbank"
                                     }
-                                    disabled={
-                                        premiumPayLoading ||
-                                        premiumMode === "redirect_bind"
-                                    }
+                                    disabled={premiumPayLoading}
                                     onClick={() =>
                                         setPremiumProvider(
                                             "tbank"

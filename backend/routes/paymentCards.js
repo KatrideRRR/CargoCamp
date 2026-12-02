@@ -55,6 +55,12 @@ router.post(
                 return res.sendStatus(404);
             }
 
+            const {
+                nextBindingGeneration,
+            } = require("../services/tbankBindingGenerationService");
+
+            await nextBindingGeneration(user.id);
+
             // Немедленно отключаем дальнейшие
             // автоматические списания.
             if (

@@ -110,6 +110,40 @@ async function setup(t) {
                 },
             },
 
+            "../services/premiumPaymentGuard": {
+                async beginPremiumPurchase(data) {
+                    return {
+                        created: true,
+                        intent: {
+                            id: 15,
+                            user_id: data.userId,
+                            provider: "tbank",
+                            request_key: data.requestKey,
+                            provider_order_id:
+                                state.orderId,
+                        },
+                    };
+                },
+
+                async recordPremiumPurchase({ intent }) {
+                    return intent;
+                },
+
+                async markPurchaseUnknown() {},
+            },
+
+            "../services/tbankBindingGenerationService": {
+                async nextBindingGeneration() {
+                    return "1";
+                },
+            },
+
+            "../services/premiumWebhookIntentService": {
+                async settleTbankPremiumIntent() {
+                    return false;
+                },
+            },
+
             "../services/tbankPremiumBindingValidation": {
                 getPremiumBindingInitFields,
             },
@@ -295,6 +329,8 @@ async function setup(t) {
             duration: "7d",
             paymentMode: "redirect_bind",
             agreementConfirmed: true,
+            requestKey:
+                "12345678-1234-4234-8234-123456789abc",
             ...overrides,
         });
     }
@@ -352,6 +388,7 @@ test("Создаёт Premium с привязкой и сохраняет поп�
             paymentId: "12345",
             orderId: params.OrderId,
             amountKopecks: 250000,
+            bindingGeneration: "1",
         }
     );
 

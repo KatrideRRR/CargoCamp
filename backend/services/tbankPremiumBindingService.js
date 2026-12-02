@@ -1,3 +1,7 @@
+const {
+    isCurrentBindingGeneration,
+} = require("./tbankBindingGenerationService");
+
 "use strict";
 
 const { QueryTypes } = require("sequelize");
@@ -20,6 +24,7 @@ async function registerPremiumBinding({
     paymentId,
     orderId,
     amountKopecks,
+    bindingGeneration,
 }) {
     const id = String(paymentId || "");
 
@@ -50,6 +55,18 @@ async function registerPremiumBinding({
                 );
             }
 
+            if (
+                !await isCurrentBindingGeneration({
+                    userId,
+                    generation: bindingGeneration,
+                    transaction,
+                })
+            ) {
+                throw new Error(
+                    "Попытка привязки больше не актуальна"
+                );
+            }
+
             // Более старые попытки не должны
             // восстанавливать предыдущую карту.
             await sequelize.query(
@@ -72,14 +89,16 @@ async function registerPremiumBinding({
                     user_id,
                     binding_source,
                     bank_order_id,
-                    expected_amount_kopecks
+                    expected_amount_kopecks,
+                    binding_generation
                 )
                 VALUES (
                     :paymentId,
                     :userId,
                     'premium',
                     :orderId,
-                    :amountKopecks
+                    :amountKopecks,
+                    :bindingGeneration
                 )
                 `,
                 {
@@ -88,6 +107,7 @@ async function registerPremiumBinding({
                         userId,
                         orderId,
                         amountKopecks,
+                        bindingGeneration,
                     },
                     transaction,
                 }
@@ -186,6 +206,16 @@ async function processPremiumBindingNotification(
             // Повторное уведомление или
             // отменённая пользователем привязка.
             if (Number(attempt.confirmed) === 1) {
+                return true;
+            }
+
+            if (
+                !await isCurrentBindingGeneration({
+                    userId: attempt.user_id,
+                    generation: attempt.binding_generation,
+                    transaction,
+                })
+            ) {
                 return true;
             }
 

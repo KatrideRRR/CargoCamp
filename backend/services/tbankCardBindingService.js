@@ -1,3 +1,8 @@
+const {
+    nextBindingGeneration,
+    isCurrentBindingGeneration,
+} = require("./tbankBindingGenerationService");
+
 const { QueryTypes } = require("sequelize");
 const { sequelize, User } = require("../models");
 const { requestTBank } = require("../config/tbankClient");
@@ -12,6 +17,9 @@ async function createTBankCardBinding(userId) {
     if (!user) {
         throw new Error("Пользователь не найден");
     }
+
+    const generation =
+        await nextBindingGeneration(userId);
 
     const payment = await requestTBank("AddCard", {
         CustomerKey: customerKey(user.id),
@@ -33,14 +41,15 @@ async function createTBankCardBinding(userId) {
     await sequelize.query(
         `
         INSERT INTO tbank_card_bind_attempts
-            (payment_id, user_id)
+            (payment_id, user_id, binding_generation)
         VALUES
-            (:paymentId, :userId)
+            (:paymentId, :userId, :generation)
         `,
         {
             replacements: {
                 paymentId,
                 userId: user.id,
+                generation,
             },
         }
     );
@@ -71,7 +80,8 @@ async function processTBankCardNotification(body) {
                 payment_id,
                 user_id,
                 confirmed,
-                created_at
+                created_at,
+                binding_generation
             FROM tbank_card_bind_attempts
             WHERE payment_id = :paymentId
             FOR UPDATE
@@ -110,6 +120,16 @@ async function processTBankCardNotification(body) {
             throw new Error(
                 "CustomerKey не соответствует пользователю"
             );
+        }
+
+        if (
+            !await isCurrentBindingGeneration({
+                userId: user.id,
+                generation: attempt.binding_generation,
+                transaction,
+            })
+        ) {
+            return true;
         }
 
         if (Number(attempt.confirmed) === 1) {

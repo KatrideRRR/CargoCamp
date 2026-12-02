@@ -69,7 +69,7 @@ test("Разрешает привязку ЮKassa после согласия", 
     ).toBeNull();
 });
 
-test("Не разрешает пока неподдерживаемую привязку Т-Банка", () => {
+test("Разрешает привязку Т-Банка после согласия", () => {
     expect(
         validatePremiumPayment({
             ...defaults,
@@ -77,7 +77,7 @@ test("Не разрешает пока неподдерживаемую прив
             paymentMode: "redirect_bind",
             agreementConfirmed: true,
         })
-    ).not.toBeNull();
+    ).toBeNull();
 });
 
 test("Отклоняет неизвестного провайдера", () => {

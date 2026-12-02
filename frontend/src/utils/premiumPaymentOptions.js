@@ -31,16 +31,6 @@ export function validatePremiumPayment({
         return "Неверный способ оплаты";
     }
 
-    // Временно сохраняем ограничение,
-    // пока не реализована серверная привязка
-    // карты Т-Банка при покупке Premium.
-    if (
-        provider === "tbank" &&
-        paymentMode === "redirect_bind"
-    ) {
-        return "Этот способ оплаты пока недоступен";
-    }
-
     if (
         paymentMode === "redirect_bind" &&
         agreementConfirmed !== true
