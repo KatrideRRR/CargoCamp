@@ -1,3 +1,9 @@
+import {
+    validatePremiumPayment,
+    getPremiumAvailableCards,
+    getPremiumPaymentEndpoint,
+} from "../utils/premiumPaymentOptions";
+
 import { parseLocationCoordinates } from "../utils/locationCoordinates";
 import { toast } from "react-toastify";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -559,9 +565,7 @@ const ProfilePage = () => {
     ];
 
     const premiumAvailableCards =
-        savedPaymentCards.filter(
-            (card) => card.id === "yookassa"
-        );
+        getPremiumAvailableCards(savedPaymentCards);
     const cardToUnbind =
         savedPaymentCards.find(
             (card) => card.id === unbindCardId
@@ -1719,41 +1723,17 @@ const ProfilePage = () => {
                                     }) => {
         if (premiumPayRef.current) return;
 
-        if (!["7d", "30d"].includes(duration)) {
-            return;
-        }
+        const validationError =
+            validatePremiumPayment({
+                duration,
+                provider,
+                paymentMode,
+                agreementConfirmed:
+                    premiumAgreementChecked,
+            });
 
-        if (
-            !["yookassa", "tbank"].includes(provider) ||
-            ![
-                "saved_card",
-                "redirect",
-                "redirect_bind",
-            ].includes(paymentMode)
-        ) {
-            toast.error("Неверный способ оплаты");
-            return;
-        }
-
-        if (
-            provider === "tbank" &&
-            paymentMode !== "redirect"
-        ) {
-            toast.error(
-                "Этот способ оплаты пока недоступен"
-            );
-
-            return;
-        }
-
-        if (
-            paymentMode === "redirect_bind" &&
-            !premiumAgreementChecked
-        ) {
-            toast.error(
-                "Подтвердите согласие с условиями"
-            );
-
+        if (validationError) {
+            toast.error(validationError);
             return;
         }
 
@@ -1770,9 +1750,7 @@ const ProfilePage = () => {
             }
 
             const endpoint =
-                provider === "tbank"
-                    ? "/api/tbank-payments/premium/create"
-                    : "/api/payments/premium/create";
+                getPremiumPaymentEndpoint(provider);
 
             const response = await axios.post(
                 `${apiUrl}${endpoint}`,
@@ -1799,7 +1777,10 @@ const ProfilePage = () => {
             }
 
             if (payment.paidBySavedCard) {
-                if (payment.paid) {
+                if (
+                    payment.paid === true &&
+                    payment.paymentProcessing !== true
+                ) {
                     toast.success(
                         "Premium успешно оплачен"
                     );
