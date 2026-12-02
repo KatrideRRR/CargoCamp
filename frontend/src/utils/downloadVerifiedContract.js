@@ -1,5 +1,6 @@
 
 import { fetchPdfDocument } from "./pdfDocuments";
+import { savePdfDocument } from "./savePdfDocument";
 
 export async function downloadVerifiedContract(
     contractId,
@@ -22,34 +23,17 @@ export async function downloadVerifiedContract(
             `/api/contracts/${id}/file`
         );
 
-        const objectUrl =
-            URL.createObjectURL(blob);
+        const filenamePrefix =
+            kind === "act"
+                ? "verified_act"
+                : kind === "addendum"
+                    ? "verified_addendum"
+                    : "verified_contract";
 
-        try {
-            const link =
-                document.createElement("a");
-
-            link.href = objectUrl;
-
-            const filenamePrefix =
-                kind === "act"
-                    ? "verified_act"
-                    : kind === "addendum"
-                        ? "verified_addendum"
-                        : "verified_contract";
-
-            link.download =
-                `${filenamePrefix}_${id}_v${version}.pdf`;
-
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-
-        } finally {
-            window.setTimeout(() => {
-                URL.revokeObjectURL(objectUrl);
-            }, 60000);
-        }
+        await savePdfDocument(
+            blob,
+            `${filenamePrefix}_${id}_v${version}.pdf`
+        );
 
         return true;
 

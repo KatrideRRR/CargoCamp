@@ -1,4 +1,5 @@
 import { fetchPdfDocument } from "./pdfDocuments";
+import { savePdfDocument } from "./savePdfDocument";
 
 export async function downloadLegacyContract(orderId) {
     const id = Number(orderId);
@@ -28,31 +29,10 @@ export async function downloadLegacyContract(orderId) {
             `/api/orders/${id}/contract-file`
         );
 
-        const objectUrl =
-            URL.createObjectURL(blob);
-
-        try {
-            const link =
-                document.createElement("a");
-
-            link.href = objectUrl;
-
-            link.download =
-                `contract_${id}.pdf`;
-
-            document.body.appendChild(link);
-
-            link.click();
-
-            link.remove();
-
-        } finally {
-            // Даём браузеру завершить обработку
-            // скачивания перед освобождением Blob.
-            window.setTimeout(() => {
-                URL.revokeObjectURL(objectUrl);
-            }, 60000);
-        }
+        await savePdfDocument(
+            blob,
+            `contract_${id}.pdf`
+        );
 
         return true;
 
