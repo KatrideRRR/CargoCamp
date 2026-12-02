@@ -1077,53 +1077,53 @@ const OrderHistoryPage = () => {
                                             {!isExpress &&
                                                 hasContract &&
                                                 !assignmentsLoading && (
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-ghost"
-                                                        onClick={async (event) => {
-                                                            event.stopPropagation();
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-ghost"
+                                                            onClick={async (event) => {
+                                                                event.stopPropagation();
 
-                                                            try {
-                                                                await downloadLegacyContract(
-                                                                    order.id
-                                                                );
-                                                            } catch (error) {
-                                                                window.alert(
-                                                                    error.message ||
-                                                                    "Не удалось скачать договор"
-                                                                );
-                                                            }
-                                                        }}
-                                                    >
-                                                        <FiFileText />
+                                                                try {
+                                                                    await downloadLegacyContract(
+                                                                        order.id
+                                                                    );
+                                                                } catch (error) {
+                                                                    window.alert(
+                                                                        error.message ||
+                                                                        "Не удалось скачать договор"
+                                                                    );
+                                                                }
+                                                            }}
+                                                        >
+                                                            <FiFileText />
+                                                            Скачать договор (PDF)
+                                                        </button>
 
-                                                        Скачать договор (PDF)
-                                                    </button>
-{verifiedAssignment && (
-        <button
-                                                        type="button"
-                                                        className="btn btn-ghost"
-                                                        onClick={async (event) => {
-                                                            event.stopPropagation();
+                                                        {verifiedAssignment && (
+                                                            <button
+                                                                type="button"
+                                                                className="btn btn-ghost"
+                                                                onClick={async (event) => {
+                                                                    event.stopPropagation();
 
-                                                            try {
-                                                                await downloadOriginalContract(
-                                                                    order.id
-                                                                );
-                                                            } catch (error) {
-                                                                window.alert(
-                                                                    error.message ||
-                                                                    "Не удалось скачать договор"
-                                                                );
-                                                            }
-                                                        }}
-                                                    >
-                                                        <FiFileText />
-
-                                                        Скачать первоначальный договор (PDF)
-                                                    </button>
-    )}
-
+                                                                    try {
+                                                                        await downloadOriginalContract(
+                                                                            order.id
+                                                                        );
+                                                                    } catch (error) {
+                                                                        window.alert(
+                                                                            error.message ||
+                                                                            "Не удалось скачать первоначальный договор"
+                                                                        );
+                                                                    }
+                                                                }}
+                                                            >
+                                                                <FiFileText />
+                                                                Скачать первоначальный договор (PDF)
+                                                            </button>
+                                                        )}
+                                                    </>
                                                 )}
 
                                             {canReview(

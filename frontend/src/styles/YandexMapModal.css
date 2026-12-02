@@ -996,3 +996,24 @@ html .cc-marketplace-map-sheet .cc-map-legend i {
         transition: none;
     }
 }
+
+
+/* ===== Shared grayscale map tiles ===== */
+
+.glass-map [class*="ground-pane"],
+.cc-embedded-map__canvas [class*="ground-pane"],
+.exo-routeMap [class*="ground-pane"] {
+    filter: grayscale(.85) saturate(.35);
+}
+
+@media (prefers-color-scheme: dark) {
+    .glass-map [class*="ground-pane"],
+    .cc-embedded-map__canvas [class*="ground-pane"],
+    .exo-routeMap [class*="ground-pane"] {
+        filter:
+            grayscale(.9)
+            invert(.87)
+            brightness(.78)
+            contrast(.9);
+    }
+}
