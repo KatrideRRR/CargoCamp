@@ -1,5 +1,12 @@
 import React, { useMemo } from "react";
 import "../styles/OrderServiceDetails.css";
+
+import OrderHourlyTariff
+    from "./OrderHourlyTariff";
+
+import {
+    getOrderHourlyDisplay,
+} from "../utils/orderHourlyDisplay";
 import {
     getOrderServiceDetails,
 } from "../utils/orderServiceDetails";
@@ -48,6 +55,7 @@ function OrderServiceDetails({
         );
 
     const hasAnything =
+        getOrderHourlyDisplay(order) !== null ||
         rows.length > 0 ||
         recommendedPrice !== null ||
         pricingBreakdown.length > 0;
@@ -99,6 +107,8 @@ function OrderServiceDetails({
                     </div>
                 )}
             </div>
+
+            <OrderHourlyTariff order={order} />
 
             {visibleRows.length > 0 && (
                 <div className="order-service-details__grid">

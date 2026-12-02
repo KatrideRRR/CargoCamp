@@ -1,5 +1,19 @@
 import React from "react";
 
+import OrderHourlyTariff
+    from "./OrderHourlyTariff";
+
+import OrderCardParameters
+    from "./OrderCardParameters";
+
+import {
+    formatOrderDisplayPrice,
+} from "../utils/orderDisplayPrice";
+
+import {
+    getOrderHourlyDisplay,
+} from "../utils/orderHourlyDisplay";
+
 import {
     MapPin,
     Clock3,
@@ -36,6 +50,9 @@ export default function AvailableOrderCard({
                                                onOpen,
                                            }) {
     const isExpress = Boolean(order.express);
+
+    const hourlyTariff =
+        getOrderHourlyDisplay(order);
 
     const isCreator =
         Number(order.creatorId) === Number(userId);
@@ -136,7 +153,9 @@ export default function AvailableOrderCard({
                 <div className="cc-available-order__money">
 
                     <strong className="pay-price">
-                        {formatMoney(order.proposedSum)}
+                        {isExpress
+                            ? formatMoney(order.proposedSum)
+                            : formatOrderDisplayPrice(order)}
                     </strong>
 
                     {!isCreator &&
@@ -152,6 +171,16 @@ export default function AvailableOrderCard({
                         )}
 
                 </div>
+
+                {hourlyTariff && (
+                    <small className="cc-order-card-price-caption">
+                        {hourlyTariff.source === "agreed"
+                            ? "Стоимость согласована"
+                            : "Предложенная сумма заказчика"}
+                    </small>
+                )}
+
+                <OrderHourlyTariff order={order} />
 
                 {hasSocialDiscount && (
                     <span
@@ -184,6 +213,8 @@ export default function AvailableOrderCard({
                     </span>
 
                 </div>
+
+                <OrderCardParameters order={order} />
 
                 <div className="cc-available-order__metadata">
 

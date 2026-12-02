@@ -1738,7 +1738,6 @@ const OrdersPage = () => {
                                         {!isExpress && (
                                             <OrderServiceDetails
                                                 order={order}
-                                                compact
                                             />
                                         )}
 

@@ -217,6 +217,13 @@ export function getOrderServiceDetails(order) {
             const value =
                 details[field.key];
 
+            if (
+                value != null &&
+                typeof value === "object"
+            ) {
+                return null;
+            }
+
             /*
              * Boolean показываем даже при false,
              * остальные пустые значения скрываем.
@@ -247,6 +254,35 @@ export function getOrderServiceDetails(order) {
             };
         })
         .filter(Boolean);
+
+    // Приоритет параметров, необходимых
+    // исполнителю для оценки объёма работы.
+    const priority = (row) => {
+        const label = String(row.label || "")
+            .toLowerCase();
+
+        if (/машин|автомобил|транспорт|кузов/.test(label)) {
+            return 0;
+        }
+
+        if (/грузчик|помощник/.test(label)) {
+            return 1;
+        }
+
+        if (/этаж|лифт/.test(label)) {
+            return 2;
+        }
+
+        if (/адрес|погрузк|выгрузк|разгрузк/.test(label)) {
+            return 3;
+        }
+
+        return 4;
+    };
+
+    fieldRows.sort(
+        (a, b) => priority(a) - priority(b)
+    );
 
     const fallbackRows =
         getFallbackDetailRows(
@@ -286,17 +322,13 @@ export function getOrderServiceDetails(order) {
             : [];
 
     const recommendedPrice =
-        Number(details.recommendedPrice);
+        Number(details.recommendedPrice ?? NaN);
 
     const recommendedPriceMin =
-        Number(
-            details.recommendedPriceMin
-        );
+        Number(details.recommendedPriceMin ?? NaN);
 
     const recommendedPriceMax =
-        Number(
-            details.recommendedPriceMax
-        );
+        Number(details.recommendedPriceMax ?? NaN);
 
     const hasRecommendedPrice =
         Number.isFinite(recommendedPrice);
