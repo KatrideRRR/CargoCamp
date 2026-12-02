@@ -100,18 +100,33 @@ function formatDate(value) {
 }
 
 function getErrorMessage(error) {
-    if (error?.response?.status === 413) {
-        return "Максимум 3 файла размером до 5 МБ каждый.";
-    }
-
     if (error?.response?.status === 401) {
         return "Сессия завершена. Авторизуйтесь повторно.";
     }
 
-    return (
-        error?.response?.data?.message ||
-        "Не удалось выполнить запрос. Попробуйте повторно."
-    );
+    const serverMessage =
+        error?.response?.data?.message;
+
+    if (
+        typeof serverMessage === "string" &&
+        serverMessage.trim()
+    ) {
+        return serverMessage;
+    }
+
+    if (error?.response?.status === 413) {
+        return "Сервер отклонил размер запроса. Попробуйте отправить документы по одному.";
+    }
+
+    if (error?.code === "ECONNABORTED") {
+        return "Истекло время отправки документов. Попробуйте повторно.";
+    }
+
+    if (!error?.response) {
+        return "Не удалось связаться с сервером. Проверьте подключение к интернету.";
+    }
+
+    return "Не удалось выполнить запрос. Попробуйте повторно.";
 }
 
 function validateFiles(files) {

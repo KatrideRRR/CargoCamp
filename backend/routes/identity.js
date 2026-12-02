@@ -1,5 +1,4 @@
 const express = require("express");
-const multer = require("multer");
 const { Op } = require("sequelize");
 const {
     validateConsent,
@@ -27,21 +26,11 @@ const {
 
 const router = express.Router();
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
-const MAX_FILES = 3;
-
-// Документы хранятся в памяти только во время запроса.
-// Постоянное хранение выполняет privateDocumentStorage.
-const upload = multer({
-    storage: multer.memoryStorage(),
-
-    limits: {
-        fileSize: MAX_FILE_SIZE,
-        files: MAX_FILES,
-        fields: 2,
-        parts: MAX_FILES + 2,
-    },
-});
+const {
+    MAX_FILES,
+    identityDocumentUpload,
+    identityUploadErrorHandler,
+} = require("../middlewares/identityDocumentUpload");
 
 function httpError(status, message) {
     const error = new Error(message);
@@ -151,10 +140,7 @@ router.post(
 
     authenticateToken,
 
-    upload.array(
-        "documents",
-        MAX_FILES
-    ),
+    identityDocumentUpload,
 
     async (req, res) => {
         const savedStorageKeys = [];
@@ -512,17 +498,6 @@ router.post(
  * Ошибки загрузки обрабатываем отдельно,
  * чтобы пользователь получал понятный ответ.
  */
-router.use((error, req, res, next) => {
-    if (error instanceof multer.MulterError) {
-        return res.status(413).json({
-            success: false,
-
-            message:
-                "Ошибка загрузки. Максимум 3 файла по 5 МБ.",
-        });
-    }
-
-    return next(error);
-});
+router.use(identityUploadErrorHandler);
 
 module.exports = router;
