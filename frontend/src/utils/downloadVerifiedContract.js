@@ -1,11 +1,5 @@
 
-import axios from "axios";
-
-// Подключает действующие auth-interceptors
-// пользовательской сессии CargoCamp.
-import "./axiosInstance";
-
-const apiUrl = process.env.REACT_APP_API_URL;
+import { fetchPdfDocument } from "./pdfDocuments";
 
 export async function downloadVerifiedContract(
     contractId,
@@ -24,40 +18,9 @@ export async function downloadVerifiedContract(
     }
 
     try {
-        const response = await axios.get(
-            `${apiUrl}/api/contracts/${id}/file`,
-            {
-                responseType: "blob",
-                adapter: "xhr",
-                timeout: 60000,
-
-                headers: {
-                    Accept: "application/pdf",
-                },
-            }
+        const blob = await fetchPdfDocument(
+            `/api/contracts/${id}/file`
         );
-
-        const blob = response.data;
-
-        if (
-            !(blob instanceof Blob) ||
-            !blob.size ||
-            blob.size > 20 * 1024 * 1024
-        ) {
-            throw new Error(
-                "Получен некорректный PDF"
-            );
-        }
-
-        const signature = await blob
-            .slice(0, 5)
-            .text();
-
-        if (signature !== "%PDF-") {
-            throw new Error(
-                "Сервер вернул не PDF-документ"
-            );
-        }
 
         const objectUrl =
             URL.createObjectURL(blob);

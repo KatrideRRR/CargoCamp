@@ -11,6 +11,9 @@ import {
 } from "lucide-react";
 
 import axiosInstance from "../utils/axiosInstance";
+import {
+    fetchPdfDocument,
+} from "../utils/pdfDocuments";
 import { Button } from "./ui";
 
 const API = "/contracts/signing";
@@ -130,17 +133,9 @@ export default function PepActivationPanel({
 
     function viewDocument() {
         return run(async () => {
-            const response = await axiosInstance.get(
-                `${API}/pep-activation/document/` +
-                document.contractId,
-                {
-                    responseType: "blob",
-                }
-            );
-
-            const blob = new Blob(
-                [response.data],
-                { type: "application/pdf" }
+            const blob = await fetchPdfDocument(
+                `/api${API}/pep-activation/document/` +
+                document.contractId
             );
 
             setPdfUrl(URL.createObjectURL(blob));

@@ -1,10 +1,4 @@
-import axios from "axios";
-
-// Этот импорт подключает уже существующие
-// пользовательские auth-interceptors к axios.
-import "./axiosInstance";
-
-const apiUrl = process.env.REACT_APP_API_URL;
+import { fetchPdfDocument } from "./pdfDocuments";
 
 export async function downloadLegacyContract(orderId) {
     const id = Number(orderId);
@@ -30,32 +24,9 @@ export async function downloadLegacyContract(orderId) {
          * Общие auth-interceptors уже
          * обрабатывают access token и refresh.
          */
-        const response = await axios.get(
-            `${apiUrl}/api/orders/${id}/contract-file`,
-            {
-                responseType: "blob",
-                adapter: "xhr",
-                timeout: 60000,
-
-                headers: {
-                    Accept: "application/pdf",
-                },
-            }
+        const blob = await fetchPdfDocument(
+            `/api/orders/${id}/contract-file`
         );
-
-        const blob = response.data;
-
-        if (
-            !(blob instanceof Blob) ||
-            !blob.size ||
-            !String(blob.type).includes(
-                "application/pdf"
-            )
-        ) {
-            throw new Error(
-                "Сервер вернул некорректный файл договора"
-            );
-        }
 
         const objectUrl =
             URL.createObjectURL(blob);
