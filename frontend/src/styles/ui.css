@@ -1432,3 +1432,71 @@ textarea.cc-field__input {
     flex: 1 1 auto;
     min-height: 0;
 }
+
+/* ===== Stable sheet geometry ===== */
+
+html .cc-sheet-overlay,
+html .cc-sheet-container,
+html .cc-sheet {
+    box-sizing: border-box;
+}
+
+html .cc-sheet-container {
+    min-height: 0;
+    min-width: 0;
+    max-height: 100%;
+}
+
+html .cc-sheet {
+    min-height: 0;
+    min-width: 0;
+    max-height: 100%;
+
+    overflow: hidden;
+}
+
+html .cc-sheet__body {
+    min-height: 0;
+    min-width: 0;
+
+    overflow-x: hidden;
+    overflow-y: auto;
+
+    overscroll-behavior-y: none;
+}
+
+html .cc-sheet--full-height
+.cc-sheet__body {
+    flex: 1 1 0%;
+}
+
+html .cc-sheet__header,
+html .cc-sheet__grab-area,
+html .cc-sheet__footer {
+    flex-shrink: 0;
+}
+
+html .cc-sheet__footer {
+    box-sizing: border-box;
+}
+
+@media (max-height: 600px) {
+    html .cc-sheet__grab-area {
+        height: 20px;
+    }
+
+    html .cc-sheet__footer {
+        padding-top: 5px;
+        padding-bottom: 5px;
+    }
+}
+
+@media (min-width: 769px) and (hover: hover) {
+    html .cc-sheet-overlay {
+        padding-top: 12px;
+    }
+
+    html .cc-sheet-container {
+        max-height: 100%;
+    }
+}

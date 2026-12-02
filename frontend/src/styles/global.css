@@ -516,3 +516,167 @@ body.hide-bottom-menu .active-orders .pageContainer {
     display: inline-block;
     vertical-align: middle;
 }
+
+/* ===== Unified CargoCamp notifications ===== */
+
+html .Toastify__toast-container {
+    --toastify-toast-width: 380px;
+
+    --toastify-color-light: var(--cc-surface-raised);
+    --toastify-color-dark: var(--cc-surface-raised);
+
+    --toastify-text-color-light: var(--cc-text);
+    --toastify-text-color-dark: var(--cc-text);
+
+    --toastify-color-info: var(--cc-text-secondary);
+    --toastify-color-success: var(--cc-success);
+    --toastify-color-warning: var(--cc-warning);
+    --toastify-color-error: var(--cc-danger);
+}
+
+html .Toastify__toast {
+    box-sizing: border-box;
+
+    min-height: 48px;
+    padding: 14px 36px 14px 14px;
+
+    background: var(--cc-surface-raised);
+    color: var(--cc-text);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 17px;
+
+    font-family: var(--cc-font-family);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+
+    box-shadow: var(--cc-shadow-sheet);
+}
+
+html .Toastify__toast--info {
+    background: var(--cc-surface-raised);
+    color: var(--cc-text);
+}
+
+html .Toastify__toast-icon {
+    width: 20px;
+    flex-shrink: 0;
+}
+
+html .Toastify__toast-icon svg {
+    display: block;
+}
+
+html .Toastify__close-button {
+    top: 12px;
+    right: 12px;
+
+    color: var(--cc-text-secondary);
+    opacity: 0.85;
+}
+
+html .Toastify__progress-bar--info {
+    background: var(--cc-text-secondary);
+}
+
+@media (max-width: 480px) {
+    html .Toastify__toast-container {
+        box-sizing: border-box;
+
+        width: calc(100% - 24px);
+        max-width: 380px;
+
+        left: 50%;
+        right: auto;
+
+        transform: translateX(-50%);
+    }
+
+    html .Toastify__toast {
+        margin-bottom: 8px;
+        border-radius: 17px;
+    }
+}
+
+
+/* ===== Mobile input stability ===== */
+
+@media (pointer: coarse), (hover: none) {
+    html body
+    :is(
+        input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+        textarea,
+        select
+    ) {
+        font-size: 16px !important;
+    }
+}
+
+@supports (-webkit-touch-callout: none) {
+    html body
+    :is(
+        input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+        textarea,
+        select
+    ),
+    html body
+    :is(
+        input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+        textarea,
+        select
+    ):focus {
+        font-size: 16px !important;
+    }
+}
+
+html body .cc-sheet
+:is(input, textarea, select) {
+    box-sizing: border-box;
+    max-width: 100%;
+
+    scroll-margin-top: 12px;
+    scroll-margin-bottom: 12px;
+}
+
+html body .cc-sheet
+:is(
+    input:not([type="checkbox"]):not([type="radio"]),
+    textarea
+)::placeholder {
+    color: var(--cc-placeholder);
+    opacity: 1;
+}
+
+
+/* ===== Accessible consent text ===== */
+
+html .cc-sheet label {
+    opacity: 1;
+}
+
+html .cc-sheet
+label:has(input[type="checkbox"]) {
+    color: var(--cc-text);
+
+    line-height: 1.5;
+}
+
+html .cc-sheet
+label:has(input[type="checkbox"]) a {
+    color: var(--cc-text);
+
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+html .cc-sheet
+label:has(input[type="checkbox"])
+input[type="checkbox"] {
+    flex-shrink: 0;
+}
+
+html .cc-sheet
+:is(.hint, .muted, .section-sub) {
+    color: var(--cc-text-secondary);
+}

@@ -348,7 +348,13 @@ const BottomMenu = () => {
                 <span className="bottom-menu__icon-wrap">
                     <ClipboardList size={22} className="bottom-menu__icon" />
                     {messageCount > 0 && (
-                        <span className="bottom-menu__badge">{formatCount(messageCount)}</span>
+                        <span
+                            className="bottom-menu__badge"
+                            title={`Непрочитанные сообщения: ${messageCount}`}
+                            aria-label={`Непрочитанные сообщения: ${messageCount}`}
+                        >
+                            {formatCount(messageCount)}
+                        </span>
                     )}
                 </span>
                     <span className="bottom-menu__label">В работе</span>
