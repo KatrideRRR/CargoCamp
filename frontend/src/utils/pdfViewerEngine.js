@@ -1,3 +1,5 @@
+import { readPdfBytes } from "./readPdfBytes";
+
 let enginePromise = null;
 
 export function loadPdfViewerEngine() {
@@ -8,7 +10,7 @@ export function loadPdfViewerEngine() {
         );
 
         const moduleUrl = new URL(
-            "pdf.mjs",
+            "pdf.js",
             base
         ).href;
 
@@ -18,7 +20,7 @@ export function loadPdfViewerEngine() {
         ).then(engine => {
             engine.GlobalWorkerOptions.workerSrc =
                 new URL(
-                    "pdf.worker.mjs",
+                    "pdf.worker.js",
                     base
                 ).href;
 
@@ -39,9 +41,7 @@ export async function createPdfLoadingTask(blob) {
     const { engine, base } =
         await loadPdfViewerEngine();
 
-    const data = new Uint8Array(
-        await blob.arrayBuffer()
-    );
+    const data = await readPdfBytes(blob);
 
     return engine.getDocument({
         data,

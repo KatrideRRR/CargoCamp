@@ -12,6 +12,12 @@ const target = path.resolve(
     "../public/pdfjs"
 );
 
+// Remove resources from previous viewer versions.
+fs.rmSync(target, {
+    recursive: true,
+    force: true,
+});
+
 fs.mkdirSync(target, {
     recursive: true,
 });
@@ -26,7 +32,10 @@ for (const filename of [
             "legacy/build",
             filename
         ),
-        path.join(target, filename)
+        path.join(
+            target,
+            filename.replace(/\.mjs$/, ".js")
+        )
     );
 }
 
