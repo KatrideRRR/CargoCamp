@@ -1,4 +1,5 @@
 import React, {
+    useCallback,
     useEffect,
     useRef,
     useState,
@@ -15,6 +16,10 @@ import {
     fetchPdfDocument,
 } from "../utils/pdfDocuments";
 import { Button } from "./ui";
+import PdfDocumentViewer from "./PdfDocumentViewer";
+import {
+    savePdfDocument,
+} from "../utils/savePdfDocument";
 
 const API = "/contracts/signing";
 
@@ -27,7 +32,18 @@ export default function PepActivationPanel({
     onActivated,
 }) {
     const [document, setDocument] = useState(null);
-    const [pdfUrl, setPdfUrl] = useState("");
+    const [pdfBlob, setPdfBlob] = useState(null);
+    const [pdfReady, setPdfReady] = useState(false);
+
+    const handlePdfReady = useCallback(() => {
+        setPdfReady(true);
+    }, []);
+
+    const handlePdfError = useCallback(() => {
+        setPdfReady(false);
+        setReviewed(false);
+        setConfirmed(false);
+    }, []);
     const [reviewed, setReviewed] = useState(false);
     const [confirmed, setConfirmed] = useState(false);
 
@@ -53,13 +69,7 @@ export default function PepActivationPanel({
         return () => clearInterval(timer);
     }, [resendAt]);
 
-    useEffect(() => {
-        return () => {
-            if (pdfUrl) {
-                URL.revokeObjectURL(pdfUrl);
-            }
-        };
-    }, [pdfUrl]);
+
 
     const remaining = Math.max(
         0,
@@ -132,13 +142,21 @@ export default function PepActivationPanel({
     }
 
     function viewDocument() {
+        setPdfBlob(null);
+        setPdfReady(false);
+        setReviewed(false);
+        setConfirmed(false);
+
         return run(async () => {
             const blob = await fetchPdfDocument(
                 `/api${API}/pep-activation/document/` +
                 document.contractId
             );
 
-            setPdfUrl(URL.createObjectURL(blob));
+            setPdfReady(false);
+            setReviewed(false);
+            setConfirmed(false);
+            setPdfBlob(blob);
         }, "Не удалось загрузить заявление");
     }
 
@@ -200,6 +218,8 @@ export default function PepActivationPanel({
         if (
             !document ||
             !challenge ||
+            !reviewed ||
+            !confirmed ||
             !/^[0-9]{6}$/.test(code)
         ) {
             return;
@@ -273,28 +293,39 @@ export default function PepActivationPanel({
                             <ChevronRight size={17} />
                         </button>
 
-                        {pdfUrl && (
+                        {pdfBlob && (
                             <div className="cc-pep-pdf">
 
-                                <iframe
-                                    src={pdfUrl}
-                                    title="Заявление о подключении ПЭП"
+                                <PdfDocumentViewer
+                                    blob={pdfBlob}
+                                    onReady={handlePdfReady}
+                                    onError={handlePdfError}
                                 />
-
-                                <a
-                                    href={pdfUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                >
-                                    Открыть PDF отдельно
-                                </a>
 
                                 <Button
                                     variant="secondary"
                                     fullWidth
+                                    loading={busy}
+                                    onClick={() =>
+                                        run(
+                                            () => savePdfDocument(
+                                                pdfBlob,
+                                                `pep_application_${document.contractId}.pdf`
+                                            ),
+                                            "Не удалось сохранить заявление"
+                                        )
+                                    }
+                                >
+                                    Сохранить PDF
+                                </Button>
+
+                                <Button
+                                    variant="secondary"
+                                    fullWidth
+                                    disabled={!pdfReady || busy}
                                     onClick={() => {
                                         setReviewed(true);
-                                        setPdfUrl("");
+                                        setPdfBlob(null);
                                     }}
                                 >
                                     Я ознакомился с заявлением
