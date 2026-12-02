@@ -125,12 +125,23 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
         const {
             duration,
             paymentMode = "redirect",
+            agreementConfirmed = false,
         } = req.body || {};
 
-        if (!["redirect", "saved_card"].includes(paymentMode)) {
+        if (!["redirect", "saved_card", "redirect_bind"].includes(paymentMode)) {
             return res.status(400).json({
                 success: false,
                 error: "Неверный способ оплаты",
+            });
+        }
+
+        if (
+            paymentMode === "redirect_bind" &&
+            agreementConfirmed !== true
+        ) {
+            return res.status(400).json({
+                success: false,
+                error: "Подтвердите согласие с условиями привязки карты",
             });
         }
 
@@ -141,7 +152,7 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
 
         const amountRub = prices[duration];
 
-        if (!amountRub) {
+        if (!["7d", "30d"].includes(duration) || !amountRub) {
             return res.status(400).json({
                 success: false,
                 error: "Неверная длительность",
@@ -183,6 +194,10 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
                     PayType: "O",
                 }
                 : {}),
+            ...(paymentMode === "redirect_bind"
+                ? require("../services/tbankPremiumBindingValidation")
+                    .getPremiumBindingInitFields(userId)
+                : {}),
             SuccessURL: `${process.env.FRONTEND_URL}/profile?premiumReturn=1&provider=tbank`,
             FailURL: `${process.env.FRONTEND_URL}/profile?premiumReturn=0&provider=tbank`,
             NotificationURL: `${process.env.BACKEND_URL}/api/tbank-payments/webhook`,
@@ -198,6 +213,25 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
             }),
         });
 
+        if (paymentMode === "redirect_bind") {
+            if (!payment.PaymentId || !payment.PaymentURL) {
+                throw new Error(
+                    "Т-Банк не вернул данные оплаты с привязкой"
+                );
+            }
+
+            const {
+                registerPremiumBinding,
+            } = require("../services/tbankPremiumBindingService");
+
+            await registerPremiumBinding({
+                userId,
+                paymentId: String(payment.PaymentId),
+                orderId,
+                amountKopecks,
+            });
+        }
+
         await req.logAction?.({
             req,
             actorUserId: userId,
@@ -210,6 +244,9 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
                 provider: "tbank",
                 type: "premium",
                 duration,
+                paymentMode,
+                bindingRequested:
+                    paymentMode === "redirect_bind",
                 amount: kopecksToRubString(amountKopecks),
                 status: payment.Status,
                 tbankOrderId: orderId,
@@ -906,6 +943,19 @@ router.post("/webhook", async (req, res) => {
                 .send("OK");
         }
 
+        if (
+            type === "premium" &&
+            status === "AUTHORIZED"
+        ) {
+            const {
+                processPremiumBindingNotification,
+            } = require("../services/tbankPremiumBindingService");
+
+            await processPremiumBindingNotification(body);
+
+            return res.status(200).send("OK");
+        }
+
         if (status !== "CONFIRMED") {
             return res.status(200).send("OK");
         }
@@ -1024,6 +1074,18 @@ router.post("/webhook", async (req, res) => {
                         result.subscriptionExpiresAt,
                     },
                 });
+            }
+
+            if (type === "premium") {
+                const {
+                    processPremiumBindingNotification,
+                } = require("../services/tbankPremiumBindingService");
+
+                // Premium уже активирован через
+                // идемпотентный журнал платежей.
+                // Ошибка привязки не отменяет оплату.
+                // При ошибке банк повторит webhook.
+                await processPremiumBindingNotification(body);
             }
 
             return res.status(200).send("OK");
