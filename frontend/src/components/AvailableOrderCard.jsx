@@ -1,5 +1,9 @@
 import React from "react";
 
+import {
+    getOrderCardRoute,
+} from "../utils/orderCardRoute";
+
 import OrderHourlyTariff
     from "./OrderHourlyTariff";
 
@@ -50,6 +54,8 @@ export default function AvailableOrderCard({
                                                onOpen,
                                            }) {
     const isExpress = Boolean(order.express);
+
+    const cardRoute = getOrderCardRoute(order);
 
     const hourlyTariff =
         getOrderHourlyDisplay(order);
@@ -201,7 +207,8 @@ export default function AvailableOrderCard({
                     </p>
                 )}
 
-                <div className="cc-available-order__address">
+                {!cardRoute && (
+<div className="cc-available-order__address">
 
                     <MapPin
                         size={16}
@@ -213,6 +220,7 @@ export default function AvailableOrderCard({
                     </span>
 
                 </div>
+                )}
 
                 <OrderCardParameters order={order} />
 
@@ -251,6 +259,16 @@ export default function AvailableOrderCard({
                     )}
 
                 </div>
+
+                {creator?.identityVerified === true && (
+                    <span className="cc-order-verified-user">
+                        <ShieldCheck
+                            size={15}
+                            aria-hidden="true"
+                        />
+                        Личность заказчика подтверждена
+                    </span>
+                )}
 
                 <div className="cc-available-order__bottom">
 

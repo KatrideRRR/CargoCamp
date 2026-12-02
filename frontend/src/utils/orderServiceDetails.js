@@ -122,6 +122,49 @@ function getFallbackDetailRows(
         },
     ];
 
+    fallbackFields.push(
+        {
+            key: "helpersRequired",
+            label: "Нужны грузчики",
+            type: "boolean",
+        },
+        {
+            key: "helpersCount",
+            label: "Количество грузчиков",
+            type: "number",
+        },
+        {
+            key: "helperHours",
+            label: "Часы работы грузчиков",
+            type: "number",
+        },
+        {
+            key: "floorFrom",
+            label: "Этаж погрузки",
+            type: "number",
+        },
+        {
+            key: "floorTo",
+            label: "Этаж разгрузки",
+            type: "number",
+        },
+        {
+            key: "elevatorFrom",
+            label: "Лифт при погрузке",
+            type: "boolean",
+        },
+        {
+            key: "elevatorTo",
+            label: "Лифт при разгрузке",
+            type: "boolean",
+        },
+        {
+            key: "cargoType",
+            label: "Тип груза",
+            type: "text",
+        }
+    );
+
     fallbackFields.forEach((field) => {
         if (existingKeys.has(field.key)) {
             return;
@@ -129,15 +172,23 @@ function getFallbackDetailRows(
 
         const value = details[field.key];
 
-        if (isEmptyValue(value)) {
+        if (
+            isEmptyValue(value) ||
+            typeof value === "object"
+        ) {
             return;
         }
+
+        const type = field.type || "address";
 
         rows.push({
             key: field.key,
             label: field.label,
-            value: String(value),
-            type: "address",
+            value: formatFieldValue(
+                { ...field, type },
+                value
+            ),
+            type,
         });
     });
 

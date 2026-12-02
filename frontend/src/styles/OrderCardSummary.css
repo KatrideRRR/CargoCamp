@@ -187,3 +187,93 @@ html .order-service-detail__label {
 html .order-pricing-details {
     border-color: var(--cc-border);
 }
+
+/* ===== Compact order route ===== */
+
+.cc-order-card-route {
+    display: flex;
+    flex-direction: column;
+
+    gap: 12px;
+    padding: 10px 0;
+
+    width: 100%;
+    min-width: 0;
+
+    box-sizing: border-box;
+}
+
+.cc-order-card-route__row {
+    display: flex;
+    align-items: flex-start;
+
+    gap: 10px;
+    min-width: 0;
+}
+
+.cc-order-card-route__marker {
+    flex: 0 0 28px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 28px;
+    height: 28px;
+
+    border-radius: 50%;
+
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+    border: 1px solid var(--cc-border);
+
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.cc-order-card-route__content {
+    display: flex;
+    flex-direction: column;
+
+    flex: 1;
+    gap: 4px;
+
+    min-width: 0;
+}
+
+.cc-order-card-route__content small {
+    color: var(--cc-muted);
+    font-size: 11px;
+}
+
+.cc-order-card-route__content strong {
+    color: var(--cc-text);
+
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+
+    overflow-wrap: anywhere;
+}
+
+.cc-order-card-route__content > span {
+    color: var(--cc-text-secondary);
+
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.cc-order-verified-user {
+    display: flex;
+    align-items: center;
+
+    gap: 6px;
+
+    color: var(--cc-success);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.cc-order-verified-user svg {
+    flex-shrink: 0;
+}

@@ -4,6 +4,11 @@ import {
     getOrderServiceDetails,
 } from "../utils/orderServiceDetails";
 
+import {
+    getOrderCardRoute,
+    ROUTE_DETAIL_KEYS,
+} from "../utils/orderCardRoute";
+
 import "../styles/OrderCardSummary.css";
 
 export default function OrderCardParameters({
@@ -16,15 +21,32 @@ export default function OrderCardParameters({
     const { rows } =
         getOrderServiceDetails(order);
 
-    const addresses = rows.filter(
-        row => row.type === "address"
+    const route = getOrderCardRoute(order);
+
+    const hasHelpersCount = rows.some(
+        row => row.key === "helpersCount"
     );
 
-    const parameters = rows.filter(
-        row =>
-            row.type !== "address" &&
-            row.key !== "estimated_distance"
-    );
+    const parameters = rows.filter(row => {
+        if (
+            row.key === "helpersRequired" &&
+            hasHelpersCount
+        ) {
+            return false;
+        }
+
+        if (
+            route &&
+            ROUTE_DETAIL_KEYS.includes(row.key)
+        ) {
+            return false;
+        }
+
+        return (
+            row.key !== "estimated_distance" &&
+            row.value !== order.address
+        );
+    });
 
     const visible = parameters.slice(0, 4);
 
@@ -33,11 +55,7 @@ export default function OrderCardParameters({
         parameters.length - visible.length
     );
 
-    const destination = addresses.find(
-        row => row.value !== order.address
-    );
-
-    if (!visible.length && !destination) {
+    if (!visible.length && !route) {
         return null;
     }
 
@@ -53,7 +71,6 @@ export default function OrderCardParameters({
                             className="cc-order-card-parameters__item"
                         >
                             <span>{row.label}</span>
-
                             <strong>{row.value}</strong>
                         </div>
                     ))}
@@ -61,13 +78,63 @@ export default function OrderCardParameters({
                 </div>
             )}
 
-            {destination && (
-                <div className="cc-order-card-parameters__destination">
-                    <span>Куда</span>
+            {route && (
+                <div className="cc-order-card-route">
 
-                    <strong>
-                        {destination.value}
-                    </strong>
+                    <div className="cc-order-card-route__row">
+
+                        <span className="cc-order-card-route__marker">
+                            А
+                        </span>
+
+                        <div className="cc-order-card-route__content">
+                            <small>
+                                {route.destination
+                                    ? "Погрузка"
+                                    : "Адрес выполнения"}
+                            </small>
+
+                            <strong>
+                                {route.pickup ||
+                                    "Адрес не указан"}
+                            </strong>
+
+                            {route.pickupDetails && (
+                                <span>
+                                    {route.pickupDetails}
+                                </span>
+                            )}
+                        </div>
+
+                    </div>
+
+                    {(route.destination ||
+                        route.destinationDetails) && (
+
+                        <div className="cc-order-card-route__row">
+
+                            <span className="cc-order-card-route__marker">
+                                Б
+                            </span>
+
+                            <div className="cc-order-card-route__content">
+                                <small>Разгрузка</small>
+
+                                <strong>
+                                    {route.destination ||
+                                        "Адрес не указан"}
+                                </strong>
+
+                                {route.destinationDetails && (
+                                    <span>
+                                        {route.destinationDetails}
+                                    </span>
+                                )}
+                            </div>
+
+                        </div>
+                    )}
+
                 </div>
             )}
 
