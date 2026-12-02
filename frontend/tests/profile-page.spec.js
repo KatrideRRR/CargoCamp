@@ -1557,6 +1557,10 @@ test.describe("ProfilePage", () => {
                 ).toEqual({
                     duration: "7d",
                     paymentMode: "redirect",
+                    agreementConfirmed: false,
+                    requestKey: expect.stringMatching(
+                        /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
+                    ),
                 });
 
                 await expect.poll(
