@@ -7,6 +7,7 @@ import React, {
 } from "react";
 
 import Modal from "react-modal";
+import { Capacitor } from "@capacitor/core";
 import {
     motion,
     useDragControls,
@@ -26,12 +27,14 @@ const BottomSheet = ({
                          description,
                          children,
                          footer,
+                         fixedContent = null,
                          dismissible = true,
                          busy = false,
                          showCloseButton = true,
                          closeOnBackdrop = true,
                          closeOnSwipe = true,
                          fullHeight = false,
+                         nativeKeyboardLayout = false,
                          className = "",
                          ariaLabel = "Дополнительные действия",
                      }) => {
@@ -44,6 +47,10 @@ const BottomSheet = ({
     const panelRef = useRef(null);
 
     const [viewport, setViewport] = useState(null);
+
+    const useNativeKeyboardLayout =
+        nativeKeyboardLayout &&
+        Capacitor.getPlatform() === "ios";
 
     const canDismiss =
         dismissible &&
@@ -61,7 +68,9 @@ const BottomSheet = ({
      * шторку при открытой мобильной клавиатуре.
      */
     useEffect(() => {
-        if (!open) return undefined;
+        if (!open || useNativeKeyboardLayout) {
+            return undefined;
+        }
 
         const visualViewport = window.visualViewport;
 
@@ -116,7 +125,7 @@ const BottomSheet = ({
 
             setViewport(null);
         };
-    }, [open]);
+    }, [open, useNativeKeyboardLayout]);
 
     const handleDragEnd = (_, info) => {
         if (!canDismiss || !closeOnSwipe) return;
@@ -140,7 +149,7 @@ const BottomSheet = ({
         });
     };
 
-    const overlayStyle = viewport
+    const overlayStyle = !useNativeKeyboardLayout && viewport
         ? {
             height: `${viewport.height}px`,
             bottom: `${viewport.bottom}px`,
@@ -281,6 +290,12 @@ const BottomSheet = ({
                                 </button>
                             )}
                     </header>
+                )}
+
+                {fixedContent && (
+                    <div className="cc-sheet__fixed-content">
+                        {fixedContent}
+                    </div>
                 )}
 
                 <div

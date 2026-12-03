@@ -765,3 +765,2576 @@ html .cc-order-composer-auxiliary.cc-regular-composer
         transition: none;
     }
 }
+
+/* Regular order — simplified task */
+
+/* Убираем повторный заголовок первого шага. */
+
+html .cc-order-wizard:has(
+    .cc-regular-composer [data-order-step="1"]
+) .cc-order-wizard__heading {
+    display: none;
+}
+
+/* Два компактных блока одинаковой ширины. */
+
+.cc-task-quick-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.cc-task-quick-tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 5px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--cc-border);
+    border-radius: 14px;
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+    cursor: pointer;
+    box-sizing: border-box;
+}
+
+.cc-task-quick-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 28px;
+    gap: 5px;
+    margin-bottom: 5px;
+}
+
+.cc-task-quick-top > svg {
+    color: var(--cc-text-secondary);
+    flex-shrink: 0;
+}
+
+.cc-task-quick-tile strong {
+    font-size: 13px;
+    font-weight: 650;
+    line-height: 1.3;
+}
+
+.cc-task-quick-tile small {
+    color: var(--cc-muted);
+    font-size: 11px;
+}
+
+.cc-task-photo-input,
+.cc-task-material-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+
+.cc-task-material-input:checked + .cc-task-switch {
+    background: var(--cc-text);
+}
+
+.cc-task-material-input:checked
++ .cc-task-switch::after {
+    transform: translateX(17px);
+    background: var(--cc-surface-raised);
+}
+
+.cc-task-quick-tile:focus-within {
+    outline: 2px solid var(--cc-border-strong);
+    outline-offset: 2px;
+}
+
+/* Фотографии под основными блоками. */
+
+html .cc-regular-composer .cc-task-photo-strip {
+    display: flex;
+    gap: 8px;
+    margin: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding-bottom: 4px;
+}
+
+.cc-task-photo-strip .cc-order-photo {
+    width: 76px;
+    flex: 0 0 76px;
+}
+
+.cc-task-photo-strip .cc-order-photo > span {
+    display: none;
+}
+
+.cc-task-photo-strip .cc-order-photo__remove {
+    width: 27px;
+    height: 27px;
+    top: 3px;
+    right: 3px;
+}
+
+/* Нейтральная палитра подсказок и категорий. */
+
+html .cc-order-wizard .cc-regular-composer
+:is(
+    .serviceSuggestionPanel,
+    .serviceSuggestionItem,
+    .selectedServiceCard,
+    .timeChip,
+    .miniCard
+) {
+    background: var(--cc-surface-soft);
+    border-color: var(--cc-border);
+    color: var(--cc-text);
+    box-shadow: none;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.serviceSuggestionItem:hover {
+    background: var(--cc-surface-raised);
+    border-color: var(--cc-border-strong);
+}
+
+html .cc-order-wizard .cc-regular-composer
+:is(
+    .serviceSuggestionType.category,
+    .serviceSuggestionType.subcategory,
+    .selectedServiceCheck
+) {
+    background: var(--cc-surface-raised);
+    color: var(--cc-text);
+    border-color: var(--cc-border);
+    box-shadow: none;
+}
+
+html .cc-order-wizard .cc-regular-composer
+:is(
+    .selectedServiceName,
+    .serviceSuggestionName,
+    .selectedServiceChange,
+    .timeChipValue,
+    .miniValue:not(.danger),
+    .miniChevron,
+    .cc-task-link
+) {
+    color: var(--cc-text);
+}
+
+html .cc-order-wizard .cc-regular-composer
+:is(
+    .serviceSuggestionCategory,
+    .serviceSuggestionTitle,
+    .selectedServiceCategory,
+    .serviceSuggestionEmpty,
+    .miniSub,
+    .miniLabel,
+    .timeChipLabel
+) {
+    color: var(--cc-muted);
+}
+
+html .cc-order-wizard .cc-regular-composer
+:is(.toggle, .chip-btn) {
+    background: var(--cc-surface-raised);
+    border-color: var(--cc-border);
+    color: var(--cc-text);
+    box-shadow: none;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.toggle.on {
+    background: var(--cc-text);
+    border-color: var(--cc-text);
+}
+
+html .cc-order-wizard .cc-regular-composer
+.toggle.on .toggleKnob {
+    background: var(--cc-surface-raised);
+}
+
+html .cc-order-wizard .cc-regular-composer
+.chip-btn.active {
+    background: var(--cc-surface-soft);
+    border-color: var(--cc-text);
+    color: var(--cc-text);
+    box-shadow: none;
+}
+
+.cc-task-inline-details {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+
+/* Regular order — task layout refinement */
+
+/* Фотографии располагаются рядами. */
+
+html .cc-regular-composer .cc-task-photo-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 7px;
+    overflow: visible;
+    padding-bottom: 0;
+    width: 100%;
+}
+
+html .cc-task-photo-strip .cc-order-photo {
+    width: 100%;
+    min-width: 0;
+}
+
+@media (max-width: 360px) {
+    html .cc-regular-composer .cc-task-photo-strip {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+/* Закрепляем навигацию по шагам. */
+
+html .cc-order-wizard:has(.cc-regular-composer)
+.cc-order-wizard__progress {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+
+    margin-top: 0;
+    padding-top: 3px;
+    padding-bottom: 8px;
+
+    background: var(--cc-surface-raised);
+}
+
+/* Во время редактирования описания
+   освобождаем максимум места для поиска. */
+
+html .cc-order-wizard:has(#order-service-search:focus)
+.cc-sheet__header,
+
+html .cc-order-wizard:has(#order-service-search:focus)
+.cc-order-wizard__progress,
+
+html .cc-order-wizard:has(#order-service-search:focus)
+.cc-sheet__grab-area,
+
+html .cc-order-wizard:has(#order-service-search:focus)
+.cc-sheet__footer {
+    display: none;
+}
+
+html .cc-order-wizard:has(#order-service-search:focus)
+.cc-sheet__body {
+    padding-top: 4px;
+}
+
+html .cc-sheet-overlay:has(#order-service-search:focus) {
+    padding-top: max(8px, var(--safe-top, 0px));
+}
+
+html .cc-order-wizard:has(.cc-regular-composer)
+.cc-sheet__grab-area {
+    cursor: grab;
+}
+
+/* Кнопка выбора услуги без синего акцента. */
+
+html .cc-order-wizard .cc-regular-composer
+.selectedServiceChange {
+    background: var(--cc-surface-raised);
+    border-color: var(--cc-border);
+    color: var(--cc-text);
+}
+
+
+/* Regular order — compact location and time */
+
+/* Убираем повторное название текущего шага. */
+
+html .cc-order-wizard:has(.cc-regular-composer)
+.cc-order-wizard__heading {
+    display: none;
+}
+
+/* Сокращаем пространство под индикатором шагов. */
+
+html .cc-order-wizard:has(.cc-regular-composer)
+.cc-order-wizard__progress {
+    margin: 0 0 4px;
+    padding: 2px 0 4px;
+}
+
+html .cc-order-wizard:has(.cc-regular-composer)
+.cc-order-wizard__progress-item {
+    padding: 3px 1px;
+    gap: 3px;
+}
+
+html .cc-order-wizard:has(.cc-regular-composer)
+.cc-sheet__body {
+    padding-top: 4px;
+}
+
+html .cc-order-wizard .cc-regular-composer
+:is(.section-card, .header-card, .serviceSearchField) {
+    margin-top: 0;
+    margin-bottom: 4px;
+    padding: 0;
+    min-height: 0;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-input {
+    margin-top: 0;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.header-top {
+    padding: 0;
+    margin: 0;
+    gap: 8px;
+}
+
+/* Время и адрес рядом. */
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-location-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+}
+
+html .cc-regular-composer .cc-task-time-tile {
+    min-height: 108px;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-location-grid .miniCard {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border-radius: 14px;
+    border: 1px solid var(--cc-border);
+    background: var(--cc-surface-soft);
+    box-shadow: none;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-address-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 5px;
+    min-height: 106px;
+    padding: 12px;
+    background: transparent;
+    border: 0;
+    text-align: left;
+}
+
+html .cc-regular-composer
+.cc-task-address-tile .miniTop {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 28px;
+    margin-bottom: 5px;
+    color: var(--cc-text);
+}
+
+html .cc-regular-composer
+.cc-task-address-tile .miniValue {
+    font-size: 13px;
+    font-weight: 650;
+}
+
+html .cc-regular-composer
+.cc-task-address-tile .miniSub {
+    font-size: 11px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+/* Выбор конкретной даты. */
+
+.cc-task-date-card {
+    padding: 12px;
+    margin: 8px 0;
+    background: var(--cc-surface-soft);
+    border: 1px solid var(--cc-border);
+    border-radius: 14px;
+}
+
+.cc-task-date-label {
+    color: var(--cc-muted);
+    font-size: 12px;
+    margin-bottom: 6px;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-date-card .control {
+    width: 100%;
+    min-height: 46px;
+    padding: 10px 12px;
+    font-size: 16px;
+    color: var(--cc-text);
+    background: var(--cc-surface-raised);
+    border: 1px solid var(--cc-border);
+    border-radius: 10px;
+    box-shadow: none;
+}
+
+.cc-task-date-card .react-datepicker-wrapper,
+.cc-task-date-card .react-datepicker__input-container {
+    width: 100%;
+}
+
+/* Дополнительные поля грузоперевозок. */
+
+html .cc-order-wizard .cc-regular-composer
+.dynamicServiceFields {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    min-height: 0;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.dynamicBooleanField {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 48px;
+    padding: 10px 12px;
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+    border: 1px solid var(--cc-border);
+    border-radius: 13px;
+    box-shadow: none;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.dynamicBooleanField input[type="checkbox"] {
+    position: relative;
+    appearance: none;
+    -webkit-appearance: none;
+    width: 42px;
+    height: 25px;
+    min-height: 0;
+    flex-shrink: 0;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 20px;
+    background: var(--cc-border-strong);
+    box-shadow: none;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.dynamicBooleanField input[type="checkbox"]::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 19px;
+    height: 19px;
+    background: white;
+    border-radius: 50%;
+    transition: transform 160ms ease;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.dynamicBooleanField input[type="checkbox"]:checked {
+    background: var(--cc-text);
+}
+
+html .cc-order-wizard .cc-regular-composer
+.dynamicBooleanField input[type="checkbox"]:checked::after {
+    transform: translateX(17px);
+    background: var(--cc-surface-raised);
+}
+
+html .cc-order-wizard .cc-regular-composer
+.dynamicServiceFields .control {
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+    border-color: var(--cc-border);
+    box-shadow: none;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.dynamicServiceFields .control:focus {
+    border-color: var(--cc-text);
+    box-shadow: none;
+    outline: none;
+}
+
+
+/* Regular order — step one compact spacing */
+
+/* Минимальный отступ после навигации. */
+
+html .cc-order-wizard:has(
+    .cc-regular-composer [data-order-step="1"]
+) .cc-order-wizard__progress {
+    margin: 0 0 6px !important;
+    padding: 0 !important;
+}
+
+/* Убираем повторный заголовок. */
+
+html .cc-order-wizard:has(
+    .cc-regular-composer [data-order-step="1"]
+) .cc-order-wizard__heading {
+    display: none !important;
+}
+
+/* Первый шаг занимает только необходимую высоту. */
+
+html .cc-order-wizard
+.cc-regular-composer
+[data-order-step="1"] {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 6px !important;
+
+    height: auto;
+    min-height: 0;
+    max-height: none;
+
+    margin: 0 !important;
+    padding: 0 !important;
+
+    overflow: visible;
+}
+
+/* Убираем старые отступы контейнеров. */
+
+html .cc-order-wizard
+.cc-regular-composer
+[data-order-step="1"]
+:is(
+    .section-card,
+    .serviceSearchField,
+    .serviceSearchControlWrap
+) {
+    display: block;
+
+    height: auto;
+    min-height: 0;
+
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+/* Поле описания. */
+
+html .cc-order-wizard
+.cc-regular-composer
+#order-service-search {
+    display: block;
+
+    width: 100%;
+    height: 82px;
+    min-height: 82px;
+
+    margin: 0 !important;
+    padding: 10px 34px 10px 12px;
+
+    font-size: 16px !important;
+    line-height: 1.35;
+    box-sizing: border-box;
+}
+
+/* Компактные карточки фотографий и материалов. */
+
+html .cc-regular-composer
+[data-order-step="1"]
+.cc-task-quick-grid {
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+}
+
+html .cc-regular-composer
+[data-order-step="1"]
+.cc-task-quick-tile {
+    min-height: 0;
+    padding: 9px;
+    gap: 3px;
+}
+
+html .cc-regular-composer
+[data-order-step="1"]
+.cc-task-quick-top {
+    min-height: 24px;
+    margin-bottom: 2px;
+}
+
+/* Компактная сетка фотографий. */
+
+html .cc-order-wizard
+.cc-regular-composer
+[data-order-step="1"]
+.cc-task-photo-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: auto;
+    align-content: start;
+    align-items: start;
+
+    gap: 5px;
+
+    height: auto;
+    min-height: 0;
+    max-height: none;
+
+    margin: 0 !important;
+    padding: 0 !important;
+
+    overflow: visible;
+}
+
+html .cc-order-wizard
+.cc-task-photo-strip
+.cc-order-photo {
+    position: relative;
+
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    aspect-ratio: 1 / 1;
+
+    padding: 0 !important;
+    margin: 0 !important;
+
+    overflow: hidden;
+    border-radius: 9px;
+}
+
+html .cc-order-wizard
+.cc-task-photo-strip
+.cc-order-photo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+html .cc-order-wizard
+.cc-task-photo-strip
+.cc-order-photo > span {
+    display: none;
+}
+
+@media (max-width: 360px) {
+    html .cc-order-wizard
+    .cc-regular-composer
+    [data-order-step="1"]
+    .cc-task-photo-strip {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+/* Прокрутка только при фактическом переполнении. */
+
+html .cc-order-wizard:has(
+    .cc-regular-composer [data-order-step="1"]
+) .cc-sheet__body {
+    min-height: 0;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+
+    overflow-y: auto;
+    overflow-x: hidden;
+
+    overscroll-behavior-y: none;
+}
+
+html .cc-order-wizard:has(
+    .cc-regular-composer [data-order-step="1"]
+) .cc-order-wizard__focus {
+    height: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+}
+
+
+/* Regular order — fixed step navigation */
+
+html .cc-order-wizard > .cc-sheet__fixed-content {
+    flex: 0 0 auto;
+    position: relative;
+    z-index: 20;
+
+    min-width: 0;
+
+    padding: 0
+        max(20px, var(--safe-right, 0px))
+        6px
+        max(20px, var(--safe-left, 0px));
+
+    background: transparent;
+    box-sizing: border-box;
+}
+
+html .cc-order-wizard
+.cc-sheet__fixed-content
+.cc-order-wizard__progress {
+    position: static;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent;
+}
+
+html .cc-order-wizard:has(.cc-regular-composer)
+.cc-sheet__body {
+    flex: 1 1 0%;
+    min-height: 0;
+
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: none;
+}
+
+html .cc-order-wizard:has(#order-service-search:focus)
+.cc-sheet__fixed-content {
+    display: none;
+}
+
+@media (max-width: 360px) {
+    html .cc-order-wizard > .cc-sheet__fixed-content {
+        padding-left: 12px;
+        padding-right: 12px;
+    }
+}
+
+
+/* Regular order — full width address selection */
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-location-grid {
+    align-items: stretch;
+    grid-auto-rows: 1fr;
+    gap: 8px;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-location-grid > :is(
+    .cc-task-time-tile,
+    .miniCard
+) {
+    height: 110px;
+    min-height: 110px;
+    box-sizing: border-box;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-address-tile {
+    height: 100%;
+    min-height: 0;
+    padding: 12px;
+    box-sizing: border-box;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-address-tile .miniSub {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-address-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+
+    width: 100%;
+    min-width: 0;
+
+    padding: 12px;
+
+    background: var(--cc-surface-soft);
+    border: 1px solid var(--cc-border);
+    border-radius: 14px;
+
+    box-sizing: border-box;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-address-panel .chip-row,
+html .cc-order-wizard .cc-regular-composer
+.cc-task-address-panel .grid2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-address-panel .address-row {
+    border-color: var(--cc-border);
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-address-panel .muted-strong {
+    color: var(--cc-muted);
+}
+
+.cc-task-confirm {
+    width: 100%;
+    margin-top: 4px;
+    min-height: 44px;
+}
+
+
+/* Regular order — connected location panels */
+
+/* Безопасный отступ над полем при открытой клавиатуре. */
+
+html .cc-order-wizard:has(#order-service-search:focus)
+.cc-sheet__body {
+    padding-top: 12px !important;
+}
+
+/* Одинаковая геометрия карточек. */
+
+html .cc-order-wizard .cc-task-location-grid {
+    align-items: stretch;
+    margin-bottom: 0;
+}
+
+html .cc-order-wizard .cc-task-location-grid
+> :is(.cc-task-time-tile, .miniCard) {
+    height: 110px;
+    min-height: 110px;
+}
+
+html .cc-order-wizard .cc-task-location-grid
+:is(.is-expanded, .miniCard.open) {
+    background: var(--cc-surface);
+    border-color: var(--cc-border-strong);
+    border-bottom-color: transparent;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+/* Панели на всю ширину. */
+
+html .cc-order-wizard .cc-regular-composer
+:is(.cc-task-address-panel, .cc-task-date-card) {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+
+    width: 100%;
+    margin: 0;
+    padding: 12px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface);
+
+    border: 1px solid var(--cc-border-strong);
+    border-radius: 14px;
+
+    box-sizing: border-box;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-date-card {
+    border-top-left-radius: 0;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-address-panel {
+    border-top-right-radius: 0;
+}
+
+/* Убираем разрыв между карточкой и панелью. */
+
+html .cc-order-wizard .cc-regular-composer
+[data-order-step="2"]:has(
+    .cc-task-address-panel,
+    .cc-task-date-card
+) > .header-card {
+    margin-bottom: -12px !important;
+}
+
+.cc-task-date-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.cc-task-date-grid label {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.cc-task-date-grid label > span {
+    font-size: 12px;
+    color: var(--cc-muted);
+}
+
+html .cc-order-wizard .cc-task-date-grid .control {
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    padding: 8px;
+    font-size: 16px !important;
+    background: var(--cc-surface-raised);
+}
+
+.cc-task-edit-time {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--cc-text-secondary);
+    font-size: 11px;
+    text-align: left;
+    cursor: pointer;
+}
+
+html .cc-order-wizard .cc-task-time-tile:has(
+    .cc-task-edit-time
+) {
+    gap: 2px;
+    padding-top: 9px;
+    padding-bottom: 9px;
+}
+
+
+/* Regular order — helpers and destination map */
+
+.cc-helpers-summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    padding: 10px 12px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 14px;
+}
+
+.cc-helpers-summary-main {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 10px;
+
+    min-width: 0;
+    padding: 0;
+
+    color: inherit;
+    background: transparent;
+
+    border: 0;
+    text-align: left;
+    cursor: pointer;
+}
+
+.cc-helpers-summary-text {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+
+    min-width: 0;
+}
+
+.cc-helpers-summary-text strong {
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.cc-helpers-summary-text small {
+    font-size: 11px;
+    color: var(--cc-muted);
+}
+
+.cc-helpers-symbol {
+    display: flex;
+    flex-shrink: 0;
+}
+
+.cc-helpers-toggle {
+    position: relative;
+    display: flex;
+    align-items: center;
+
+    cursor: pointer;
+}
+
+.cc-helpers-screen {
+    display: flex;
+    flex-direction: column;
+
+    gap: 10px;
+
+    animation: cc-order-step-enter 180ms ease-out both;
+}
+
+.cc-helpers-card {
+    display: flex;
+    flex-direction: column;
+
+    gap: 12px;
+
+    padding: 14px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 15px;
+}
+
+.cc-helpers-card > span {
+    font-size: 13px;
+    color: var(--cc-muted);
+}
+
+.cc-helpers-counter {
+    display: grid;
+    grid-template-columns: 44px 1fr 44px;
+    align-items: center;
+    gap: 10px;
+}
+
+.cc-helpers-counter > button {
+    display: grid;
+    place-items: center;
+
+    width: 44px;
+    height: 44px;
+
+    padding: 0;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-raised);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+
+    font-size: 24px;
+    cursor: pointer;
+}
+
+.cc-helpers-counter > button:disabled {
+    opacity: .35;
+    cursor: default;
+}
+
+.cc-helpers-counter > strong {
+    text-align: center;
+    font-size: 28px;
+    font-variant-numeric: tabular-nums;
+}
+
+.cc-helpers-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.cc-helpers-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 12px;
+
+    min-height: 38px;
+    font-size: 14px;
+}
+
+html .cc-order-wizard
+.cc-helpers-row input[type="number"] {
+    width: 90px;
+    min-width: 0;
+    max-width: 90px;
+
+    padding: 8px 10px;
+
+    font-size: 16px;
+    text-align: center;
+}
+
+.cc-destination-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 46px;
+
+    align-items: start;
+    gap: 8px;
+
+    min-width: 0;
+}
+
+.cc-destination-row > .dynamicServiceFields {
+    min-width: 0;
+}
+
+.cc-destination-map-button {
+    display: grid;
+    place-items: center;
+
+    width: 46px;
+    height: 46px;
+
+    padding: 0;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 13px;
+
+    cursor: pointer;
+}
+
+.cc-destination-map-button:active {
+    background: var(--cc-surface-raised);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cc-helpers-screen {
+        animation: none;
+    }
+}
+
+
+/* Regular order — final location layout */
+
+/* Только второй шаг и дополнительные экраны. */
+
+html .cc-order-wizard
+.cc-regular-composer:has([data-order-step="2"]),
+
+html .cc-order-wizard
+.cc-order-composer-auxiliary.cc-regular-composer {
+    padding: 0 !important;
+    margin: 0 !important;
+    min-height: 0;
+    height: auto;
+}
+
+html .cc-order-wizard
+.cc-regular-composer
+[data-order-step="2"] {
+    padding: 0;
+    margin: 0;
+    min-height: 0;
+    gap: 8px;
+}
+
+html .cc-order-wizard
+.cc-regular-composer
+[data-order-step="2"] > .header-card {
+    padding: 0;
+    margin: 0 !important;
+}
+
+html .cc-order-wizard
+.cc-regular-composer
+[data-order-step="2"]:has(
+    .cc-task-address-panel,
+    .cc-task-date-card
+) > .header-card {
+    margin-bottom: -8px !important;
+}
+
+
+/* Общий фон активной карточки и панели. */
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-location-grid
+> :is(.cc-task-time-tile, .miniCard) {
+    height: 110px;
+    min-height: 110px;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-location-grid:has(
+    .is-expanded,
+    .miniCard.open
+)
+> :is(.cc-task-time-tile, .miniCard):not(
+    .is-expanded,
+    .open
+) {
+    height: 102px;
+    min-height: 102px;
+    margin-bottom: 8px;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-location-grid
+:is(.is-expanded, .miniCard.open) {
+    position: relative;
+
+    background: var(--cc-surface-soft);
+    border-color: transparent;
+
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    box-shadow: none;
+}
+
+html .cc-order-wizard .cc-regular-composer
+:is(.cc-task-address-panel, .cc-task-date-card) {
+    background: var(--cc-surface-soft);
+    border-color: transparent;
+    box-shadow: none;
+    margin: 0;
+    padding: 12px;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-address-panel {
+    border-top-right-radius: 0;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-date-card {
+    border-top-left-radius: 0;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-address-tile .miniSub {
+    color: var(--cc-text-secondary);
+    font-size: 11px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+
+/* Карта занимает свободную высоту шторки,
+   а не фиксированный процент экрана. */
+
+html .cc-order-wizard:has(
+    .cc-order-composer-auxiliary .cc-embedded-map
+) .cc-sheet__body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0%;
+
+    min-height: 0;
+
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+
+    overflow: hidden;
+    touch-action: auto;
+}
+
+html .cc-order-wizard:has(
+    .cc-order-composer-auxiliary .cc-embedded-map
+) .cc-order-wizard__focus,
+
+html .cc-order-wizard
+.cc-order-composer-auxiliary:has(.cc-embedded-map) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0%;
+
+    height: auto;
+    min-height: 0;
+
+    padding: 0 !important;
+    margin: 0 !important;
+}
+
+html .cc-order-wizard
+.cc-order-composer-auxiliary .cc-embedded-map {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0%;
+
+    height: auto;
+    min-height: 0;
+    width: 100%;
+
+    padding: 0;
+    margin: 0;
+
+    gap: 8px;
+}
+
+html .cc-order-wizard
+.cc-order-composer-auxiliary .cc-embedded-map__hint {
+    flex-shrink: 0;
+    font-size: 11px;
+    line-height: 1.35;
+    margin: 0;
+}
+
+html .cc-order-wizard
+.cc-order-composer-auxiliary .cc-embedded-map__container {
+    position: relative;
+
+    flex: 1 1 0%;
+    min-height: 0;
+    width: 100%;
+}
+
+html .cc-order-wizard
+.cc-order-composer-auxiliary .cc-embedded-map__canvas {
+    position: absolute;
+    inset: 0;
+
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+}
+
+html .cc-order-wizard
+.cc-order-composer-auxiliary .cc-embedded-map__address {
+    flex: 0 0 auto;
+    padding: 9px 12px;
+    gap: 3px;
+}
+
+html .cc-order-wizard
+.cc-order-composer-auxiliary .cc-embedded-map__address strong {
+    font-size: 13px;
+    line-height: 1.35;
+}
+
+html .cc-order-wizard
+.cc-order-composer-auxiliary .cc-embedded-map > .cc-button {
+    flex: 0 0 auto;
+    min-height: 44px;
+}
+
+
+/* Компактная стрелка назад. */
+
+html .cc-order-wizard
+.cc-order-wizard__actions
+.cc-order-back-compact {
+    flex: 0 0 48px;
+    width: 48px;
+    min-width: 48px;
+
+    padding: 0;
+    gap: 0;
+
+    justify-content: center;
+}
+
+html .cc-order-wizard
+.cc-order-wizard__actions
+.cc-order-back-compact svg {
+    width: 22px;
+    height: 22px;
+}
+
+html .cc-order-wizard
+.cc-order-wizard__actions:has(.cc-order-back-compact)
+> .cc-button--primary {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+
+/* Regular order — rounded connected panels */
+
+html .cc-order-wizard
+.cc-regular-composer
+[data-order-step="2"] {
+    --cc-location-outline: var(--cc-border-strong);
+    --cc-location-fill: var(--cc-surface-soft);
+
+    gap: 8px;
+}
+
+/* Контур активной верхней карточки. */
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-location-grid
+:is(.is-expanded, .miniCard.open) {
+    position: relative;
+
+    background: var(--cc-location-fill);
+    border: 1px solid var(--cc-location-outline);
+
+    border-bottom: 0;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+
+    box-shadow: none;
+    z-index: 1;
+}
+
+/* Общий контур нижней панели. */
+
+html .cc-order-wizard .cc-regular-composer
+:is(.cc-task-address-panel, .cc-task-date-card) {
+    position: relative;
+
+    background: var(--cc-location-fill);
+
+    border: 1px solid var(--cc-location-outline);
+    border-top: 0;
+    border-radius: 14px;
+
+    padding: 12px;
+    margin: 0;
+
+    gap: 9px;
+}
+
+/* Время — соединение с левой карточкой. */
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-date-card {
+    border-top-left-radius: 0;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-date-card::before {
+    content: "";
+    position: absolute;
+
+    top: 0;
+    right: 12px;
+    left: calc(50% + 4px);
+
+    height: 1px;
+
+    background: var(--cc-location-outline);
+    pointer-events: none;
+}
+
+/* Закруглённый внутренний угол. */
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-date-card::after {
+    content: "";
+    position: absolute;
+
+    left: calc(50% - 5px);
+    top: -8px;
+
+    width: 9px;
+    height: 9px;
+
+    border-left: 1px solid var(--cc-location-outline);
+    border-bottom: 1px solid var(--cc-location-outline);
+    border-bottom-left-radius: 8px;
+
+    background: radial-gradient(
+        circle at top right,
+        transparent 7px,
+        var(--cc-location-fill) 7.5px
+    );
+
+    box-sizing: border-box;
+    pointer-events: none;
+    z-index: 2;
+}
+
+/* Адрес — зеркальное соединение. */
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-address-panel {
+    border-top-right-radius: 0;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-address-panel::before {
+    content: "";
+    position: absolute;
+
+    top: 0;
+    left: 12px;
+    right: calc(50% + 4px);
+
+    height: 1px;
+
+    background: var(--cc-location-outline);
+    pointer-events: none;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-address-panel::after {
+    content: "";
+    position: absolute;
+
+    right: calc(50% - 5px);
+    top: -8px;
+
+    width: 9px;
+    height: 9px;
+
+    border-right: 1px solid var(--cc-location-outline);
+    border-bottom: 1px solid var(--cc-location-outline);
+    border-bottom-right-radius: 8px;
+
+    background: radial-gradient(
+        circle at top left,
+        transparent 7px,
+        var(--cc-location-fill) 7.5px
+    );
+
+    box-sizing: border-box;
+    pointer-events: none;
+    z-index: 2;
+}
+
+/* Компактные дата и время в одной строке. */
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-date-grid {
+    display: grid;
+    grid-template-columns:
+        minmax(0, 1.2fr) minmax(0, 1fr);
+
+    align-items: start;
+    gap: 8px;
+
+    width: 100%;
+    min-width: 0;
+}
+
+html .cc-order-wizard .cc-task-date-grid > label {
+    display: flex;
+    flex-direction: column;
+
+    width: 100%;
+    min-width: 0;
+    gap: 4px;
+}
+
+html .cc-order-wizard .cc-task-date-grid
+input.control {
+    display: block;
+
+    appearance: none;
+    -webkit-appearance: none;
+
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+
+    height: 42px;
+    min-height: 42px;
+
+    padding: 7px 8px;
+    margin: 0;
+
+    font-size: 16px !important;
+    font-weight: 500;
+
+    text-align: center;
+
+    background: var(--cc-surface-raised);
+    color: var(--cc-text);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 10px;
+
+    box-sizing: border-box;
+    box-shadow: none;
+}
+
+html .cc-order-wizard .cc-task-date-grid
+input::-webkit-date-and-time-value {
+    text-align: center;
+    min-height: 20px;
+    margin: 0;
+}
+
+html .cc-order-wizard .cc-task-date-grid
+input::-webkit-datetime-edit {
+    padding: 0;
+}
+
+
+/* Чистое оформление раскрытого адреса. */
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-address-panel .address-row {
+    border: 0;
+    padding-top: 0 !important;
+    margin-top: 4px !important;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-address-panel .muted-strong {
+    font-size: 12px;
+    font-weight: 500;
+
+    color: var(--cc-muted);
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-address-panel
+:is(.chip-row, .grid2) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+
+    margin-top: 6px !important;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-address-panel
+:is(.chip-btn, .action-btn.subtle) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    min-width: 0;
+    width: 100%;
+    min-height: 40px;
+
+    padding: 9px 10px;
+
+    background: var(--cc-surface-raised);
+    color: var(--cc-text);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 11px;
+
+    font-size: 13px;
+    font-weight: 550;
+
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+
+    transform: none;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-address-panel .chip-btn.active {
+    border-color: var(--cc-text-secondary);
+    background: var(--cc-surface);
+}
+
+/* Нейтральные стили второго адреса. */
+
+html .cc-order-wizard .cc-regular-composer
+.dynamicAddressField .control {
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+    border-color: var(--cc-border);
+
+    box-shadow: none;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.dynamicAddressConfirmed {
+    color: var(--cc-muted);
+}
+
+html .cc-order-wizard .cc-regular-composer
+.dynamicAddressCheck {
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+    border-color: var(--cc-border);
+}
+
+html .cc-order-wizard .cc-regular-composer
+.dynamicAddressSuggestions,
+
+html .cc-order-wizard .cc-regular-composer
+.dynamicAddressSuggestion {
+    background: var(--cc-surface-raised);
+    border-color: var(--cc-border);
+    color: var(--cc-text);
+
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+
+/* Regular order — local address search */
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-date-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-date-grid > label {
+    min-width: 0;
+    width: 100%;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-task-date-grid input.control {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+
+/* Подсказки первого и второго адреса. */
+
+html .cc-order-wizard .cc-regular-composer
+:is(.suggestions, .dynamicAddressSuggestions) {
+    position: relative;
+
+    width: 100%;
+    min-width: 0;
+
+    padding: 5px;
+    margin-top: 6px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-raised) !important;
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+
+    box-shadow: none;
+
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+html .cc-order-wizard .cc-regular-composer
+:is(
+    .suggestions li,
+    .dynamicAddressSuggestion
+) {
+    display: block;
+
+    width: 100%;
+    min-width: 0;
+
+    padding: 10px 11px;
+
+    background: var(--cc-surface-soft) !important;
+    color: var(--cc-text) !important;
+
+    border: 1px solid transparent;
+    border-radius: 9px;
+
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+
+    transform: none;
+    box-shadow: none;
+}
+
+html .cc-order-wizard .cc-regular-composer
+:is(
+    .suggestions li,
+    .dynamicAddressSuggestion
+) + :is(
+    li,
+    .dynamicAddressSuggestion
+) {
+    margin-top: 4px;
+}
+
+html .cc-order-wizard .cc-regular-composer
+:is(
+    .suggestions li,
+    .dynamicAddressSuggestion
+):is(:hover, :focus-visible, :active) {
+    background: var(--cc-surface) !important;
+    color: var(--cc-text) !important;
+
+    border-color: var(--cc-border-strong);
+    box-shadow: none;
+    outline: none;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.serviceSuggestionSpinner {
+    border-color: var(--cc-border);
+    border-top-color: var(--cc-text);
+}
+
+html .cc-order-wizard .cc-regular-composer
+.dynamicAddressField input.control {
+    min-width: 0;
+    padding-right: 12px;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.dynamicAddressField:has(.serviceSearchSpinner)
+input.control {
+    padding-right: 36px;
+}
+
+
+/* Regular order — compact budget */
+
+html .cc-order-wizard
+.cc-regular-composer:has([data-order-step="3"]) {
+    padding: 0 !important;
+    margin: 0 !important;
+    min-height: 0;
+    height: auto;
+}
+
+html .cc-order-wizard
+.cc-regular-composer
+[data-order-step="3"] {
+    padding: 0 !important;
+    margin: 0 !important;
+
+    min-height: 0;
+    height: auto;
+
+    gap: 0;
+}
+
+.cc-budget-layout {
+    display: flex;
+    flex-direction: column;
+
+    gap: 10px;
+
+    width: 100%;
+    min-width: 0;
+
+    padding: 0;
+    margin: 0;
+
+    box-sizing: border-box;
+}
+
+.cc-budget-card {
+    display: flex;
+    flex-direction: column;
+
+    gap: 12px;
+
+    width: 100%;
+    min-width: 0;
+
+    padding: 14px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 15px;
+
+    box-shadow: none;
+
+    box-sizing: border-box;
+}
+
+.cc-budget-title {
+    color: var(--cc-text-secondary);
+
+    font-size: 13px;
+    font-weight: 550;
+    line-height: 1.3;
+}
+
+.cc-budget-range {
+    color: var(--cc-text);
+
+    font-size: clamp(22px, 6vw, 28px);
+    font-weight: 700;
+
+    line-height: 1.2;
+    letter-spacing: -.035em;
+
+    font-variant-numeric: tabular-nums;
+}
+
+.cc-budget-rates {
+    display: flex;
+    flex-direction: column;
+
+    gap: 8px;
+}
+
+.cc-budget-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+
+    gap: 12px;
+
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.cc-budget-row > span {
+    flex: 1;
+    min-width: 0;
+
+    color: var(--cc-text-secondary);
+
+    overflow-wrap: anywhere;
+}
+
+.cc-budget-row > strong {
+    flex-shrink: 0;
+
+    color: var(--cc-text);
+
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+
+    white-space: nowrap;
+}
+
+html .cc-order-wizard .cc-budget-apply {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 100%;
+    min-height: 43px;
+
+    padding: 10px 12px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-raised);
+
+    border: 1px solid var(--cc-border-strong);
+    border-radius: 11px;
+
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+
+    box-shadow: none;
+
+    cursor: pointer;
+}
+
+html .cc-order-wizard .cc-budget-apply:active {
+    background: var(--cc-surface);
+}
+
+.cc-budget-details {
+    display: block;
+
+    padding: 0;
+    margin: 0;
+
+    color: var(--cc-muted);
+
+    background: transparent;
+    border: 0;
+
+    font-size: 12px;
+}
+
+.cc-budget-details > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 8px;
+    padding: 2px 0;
+
+    list-style: none;
+
+    cursor: pointer;
+}
+
+.cc-budget-details > summary::-webkit-details-marker {
+    display: none;
+}
+
+.cc-budget-details[open] > summary svg {
+    transform: rotate(180deg);
+}
+
+.cc-budget-breakdown {
+    display: flex;
+    flex-direction: column;
+
+    gap: 9px;
+
+    margin-top: 10px;
+    padding-top: 11px;
+
+    border-top: 1px solid var(--cc-border);
+}
+
+.cc-budget-offer {
+    gap: 9px;
+}
+
+html .cc-order-wizard .cc-budget-offer > label {
+    margin: 0;
+    padding: 0;
+
+    color: var(--cc-text);
+
+    font-size: 14px;
+    font-weight: 650;
+}
+
+.cc-budget-input-wrap {
+    position: relative;
+
+    display: flex;
+    align-items: center;
+
+    width: 100%;
+    min-width: 0;
+}
+
+html .cc-order-wizard
+.cc-budget-input-wrap #order-proposed-sum {
+    display: block;
+
+    width: 100%;
+    min-width: 0;
+
+    height: 55px;
+    min-height: 55px;
+
+    margin: 0;
+    padding: 10px 40px 10px 13px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-raised);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+
+    font-size: 23px !important;
+    font-weight: 650;
+
+    font-variant-numeric: tabular-nums;
+
+    box-sizing: border-box;
+    box-shadow: none;
+
+    appearance: textfield;
+    -moz-appearance: textfield;
+}
+
+html .cc-order-wizard
+.cc-budget-input-wrap
+#order-proposed-sum::placeholder {
+    color: var(--cc-muted);
+    font-size: 16px;
+    font-weight: 400;
+}
+
+html .cc-order-wizard
+.cc-budget-input-wrap
+#order-proposed-sum:focus {
+    border-color: var(--cc-border-strong);
+    outline: none;
+    box-shadow: none;
+}
+
+#order-proposed-sum::-webkit-inner-spin-button,
+#order-proposed-sum::-webkit-outer-spin-button {
+    appearance: none;
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.cc-budget-currency {
+    position: absolute;
+
+    right: 14px;
+    top: 50%;
+
+    transform: translateY(-50%);
+
+    color: var(--cc-muted);
+
+    font-size: 23px;
+    font-weight: 600;
+
+    pointer-events: none;
+}
+
+.cc-budget-caption,
+.cc-budget-note {
+    margin: 0;
+
+    color: var(--cc-muted);
+
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.45;
+}
+
+.cc-budget-layout > .cc-budget-note {
+    padding: 0 4px;
+}
+
+@media (max-width: 360px) {
+    .cc-budget-card {
+        padding: 12px;
+        gap: 10px;
+    }
+
+    .cc-budget-range {
+        font-size: 22px;
+    }
+}
+
+
+/* Regular order — compact publication */
+
+html .cc-order-wizard
+.cc-regular-composer:has([data-order-step="4"]) {
+    padding: 0 !important;
+    margin: 0 !important;
+
+    min-height: 0;
+    height: auto;
+}
+
+html .cc-order-wizard
+.cc-regular-composer
+[data-order-step="4"] {
+    padding: 0 !important;
+    margin: 0 !important;
+    min-height: 0;
+    gap: 0;
+}
+
+.cc-publication {
+    display: flex;
+    flex-direction: column;
+
+    gap: 9px;
+
+    width: 100%;
+    min-width: 0;
+}
+
+html .cc-order-wizard .cc-publication-card {
+    display: flex;
+    flex-direction: column;
+
+    gap: 10px;
+
+    width: 100%;
+    min-width: 0;
+
+    padding: 12px;
+    margin: 0;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 14px;
+
+    text-align: left;
+    box-sizing: border-box;
+    box-shadow: none;
+}
+
+html .cc-order-wizard .cc-publication-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 8px;
+
+    width: 100%;
+    padding: 0;
+    margin: 0;
+
+    color: var(--cc-text);
+    background: transparent;
+
+    border: 0;
+
+    font-size: 13px;
+    text-align: left;
+}
+
+.cc-publication-heading > svg {
+    flex-shrink: 0;
+    color: var(--cc-muted);
+}
+
+html .cc-order-wizard .cc-publication-route {
+    display: flex;
+    flex-direction: column;
+
+    gap: 11px;
+
+    width: 100%;
+
+    padding: 0;
+    margin: 0;
+
+    color: var(--cc-text);
+    background: transparent;
+
+    border: 0;
+    text-align: left;
+}
+
+.cc-publication-point {
+    position: relative;
+
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    width: 100%;
+    min-width: 0;
+}
+
+.cc-publication-point-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 32px;
+    height: 32px;
+
+    flex-shrink: 0;
+
+    color: var(--cc-text-secondary);
+    background: var(--cc-surface-raised);
+
+    border-radius: 10px;
+}
+
+.cc-publication-point-text,
+.cc-publication-promo-text,
+.cc-publication-rate {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+
+    min-width: 0;
+}
+
+.cc-publication-point-text strong {
+    color: var(--cc-text);
+
+    font-size: 13px;
+    font-weight: 600;
+
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.cc-publication-point-text small,
+.cc-publication-promo-text small,
+.cc-publication-rate small,
+.cc-publication-caption {
+    color: var(--cc-muted);
+
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.cc-publication-time {
+    display: flex;
+    align-items: center;
+
+    gap: 7px;
+    padding-top: 9px;
+
+    width: 100%;
+
+    border-top: 1px solid var(--cc-border);
+
+    color: var(--cc-text-secondary);
+    font-size: 12px;
+}
+
+.cc-publication-icon-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.cc-publication-rates {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+
+    gap: 8px;
+}
+
+.cc-publication-rates.is-hourly {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.cc-publication-rate {
+    padding: 9px;
+
+    background: var(--cc-surface-raised);
+    border: 1px solid var(--cc-border);
+    border-radius: 10px;
+}
+
+.cc-publication-rate > strong {
+    font-size: clamp(17px, 5vw, 22px);
+    font-weight: 700;
+
+    line-height: 1.25;
+
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.025em;
+}
+
+html .cc-order-wizard .cc-publication-price {
+    cursor: pointer;
+}
+
+html .cc-order-wizard .cc-publication-promotion,
+html .cc-order-wizard .cc-publication-details {
+    display: block;
+}
+
+.cc-publication-promotion > summary,
+.cc-publication-details > summary {
+    display: flex;
+    align-items: center;
+
+    gap: 9px;
+
+    width: 100%;
+
+    list-style: none;
+    cursor: pointer;
+}
+
+.cc-publication-promotion > summary::-webkit-details-marker,
+.cc-publication-details > summary::-webkit-details-marker {
+    display: none;
+}
+
+.cc-publication-promotion > summary > svg:last-child,
+.cc-publication-details > summary > svg:last-child {
+    flex-shrink: 0;
+    color: var(--cc-muted);
+}
+
+.cc-publication-promotion[open] > summary > svg:last-child,
+.cc-publication-details[open] > summary > svg:last-child {
+    transform: rotate(180deg);
+}
+
+.cc-publication-promo-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 36px;
+    height: 36px;
+
+    background: var(--cc-surface-raised);
+    border-radius: 11px;
+
+    flex-shrink: 0;
+}
+
+.cc-publication-promo-text {
+    flex: 1;
+}
+
+.cc-publication-promo-text > strong {
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.cc-publication-promo-price {
+    font-size: 14px;
+    white-space: nowrap;
+}
+
+.cc-publication-promo-body {
+    margin-top: 10px;
+    padding-top: 10px;
+
+    border-top: 1px solid var(--cc-border);
+}
+
+/* Убираем повторные заголовки внутри продвижения. */
+
+html .cc-order-wizard .cc-publication-promo-body
+:is(
+    .cc-task-promotion__header,
+    .cc-task-promotion__total
+) {
+    display: none;
+}
+
+html .cc-order-wizard .cc-publication-promo-body
+.promoOptionsList {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+html .cc-order-wizard .cc-publication-promo-body
+.promoOption {
+    min-height: 48px;
+    padding: 10px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-raised);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 11px;
+
+    box-shadow: none;
+}
+
+html .cc-order-wizard .cc-publication-promo-body
+.promoOption.active {
+    background: var(--cc-surface);
+    border-color: var(--cc-text-secondary);
+}
+
+html .cc-order-wizard .cc-publication-promo-body
+.promoOption .cc-task-action-text small {
+    display: none;
+}
+
+html .cc-order-wizard .cc-publication-promo-body
+.cc-task-promotion__check {
+    background: var(--cc-surface);
+    border-color: var(--cc-border-strong);
+    color: var(--cc-text);
+}
+
+html .cc-order-wizard .cc-publication-promo-done {
+    width: 100%;
+    min-height: 42px;
+
+    margin-top: 8px;
+    padding: 8px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-raised);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 11px;
+
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.cc-publication-total {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    padding: 4px;
+    gap: 8px;
+
+    color: var(--cc-text-secondary);
+    font-size: 13px;
+}
+
+.cc-publication-total > strong {
+    color: var(--cc-text);
+
+    font-size: 19px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.cc-publication > .cc-publication-caption {
+    padding: 0 4px;
+}
+
+
+/* Regular order — deferred promotion payment */
+
+.cc-promotion-payment-screen {
+    display: flex;
+    flex-direction: column;
+
+    gap: 12px;
+
+    width: 100%;
+    min-width: 0;
+}
+
+.cc-promotion-payment-amount {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+
+    gap: 5px;
+
+    padding: 18px 12px;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 15px;
+}
+
+.cc-promotion-payment-amount > strong {
+    font-size: 32px;
+    font-weight: 700;
+
+    font-variant-numeric: tabular-nums;
+}
+
+.cc-promotion-payment-amount > small,
+.cc-promotion-payment-amount > span {
+    color: var(--cc-muted);
+    font-size: 12px;
+}
+
+html .cc-order-wizard
+.cc-promotion-payment-screen
+.payment-provider-card {
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+
+    border: 1px solid var(--cc-border);
+
+    box-shadow: none;
+}
+
+html .cc-order-wizard
+.cc-promotion-payment-screen
+.payment-provider-card.active {
+    background: var(--cc-surface-raised);
+    border-color: var(--cc-text-secondary);
+}
+
+html .cc-order-wizard
+.cc-promotion-payment-screen
+.payment-provider-info small {
+    color: var(--cc-muted);
+}

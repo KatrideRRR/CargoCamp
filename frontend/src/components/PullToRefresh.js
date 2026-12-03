@@ -52,7 +52,18 @@ export default function PullToRefresh() {
             setDistance(0);
         };
 
+        const isOrderComposerOpen = () =>
+            document.documentElement.classList.contains(
+                "cc-order-composer-open"
+            );
+
         const onTouchStart = (e) => {
+            if (isOrderComposerOpen()) {
+                pullingRef.current = false;
+                setDistance(0);
+                return;
+            }
+
             if (refreshingRef.current) return;
             if (shouldIgnoreTarget(e.target)) return;
             if (!isAtTop()) return;
@@ -63,6 +74,12 @@ export default function PullToRefresh() {
         };
 
         const onTouchMove = (e) => {
+            if (isOrderComposerOpen()) {
+                pullingRef.current = false;
+                setDistance(0);
+                return;
+            }
+
             if (!pullingRef.current || refreshingRef.current) return;
             if (!isAtTop()) return;
 
@@ -83,6 +100,12 @@ export default function PullToRefresh() {
         };
 
         const onTouchEnd = () => {
+            if (isOrderComposerOpen()) {
+                pullingRef.current = false;
+                setDistance(0);
+                return;
+            }
+
             if (!pullingRef.current || refreshingRef.current) {
                 pullingRef.current = false;
                 setDistance(0);

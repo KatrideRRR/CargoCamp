@@ -985,9 +985,17 @@ module.exports = (io) => {
                 }
             }
 
-            const configuredFields = Array.isArray(
-                selectedSubcategory?.formConfig?.fields
-            )
+            const simplifiedRepair =
+                Number(catId) === 4 &&
+                parsedServiceDetails.simplifiedRepair === true;
+
+            parsedServiceDetails.simplifiedRepair =
+                simplifiedRepair;
+
+            const configuredFields = !simplifiedRepair &&
+                Array.isArray(
+                    selectedSubcategory?.formConfig?.fields
+                )
                 ? selectedSubcategory.formConfig.fields
                 : [];
 

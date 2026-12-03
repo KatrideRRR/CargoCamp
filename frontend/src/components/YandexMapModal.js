@@ -183,8 +183,35 @@ export default function YandexMapModal({
 
             const first = res.geoObjects.get(0);
 
+            const fullAddress =
+                first?.getAddressLine?.() || "";
+
+            const street =
+                first?.getThoroughfare?.() || "";
+
+            const house =
+                first?.getPremiseNumber?.() || "";
+
+            const locality =
+                first?.getLocalities?.()?.[0] || "";
+
+            if (street && house) {
+                if (
+                    fullAddress.includes(street) &&
+                    fullAddress.includes(house)
+                ) {
+                    return fullAddress;
+                }
+
+                return [
+                    locality,
+                    street,
+                    house,
+                ].filter(Boolean).join(", ");
+            }
+
             return (
-                first?.getAddressLine?.() ||
+                fullAddress ||
                 `Координаты: ${lat.toFixed(5)}, ${lng.toFixed(5)}`
             );
         } catch {

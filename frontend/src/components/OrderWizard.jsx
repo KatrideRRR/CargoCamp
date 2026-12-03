@@ -247,6 +247,48 @@ export default function OrderWizard({
     const [confirmClose, setConfirmClose] =
         useState(false);
 
+    const isRegularOrder =
+        contentClassName.includes("cc-regular-composer");
+
+    useEffect(() => {
+
+        const html = document.documentElement;
+        const body = document.body;
+        const root = document.getElementById("root");
+
+        const scrollX = window.scrollX;
+        const scrollY = window.scrollY;
+
+        const oldTop = body.style.top;
+        const oldLeft = body.style.left;
+        const wasInert = root?.hasAttribute("inert");
+
+        html.classList.add("cc-order-composer-open");
+
+        if (isRegularOrder) {
+            html.classList.add("cc-regular-order-open");
+        }
+
+        body.style.top = `-${scrollY}px`;
+        body.style.left = `-${scrollX}px`;
+
+        root?.setAttribute("inert", "");
+
+        return () => {
+            html.classList.remove("cc-order-composer-open");
+            html.classList.remove("cc-regular-order-open");
+
+            body.style.top = oldTop;
+            body.style.left = oldLeft;
+
+            if (!wasInert) {
+                root?.removeAttribute("inert");
+            }
+
+            window.scrollTo(scrollX, scrollY);
+        };
+    }, [isRegularOrder]);
+
     const previousStep = useRef(step);
     const contentRef = useRef(null);
 
@@ -396,6 +438,8 @@ export default function OrderWizard({
                 <Button
                     variant="secondary"
                     disabled={busy}
+                    aria-label="Назад"
+                    className="cc-order-back-compact"
                     onClick={() =>
                         onStepChange(step - 1)
                     }
@@ -403,7 +447,7 @@ export default function OrderWizard({
                         <ArrowLeft size={18} />
                     }
                 >
-                    Назад
+
                 </Button>
             )}
 
@@ -423,10 +467,63 @@ export default function OrderWizard({
             >
                 {lastStep
                     ? publishLabel
-                    : "Далее"}
+                    : "Продолжить"}
             </Button>
 
         </div>
+    );
+
+    const progress = (
+        <nav
+            className="cc-order-wizard__progress"
+            aria-label="Шаги создания заказа"
+        >
+            {steps.map((label, index) => {
+                const number = index + 1;
+
+                return (
+                    <button
+                        type="button"
+                        key={label}
+                        disabled={busy}
+                        aria-label={
+                            `Шаг ${number}: ${label}`
+                        }
+                        aria-current={
+                            step === number
+                                ? "step"
+                                : undefined
+                        }
+                        className={
+                            "cc-order-wizard__progress-item" +
+                            (number === step
+                                ? " is-current"
+                                : "") +
+                            (number < step
+                                ? " is-complete"
+                                : "")
+                        }
+                        onClick={() =>
+                            onStepChange(number)
+                        }
+                    >
+
+                        <span className="cc-order-wizard__number">
+
+                            {number < step
+                                ? <Check size={14} />
+                                : number}
+
+                        </span>
+
+                        <span>
+                            {label}
+                        </span>
+
+                    </button>
+                );
+            })}
+        </nav>
     );
 
     return (
@@ -450,8 +547,17 @@ export default function OrderWizard({
             className="cc-order-wizard"
             busy={busy}
             closeOnBackdrop={false}
+            closeOnSwipe={true}
+            nativeKeyboardLayout={true}
             onClose={requestClose}
             footer={footer}
+            fixedContent={
+                isRegularOrder &&
+                !confirmClose &&
+                !auxiliary
+                    ? progress
+                    : null
+            }
         >
             <div
                 ref={contentRef}
@@ -502,60 +608,13 @@ export default function OrderWizard({
                 ) : (
                     <>
 
-                        <nav
-                            className="cc-order-wizard__progress"
-                            aria-label="Шаги создания заказа"
-                        >
-                            {steps.map((label, index) => {
-                                const number = index + 1;
+                        {!isRegularOrder && progress}
 
-                                return (
-                                    <button
-                                        type="button"
-                                        key={label}
-                                        disabled={busy}
-                                        aria-label={
-                                            `Шаг ${number}: ${label}`
-                                        }
-                                        aria-current={
-                                            step === number
-                                                ? "step"
-                                                : undefined
-                                        }
-                                        className={
-                                            "cc-order-wizard__progress-item" +
-                                            (number === step
-                                                ? " is-current"
-                                                : "") +
-                                            (number < step
-                                                ? " is-complete"
-                                                : "")
-                                        }
-                                        onClick={() =>
-                                            onStepChange(number)
-                                        }
-                                    >
-
-                                        <span className="cc-order-wizard__number">
-
-                                            {number < step
-                                                ? <Check size={14} />
-                                                : number}
-
-                                        </span>
-
-                                        <span>
-                                            {label}
-                                        </span>
-
-                                    </button>
-                                );
-                            })}
-                        </nav>
-
-                        <h3 className="cc-order-wizard__heading">
-                            {steps[step - 1]}
-                        </h3>
+                        {!isRegularOrder && (
+                            <h3 className="cc-order-wizard__heading">
+                                {steps[step - 1]}
+                            </h3>
+                        )}
 
                         {error && (
                             <div

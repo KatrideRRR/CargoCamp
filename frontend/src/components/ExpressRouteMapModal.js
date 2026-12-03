@@ -1,3 +1,4 @@
+import { compactExpressAddress } from "../utils/compactExpressAddress";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Modal from "react-modal";
 import "../styles/CreateExpressOrder.css";
@@ -174,7 +175,8 @@ export default function ExpressRouteMapModal({
 
     const content = (
         <>
-            <div className="exo-modalHead">
+            {!embedded && (
+<div className="exo-modalHead">
                 <div>
                     <div className="exo-modalTitle">Маршрут A → B</div>
                     <div className="exo-modalSub">
@@ -193,16 +195,17 @@ export default function ExpressRouteMapModal({
                     </button>
                 )}
             </div>
+)}
 
-            <div className="exo-modalBody">
+<div className="exo-modalBody">
                 <div className="exo-previewRow">
                     <div className="exo-previewLabel">Откуда (A)</div>
-                    <div className="exo-previewText">{pointA?.address || "—"}</div>
+                    <div className="exo-previewText">{embedded ? compactExpressAddress(pointA?.address) || "—" : pointA?.address || "—"}</div>
                 </div>
 
                 <div className="exo-previewRow">
                     <div className="exo-previewLabel">Куда (B)</div>
-                    <div className="exo-previewText">{pointB?.address || "—"}</div>
+                    <div className="exo-previewText">{embedded ? compactExpressAddress(pointB?.address) || "—" : pointB?.address || "—"}</div>
                 </div>
 
                 <div className="exo-routeMapWrap">
@@ -215,16 +218,39 @@ export default function ExpressRouteMapModal({
                     <div className="exo-alertText">{err}</div>
                 </div>}
 
+
                 <div className="exo-routeStats">
-                    <div>
-                        <b>Расстояние:</b> {Number.isFinite(distanceKm) ? `${distanceKm} км` : "—"}
+
+                    <div className="cc-route-stat">
+                        <span>Расстояние</span>
+
+                        <strong>
+                            {Number.isFinite(distanceKm)
+                                ? `${distanceKm.toLocaleString("ru-RU")} км`
+                                : "—"}
+                        </strong>
                     </div>
-                    <div>
-                        <b>Время:</b> {Number.isFinite(durationMin) ? `~${durationMin} мин` : "—"}
+
+                    <div className="cc-route-stat">
+                        <span>Время</span>
+
+                        <strong>
+                            {Number.isFinite(durationMin)
+                                ? `~${durationMin} мин`
+                                : "—"}
+                        </strong>
                     </div>
-                    <div>
-                        <b>Рекомендуем:</b> {recPrice ? `${recPrice} ₽` : "—"}
+
+                    <div className="cc-route-stat">
+                        <span>Рекомендация</span>
+
+                        <strong>
+                            {recPrice != null
+                                ? `${recPrice.toLocaleString("ru-RU")} ₽`
+                                : "—"}
+                        </strong>
                     </div>
+
                 </div>
 
                 {!embedded && (

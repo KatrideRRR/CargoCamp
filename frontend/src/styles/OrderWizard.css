@@ -961,3 +961,390 @@ html .cc-order-wizard
     padding: 12px;
     margin-bottom: 12px;
 }
+
+
+/* Regular order — isolated composer */
+
+html.cc-regular-order-open {
+    overflow: hidden !important;
+    overscroll-behavior: none;
+}
+
+html.cc-regular-order-open body {
+    overflow: hidden !important;
+    overscroll-behavior: none;
+}
+
+html.cc-regular-order-open #root {
+    pointer-events: none;
+    touch-action: none;
+}
+
+html.cc-regular-order-open .cc-sheet-overlay {
+    overscroll-behavior: none;
+}
+
+html.cc-regular-order-open .cc-order-wizard {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+
+html.cc-regular-order-open
+.cc-order-wizard
+:is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+    textarea,
+    select,
+    [contenteditable="true"]
+) {
+    font-size: 16px !important;
+    touch-action: manipulation;
+}
+
+html.cc-regular-order-open
+.cc-order-wizard
+#order-proposed-sum {
+    font-size: 18px !important;
+}
+
+html.cc-regular-order-open
+.cc-order-wizard
+.cc-sheet__body {
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: none;
+    touch-action: pan-y;
+    scroll-padding-bottom: 24px;
+}
+
+html.cc-regular-order-open
+.cc-order-wizard
+.cc-sheet__grab-area {
+    cursor: default;
+}
+
+
+/* Order wizard — shared background isolation */
+
+html.cc-order-composer-open,
+html.cc-order-composer-open body {
+    overflow: hidden !important;
+    overscroll-behavior: none;
+}
+
+html.cc-order-composer-open #root {
+    pointer-events: none;
+    touch-action: none;
+}
+
+html.cc-order-composer-open .cc-sheet-overlay {
+    overscroll-behavior: none;
+}
+
+html.cc-order-composer-open .cc-sheet__body {
+    overscroll-behavior: contain;
+}
+
+
+/* Express wizard — compact route and keyboard */
+
+html .cc-order-wizard
+.cc-express-composer.exo-page {
+    padding: 0 !important;
+    margin: 0 !important;
+
+    height: auto;
+    min-height: 0;
+    max-height: none;
+
+    background: transparent;
+}
+
+html .cc-order-wizard
+.cc-express-composer
+[data-order-step="2"] {
+    padding: 0 !important;
+    margin: 0 !important;
+
+    height: auto;
+    min-height: 0;
+
+    gap: 0;
+}
+
+html .cc-order-wizard
+.cc-express-composer
+[data-order-step="2"]
+.cc-express-step {
+    margin: 0;
+    padding: 0;
+
+    min-height: 0;
+    gap: 8px;
+}
+
+html .cc-order-wizard
+.cc-express-composer
+.cc-express-route {
+    margin: 0;
+    padding: 0;
+
+    gap: 6px;
+}
+
+/* Адресные поля без автоматического
+   масштабирования iOS. */
+
+html .cc-order-wizard
+.cc-express-composer
+:is(#express-from, #express-to) {
+    font-size: 16px !important;
+
+    min-width: 0;
+    width: 100%;
+
+    box-sizing: border-box;
+    scroll-margin-block: 10px;
+}
+
+/* Не даём содержимому двигать
+   заднюю страницу при работе клавиатуры. */
+
+html.cc-order-composer-open
+.cc-order-wizard:has(.cc-express-composer)
+.cc-sheet__body {
+    overscroll-behavior: contain;
+    min-height: 0;
+}
+
+html .cc-order-wizard
+.cc-sheet__body:has(
+    .cc-express-composer [data-order-step="2"]
+) {
+    padding-top: 4px !important;
+}
+
+
+/* Встроенная карта маршрута занимает
+   доступное пространство внутри шторки. */
+
+html .cc-order-wizard:has(
+    .cc-embedded-express-route
+) .cc-sheet__body,
+
+html .cc-order-wizard:has(
+    .cc-embedded-express-route
+) .cc-order-wizard__focus,
+
+html .cc-order-wizard
+.cc-order-composer-auxiliary:has(
+    .cc-embedded-express-route
+) {
+    display: flex;
+    flex-direction: column;
+
+    flex: 1 1 0%;
+
+    min-height: 0;
+    height: auto;
+
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+
+    overflow: hidden;
+}
+
+html .cc-order-wizard
+.cc-embedded-express-route,
+
+html .cc-order-wizard
+.cc-embedded-express-route .exo-modalBody {
+    display: flex;
+    flex-direction: column;
+
+    flex: 1 1 0%;
+
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+
+    padding: 0;
+    margin: 0;
+
+    gap: 7px;
+
+    overflow: hidden;
+}
+
+/* Компактные точки маршрута. */
+
+html .cc-order-wizard
+.cc-embedded-express-route .exo-previewRow {
+    flex: 0 0 auto;
+
+    display: grid;
+    grid-template-columns:
+        65px minmax(0, 1fr);
+
+    align-items: center;
+
+    gap: 8px;
+
+    padding: 8px 10px;
+    margin: 0;
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 10px;
+
+    box-sizing: border-box;
+}
+
+html .cc-order-wizard
+.cc-embedded-express-route .exo-previewLabel {
+    color: var(--cc-muted);
+
+    font-size: 11px;
+    font-weight: 500;
+}
+
+html .cc-order-wizard
+.cc-embedded-express-route .exo-previewText {
+    color: var(--cc-text);
+
+    font-size: 12px;
+    font-weight: 550;
+
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+
+    margin: 0;
+}
+
+/* Отказываемся от фиксированной высоты карты. */
+
+html .cc-order-wizard
+.cc-embedded-express-route .exo-routeMapWrap {
+    position: relative;
+
+    flex: 1 1 0%;
+
+    width: 100%;
+
+    height: auto;
+    min-height: 0;
+    max-height: none;
+
+    padding: 0;
+    margin: 0;
+
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 13px;
+
+    overflow: hidden;
+}
+
+html .cc-order-wizard
+.cc-embedded-express-route .exo-routeMap {
+    position: absolute;
+    inset: 0;
+
+    width: 100%;
+    height: 100%;
+
+    min-height: 0;
+    max-height: none;
+
+    touch-action: none;
+}
+
+/* Три компактных показателя маршрута. */
+
+html .cc-order-wizard
+.cc-embedded-express-route .exo-routeStats {
+    display: grid;
+
+    grid-template-columns:
+        repeat(3, minmax(0, 1fr));
+
+    flex: 0 0 auto;
+
+    gap: 4px;
+
+    width: 100%;
+    min-width: 0;
+
+    padding: 9px 5px;
+    margin: 0;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+
+    box-shadow: none;
+
+    box-sizing: border-box;
+}
+
+html .cc-order-wizard
+.cc-embedded-express-route .cc-route-stat {
+    display: flex;
+    flex-direction: column;
+
+    align-items: center;
+    justify-content: center;
+
+    gap: 5px;
+
+    min-width: 0;
+
+    padding: 2px;
+
+    text-align: center;
+}
+
+html .cc-order-wizard
+.cc-embedded-express-route
+.cc-route-stat + .cc-route-stat {
+    border-left: 1px solid var(--cc-border);
+}
+
+html .cc-order-wizard
+.cc-embedded-express-route .cc-route-stat > span {
+    font-size: 10px;
+    font-weight: 500;
+
+    color: var(--cc-muted);
+
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+html .cc-order-wizard
+.cc-embedded-express-route .cc-route-stat > strong {
+    color: var(--cc-text);
+
+    font-size: clamp(13px, 4vw, 18px);
+    font-weight: 650;
+
+    font-variant-numeric: tabular-nums;
+    line-height: 1.25;
+
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+html .cc-order-wizard
+.cc-embedded-express-route .exo-alert {
+    flex-shrink: 0;
+    margin: 0 !important;
+    padding: 8px;
+}

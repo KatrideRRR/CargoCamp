@@ -1008,11 +1008,11 @@
 }
 
 /* ===== iOS / mobile bottom nav fix ===== */
-.create-page {
+.create-page:not(.cc-order-composer-content) {
     padding-top: calc(14px + env(safe-area-inset-top, 0px)) !important;
 }
 
-.create-page {
+.create-page:not(.cc-order-composer-content) {
     padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)) !important;
 }
 
@@ -1025,7 +1025,7 @@
 }
 
 @media (max-width: 768px) {
-    .create-page {
+    .create-page:not(.cc-order-composer-content) {
         padding-bottom: calc(130px + env(safe-area-inset-bottom, 0px)) !important;
     }
 
