@@ -55,6 +55,13 @@ export default function AvailableOrderCard({
                                            }) {
     const isExpress = Boolean(order.express);
 
+    const expressType = String(
+        order.expressType || ""
+    ).trim().toLowerCase();
+
+    const isTaxi = isExpress && expressType === "taxi";
+    const isCourier = isExpress && expressType === "courier";
+
     const cardRoute = getOrderCardRoute(order);
 
     const hourlyTariff =
@@ -79,6 +86,18 @@ export default function AvailableOrderCard({
             ? commission.discountedRubles
             : commission.baseRubles
         : null;
+
+    const originalCommissionAmount =
+        commission === null
+            ? null
+            : isExpress
+                ? commission.baseRubles
+                : 200;
+
+    const hasCommissionDiscount =
+        commissionAmount !== null &&
+        originalCommissionAmount !== null &&
+        commissionAmount < originalCommissionAmount;
 
     const payment = {
         cash: {
@@ -113,6 +132,9 @@ export default function AvailableOrderCard({
         order.is_highlighted && "highlighted",
         isCreator && "my-order",
         isExpress && "express-order-card",
+        isTaxi && "cc-order-taxi",
+        isCourier && "cc-order-courier",
+        hasSocialDiscount && "cc-order-social",
     ].filter(Boolean).join(" ");
 
     return (
@@ -132,10 +154,26 @@ export default function AvailableOrderCard({
                 <div className="cc-available-order__top">
 
                     <span className="order-number">
-                        {isExpress
-                            ? `Экспресс №${displayId}`
-                            : `Заказ №${displayId}`}
+                        {`Заказ №${displayId}`}
                     </span>
+
+                    {isTaxi && (
+                        <span className="cc-order-type cc-order-type--taxi">
+                            Такси
+                        </span>
+                    )}
+
+                    {isCourier && (
+                        <span className="cc-order-type cc-order-type--courier">
+                            Курьер
+                        </span>
+                    )}
+
+                    {order.is_highlighted && !order.is_recommended && (
+                        <span className="cc-order-type cc-order-type--highlighted">
+                            Выделенный
+                        </span>
+                    )}
 
                     {order.is_recommended && (
                         <span className="cc-available-order__priority">
@@ -169,9 +207,18 @@ export default function AvailableOrderCard({
                             <span className="cc-available-order__commission">
 
                                 Комиссия{" "}
-                                {formatMoney(
-                                    commissionAmount
+                                {hasCommissionDiscount && (
+                                    <del className="cc-order-commission-original">
+                                        {formatMoney(originalCommissionAmount)}
+                                    </del>
                                 )}
+                                <strong className={
+                                    hasCommissionDiscount
+                                        ? "cc-order-commission-discounted"
+                                        : "cc-order-commission-current"
+                                }>
+                                    {formatMoney(commissionAmount)}
+                                </strong>
 
                             </span>
                         )}
@@ -197,7 +244,7 @@ export default function AvailableOrderCard({
                             `вместо ${commission.baseRubles} ₽`
                         }
                     >
-                        Льготный · −50% комиссии
+                        Льготная комиссия · −50%
                     </span>
                 )}
 

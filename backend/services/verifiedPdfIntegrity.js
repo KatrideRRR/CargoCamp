@@ -11,6 +11,8 @@ const ALLOWED_TYPES = new Set([
     "verified_assignment",
     "verified_completion_act",
     "verified_addendum",
+    "regular_addendum",
+    "verified_completion_confirmation",
     "pep_activation",
 ]);
 

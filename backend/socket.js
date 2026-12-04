@@ -470,6 +470,78 @@ function initializeSocket(server) {
             }
         );
 
+        // Прочтение конкретных событий активного заказа.
+        socket.on(
+            "markOrderNotificationsRead",
+            async (payload = {}, acknowledge) => {
+                if (scope !== "user") return;
+
+                const reply = (result) => {
+                    if (typeof acknowledge === "function") {
+                        acknowledge(result);
+                    }
+                };
+
+                try {
+                    const ids = Array.isArray(payload.ids)
+                        ? [...new Set(
+                            payload.ids
+                                .map(String)
+                                .filter(id => /^[1-9][0-9]*$/.test(id))
+                        )].slice(0, 100)
+                        : [];
+
+                    if (!ids.length) {
+                        return reply({ ok: false });
+                    }
+
+                    const access = await requireChatOrderAccess({
+                        orderId: payload.orderId,
+                        orderType: "regular",
+                        userId,
+                    });
+
+                    const allowedTypes = [
+                        "order_change_proposed",
+                        "order_change_approve",
+                        "order_change_reject",
+                        "order_change_cancel",
+                        "order_change_agreement_created",
+                        "assignment_signing_requested",
+                        "order_completion_requested",
+                        "order_completion_reminder",
+                        "dispute_opened",
+                    ];
+
+                    await Notification.update(
+                        { isRead: true },
+                        {
+                            where: {
+                                id: ids,
+                                userId: access.userId,
+                                orderId: access.orderId,
+                                orderType: "regular",
+                                type: allowedTypes,
+                                isRead: false,
+                            },
+                        }
+                    );
+
+                    await sendNotifications(access.userId);
+
+                    reply({ ok: true });
+
+                } catch (error) {
+                    console.error(
+                        "Order notification read error:",
+                        error.message
+                    );
+
+                    reply({ ok: false });
+                }
+            }
+        );
+
         socket.on("disconnect", () => {
             socket.data.chatJoinGeneration += 1;
 

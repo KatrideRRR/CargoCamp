@@ -7,7 +7,6 @@ import { PenLine, ChevronRight } from "lucide-react";
 import axiosInstance
     from "../utils/axiosInstance";
 
-import "../styles/SignatureAgreementPanel.css";
 
 function formatDate(value) {
     if (!value) return "—";

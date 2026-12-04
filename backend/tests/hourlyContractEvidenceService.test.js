@@ -76,21 +76,24 @@ test("принимает действующее тарифное соглаше�
     );
 });
 
-test("отклоняет отсутствие договора", () => {
+test("сохраняет согласованный тариф без электронного договора", () => {
     const { order } = fixture();
 
-    assert.throws(() =>
-        assertHourlyContractAgreement(order, null)
+    assert.deepEqual(
+        assertHourlyContractAgreement(order, null),
+        order.hourlyAgreement
     );
 });
 
-test("отклоняет неподписанный договор", () => {
+test("сохраняет согласованный тариф неподписанного договора", () => {
     const { order, assignment } = fixture();
 
     assignment.status = "draft";
+    assignment.fullySignedAt = null;
 
-    assert.throws(() =>
-        assertHourlyContractAgreement(order, assignment)
+    assert.deepEqual(
+        assertHourlyContractAgreement(order, assignment),
+        order.hourlyAgreement
     );
 });
 

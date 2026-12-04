@@ -357,3 +357,325 @@ html .cc-verified-assignment .cc-va-error {
     background: var(--cc-danger-soft);
     border-color: var(--cc-danger);
 }
+
+
+/* CargoCamp — compact verified document preview */
+
+html body .cc-verified-assignment {
+    display: flex;
+    flex-direction: column;
+
+    gap: 12px;
+
+    width: 100%;
+    min-width: 0;
+
+    padding: 13px !important;
+    margin: 0 !important;
+
+    color: var(--cc-text);
+    background: var(--cc-surface-soft);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 14px;
+
+    box-shadow: none !important;
+}
+
+/* Заголовок */
+
+html body .cc-verified-assignment
+.cc-va-header {
+    align-items: center;
+    gap: 8px;
+}
+
+html body .cc-verified-assignment
+.cc-va-header-main {
+    gap: 8px;
+}
+
+html body .cc-verified-assignment
+.cc-va-icon {
+    width: 34px;
+    height: 34px;
+
+    flex: 0 0 34px;
+
+    color: var(--cc-text-secondary);
+    background: var(--cc-surface-raised);
+
+    border-radius: 9px;
+}
+
+html body .cc-verified-assignment
+.cc-va-heading strong {
+    font-size: 13px;
+    font-weight: 650;
+}
+
+html body .cc-verified-assignment
+.cc-va-heading small {
+    color: var(--cc-muted);
+
+    font-size: 10px;
+}
+
+/* Статусы документа */
+
+html body .cc-verified-assignment
+.cc-va-status.pending {
+    color: var(--cc-warning) !important;
+    background: var(--cc-warning-soft) !important;
+
+    border: 1px solid var(--cc-border);
+}
+
+html body .cc-verified-assignment
+.cc-va-status {
+    padding: 6px 8px;
+
+    min-height: 24px;
+
+    font-size: 10px;
+    font-weight: 600;
+}
+
+/* Номер документа и статус */
+
+html body .cc-verified-assignment
+.cc-va-document {
+    margin: 0 !important;
+    padding: 2px 0 !important;
+
+    background: transparent !important;
+
+    border: 0 !important;
+}
+
+html body .cc-verified-assignment
+.cc-va-document p {
+    margin-top: 5px;
+
+    font-size: 12px;
+    line-height: 1.5;
+
+    color: var(--cc-muted);
+}
+
+/* Вместо трёх светлых плиток —
+   три компактные строки. */
+
+html body .cc-verified-assignment
+.cc-va-details {
+    display: flex !important;
+    flex-direction: column !important;
+
+    gap: 0 !important;
+
+    padding: 0 !important;
+    margin: 0 !important;
+
+    background: transparent !important;
+
+    border: 0 !important;
+}
+
+html body .cc-verified-assignment
+.cc-va-details > div {
+    display: grid !important;
+
+    grid-template-columns:
+        minmax(0, 1fr)
+        minmax(0, 1fr);
+
+    align-items: center;
+
+    gap: 10px;
+
+    min-width: 0;
+
+    padding: 10px 0 !important;
+
+    color: var(--cc-text);
+    background: transparent !important;
+
+    border: 0 !important;
+    border-bottom:
+        1px solid var(--cc-border) !important;
+
+    border-radius: 0 !important;
+}
+
+html body .cc-verified-assignment
+.cc-va-details > div:last-child {
+    border-bottom: 0 !important;
+}
+
+html body .cc-verified-assignment
+.cc-va-details span {
+    color: var(--cc-muted);
+
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+html body .cc-verified-assignment
+.cc-va-details strong {
+    color: var(--cc-text);
+
+    font-size: 12px;
+    font-weight: 550;
+
+    text-align: right;
+    line-height: 1.4;
+
+    overflow-wrap: anywhere;
+}
+
+/* Просмотреть документ */
+
+html body .cc-verified-assignment
+.cc-va-preview-button {
+    display: flex;
+
+    align-items: center;
+    justify-content: flex-start;
+
+    gap: 9px;
+
+    width: 100%;
+    min-height: 46px;
+
+    padding: 11px 12px;
+
+    color: var(--cc-text) !important;
+    background: var(--cc-surface-raised) !important;
+
+    border: 1px solid var(--cc-border);
+    border-radius: 11px;
+
+    font-size: 13px;
+    font-weight: 600;
+
+    box-shadow: none;
+}
+
+.cc-va-preview-button > span {
+    flex: 1;
+    text-align: left;
+}
+
+.cc-va-preview-button > svg:last-child {
+    color: var(--cc-muted);
+}
+
+/* Компактные разделы подписания */
+
+html body .cc-verified-assignment
+:is(.cc-signature-agreement, .cc-signing) {
+    margin: 0 !important;
+
+    background: var(--cc-surface-raised);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 11px;
+}
+
+html body .cc-verified-assignment
+:is(.cc-sa-toggle, .cc-signing-toggle) {
+    min-height: 49px !important;
+
+    padding: 11px 12px !important;
+
+    background: transparent;
+    color: var(--cc-text);
+}
+
+html body .cc-verified-assignment
+:is(.cc-sa-toggle, .cc-signing-toggle) strong {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+html body .cc-verified-assignment
+:is(.cc-sa-toggle, .cc-signing-toggle) small {
+    font-size: 11px;
+    color: var(--cc-muted);
+}
+
+html body .cc-verified-assignment
+.cc-va-footnote {
+    margin: 0;
+
+    color: var(--cc-muted);
+
+    font-size: 10px;
+    line-height: 1.5;
+}
+
+/* Шторка просмотра PDF */
+
+html .cc-contract-preview-sheet
+.cc-sheet__body {
+    min-height: 0;
+    min-width: 0;
+
+    padding-top: 4px;
+}
+
+.cc-contract-preview-content {
+    display: flex;
+    flex-direction: column;
+
+    gap: 10px;
+
+    min-width: 0;
+    width: 100%;
+
+    color: var(--cc-text);
+}
+
+html .cc-contract-preview-sheet
+.cc-pdf-viewer__viewport {
+    max-height: 62vh;
+    max-height: 62dvh;
+
+    border-radius: 9px;
+}
+
+html .cc-contract-preview-sheet
+.cc-contract-save-button {
+    display: flex;
+
+    align-items: center;
+    justify-content: center;
+
+    gap: 9px;
+
+    width: 100%;
+    min-height: 49px;
+
+    padding: 12px;
+
+    background: var(--cc-surface-soft);
+    color: var(--cc-text);
+
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.cc-contract-save-button:disabled {
+    opacity: 0.45;
+}
+
+.cc-va-preview-error {
+    color: var(--cc-danger);
+
+    font-size: 13px;
+    line-height: 1.5;
+}

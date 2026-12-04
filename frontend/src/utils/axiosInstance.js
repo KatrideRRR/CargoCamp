@@ -120,8 +120,13 @@ async function nativeIOSRequest(config = {}) {
         config.method || "get"
     ).toUpperCase();
 
-    const fullUrl =
-        resolveRequestUrl(config).toString();
+    // Axios сериализует query-параметры в URL.
+    // В нативный CapacitorHttp не передаём числа
+    // и другие значения через params.
+    const fullUrl = new URL(
+        axiosInstance.getUri(config),
+        window.location.href
+    ).toString();
 
     const rawHeaders =
         typeof config.headers?.toJSON === "function"
@@ -146,7 +151,6 @@ async function nativeIOSRequest(config = {}) {
         url: fullUrl,
         headers,
         data: config.data,
-        params: config.params,
         connectTimeout: 30000,
         readTimeout: 30000,
     });

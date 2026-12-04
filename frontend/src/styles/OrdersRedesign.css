@@ -2197,3 +2197,134 @@ html .cc-market-details-sheet
 .order-card::after {
     display: none;
 }
+
+
+/* Compact page top */
+html .cc-orders-redesign {
+    --app-top-gap: 6px;
+}
+
+html .cc-orders-redesign .orders-top {
+    padding-top: 0;
+}
+
+html .cc-orders-redesign .cc-orders-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+html .cc-orders-redesign .orders-subtitle {
+    flex: 1;
+    min-width: 0;
+    margin-top: 0;
+    line-height: 1.4;
+}
+
+html .cc-orders-redesign .cc-orders-heading__actions {
+    flex-shrink: 0;
+}
+
+
+/* CargoCamp — unified order colors */
+
+html .cc-orders-redesign .order-card.cc-available-order {
+    --order-accent: var(--cc-border);
+
+    background: var(--cc-surface) !important;
+    border: 1px solid var(--order-accent) !important;
+    box-shadow: none !important;
+}
+
+html .cc-orders-redesign .order-card.cc-available-order::before,
+html .cc-orders-redesign .order-card.cc-available-order::after {
+    display: none !important;
+}
+
+html .cc-orders-redesign .cc-available-order.cc-order-taxi {
+    --order-accent: #9dbce9;
+}
+
+html .cc-orders-redesign .cc-available-order.cc-order-courier {
+    --order-accent: #c5b5e5;
+}
+
+html .cc-orders-redesign .cc-available-order.cc-order-social {
+    --order-accent: #86d9a8;
+}
+
+html .cc-orders-redesign .cc-available-order.highlighted {
+    --order-accent: #eacb86;
+}
+
+html .cc-orders-redesign .cc-available-order.recommended {
+    --order-accent: #9462d9;
+}
+
+html .cc-orders-redesign .order-card.cc-available-order:is(
+    .cc-order-taxi,
+    .cc-order-courier,
+    .cc-order-social,
+    .highlighted,
+    .recommended
+) {
+    border-width: 2px !important;
+}
+
+.cc-order-type {
+    display: inline-flex;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 650;
+    line-height: 1.4;
+}
+
+.cc-order-type--taxi {
+    color: #527bb5;
+}
+
+.cc-order-type--courier {
+    color: #8265b5;
+}
+
+.cc-order-type--highlighted {
+    color: #a77a2c;
+}
+
+html .cc-orders-redesign .cc-available-order__priority {
+    color: #9462d9;
+}
+
+html .cc-orders-redesign .cc-available-order .badge-pensioner-order {
+    color: var(--cc-text);
+    background: transparent;
+    border: 1px solid #86d9a8;
+}
+
+
+/* Order commission discount */
+
+html .cc-orders-redesign .cc-available-order__commission {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.cc-order-commission-original {
+    color: var(--cc-muted);
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.cc-order-commission-current {
+    color: var(--cc-text);
+    font-weight: 650;
+}
+
+.cc-order-commission-discounted {
+    color: #27854e;
+    font-weight: 700;
+}

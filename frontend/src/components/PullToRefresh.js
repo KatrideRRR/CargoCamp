@@ -22,6 +22,14 @@ export default function PullToRefresh() {
         }
 
         const isAtTop = () => {
+            const list = document.querySelector(
+                ".cc-active-orders-scroll"
+            );
+
+            if (list && list.scrollTop > 2) {
+                return false;
+            }
+
             const scrollTop =
                 window.scrollY ||
                 document.documentElement.scrollTop ||
@@ -36,7 +44,7 @@ export default function PullToRefresh() {
 
             return Boolean(
                 target.closest(
-                    "textarea, input, select, button, a, .chat-messages, .modal, .ReactModal__Overlay, .custom-modal-overlay, .drawer, .agreement-modal"
+                    "textarea, input, select, button, a, .chat-messages, .modal, .ReactModal__Overlay, .custom-modal-overlay, .drawer, .agreement-modal, .cc-sheet, .cc-sheet-overlay, .cc-sheet-portal, .ReactModalPortal"
                 )
             );
         };
@@ -55,10 +63,18 @@ export default function PullToRefresh() {
         const isOrderComposerOpen = () =>
             document.documentElement.classList.contains(
                 "cc-order-composer-open"
+            ) ||
+            document.body.classList.contains(
+                "cc-sheet-open"
+            ) ||
+            Boolean(
+                document.querySelector(
+                    ".cc-sheet-overlay"
+                )
             );
 
         const onTouchStart = (e) => {
-            if (isOrderComposerOpen()) {
+            if (isOrderComposerOpen() || shouldIgnoreTarget(e?.target)) {
                 pullingRef.current = false;
                 setDistance(0);
                 return;
@@ -74,7 +90,7 @@ export default function PullToRefresh() {
         };
 
         const onTouchMove = (e) => {
-            if (isOrderComposerOpen()) {
+            if (isOrderComposerOpen() || shouldIgnoreTarget(e?.target)) {
                 pullingRef.current = false;
                 setDistance(0);
                 return;
@@ -99,8 +115,8 @@ export default function PullToRefresh() {
             }
         };
 
-        const onTouchEnd = () => {
-            if (isOrderComposerOpen()) {
+        const onTouchEnd = (e) => {
+            if (isOrderComposerOpen() || shouldIgnoreTarget(e?.target)) {
                 pullingRef.current = false;
                 setDistance(0);
                 return;

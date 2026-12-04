@@ -386,14 +386,6 @@ async function claimDebtPaymentIntent({
                 }
 
                 if (orderRequest.hourlyQuoteHash) {
-                    if (
-                        process.env.HOURLY_REQUESTS_ENABLED !==
-                        "true"
-                    ) {
-                        throw fail(
-                            "Почасовые отклики пока недоступны"
-                        );
-                    }
 
                     assertHourlyRequestQuote({
                         order,

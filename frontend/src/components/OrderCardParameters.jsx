@@ -9,7 +9,6 @@ import {
     ROUTE_DETAIL_KEYS,
 } from "../utils/orderCardRoute";
 
-import "../styles/OrderCardSummary.css";
 
 export default function OrderCardParameters({
     order,

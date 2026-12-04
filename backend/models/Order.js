@@ -271,6 +271,13 @@ module.exports = (sequelize) => {
                 type: DataTypes.DATE,
                 allowNull: true,
             },
+            verifiedAssignmentEligible: {
+                type: DataTypes.BOOLEAN,
+                allowNull: true,
+                defaultValue: null,
+                field: "verified_assignment_eligible",
+            },
+
             workStartedAt: {
                 type: DataTypes.DATE,
                 allowNull: true,

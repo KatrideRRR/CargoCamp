@@ -846,12 +846,7 @@ const MyOrdersPage = () => {
                 )}
                 {/* Top bar */}
                 <div className={styles.topBar}>
-                    <div className={styles.topLeft}>
-                        <h1 className={styles.pageTitle}>Мои заказы</h1>
-                        <div className={styles.pageSub}>
-                            Всего: <b>{orders.length}</b>
-                        </div>
-                    </div>
+
 
                     <div className={styles.topActions}>
                         <button
@@ -895,6 +890,8 @@ const MyOrdersPage = () => {
                             Экспресс-заказ
                         </button>
                     </div>
+
+
                 </div>
 
                 {loading ? (

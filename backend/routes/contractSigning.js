@@ -70,6 +70,163 @@ const {
     generatePepActivationDocument,
 } = require("../services/pepActivationDocumentService");
 
+const { notifyUser: notifyAddendumUser } =
+    require("../services/notificationService");
+
+// Addendum signature notifications
+async function notifyAddendumSignature(req, result) {
+    try {
+        const contract = await Contract.findByPk(
+            req.params.contractId
+        );
+
+        if (contract?.type !== "verified_addendum") return;
+
+        const order = await Order.findByPk(contract.orderId);
+
+        if (!order) return;
+
+        const userId = Number(req.user.id);
+
+        const recipientId =
+            Number(order.creatorId) === userId
+                ? order.executorId
+                : order.creatorId;
+
+        await notifyAddendumUser({
+            userId: recipientId,
+            type: result.addendumApplied
+                ? "order_change_approve"
+                : "order_change_agreement_created",
+
+            title: result.addendumApplied
+                ? "Изменения заказа согласованы"
+                : "Предложены изменения заказа",
+
+            body: result.addendumApplied
+                ? "Обе стороны подписали соглашение. Стоимость обновлена."
+                : "Получено подписанное предложение. Ознакомьтесь с условиями.",
+
+            orderId: order.id,
+            orderType: "regular",
+
+            data: {
+                contractId: String(contract.id),
+                changeId: String(contract.metadata?.changeId || ""),
+                creatorId: order.creatorId,
+                executorId: order.executorId,
+            },
+        });
+
+        const io = req.app.locals.io;
+
+        for (const id of [
+            order.creatorId,
+            order.executorId,
+        ]) {
+            io?.to(`user_${id}`).emit(
+                "activeOrdersUpdated",
+                {
+                    orderId: order.id,
+                    orderType: "regular",
+                }
+            );
+        }
+
+    } catch (error) {
+        console.error(
+            "Addendum signature notification:",
+            error.message
+        );
+    }
+}
+
+async function afterCompletionConfirmation(req, result) {
+    try {
+        const contract = await Contract.findByPk(
+            req.params.contractId
+        );
+
+        if (
+            contract?.type !==
+                "verified_completion_confirmation" ||
+            !result.fullySigned
+        ) {
+            return;
+        }
+
+        const order = await Order.findByPk(contract.orderId);
+
+        if (!order) return;
+
+        if (order.status === "completed") {
+            try {
+                const {
+                    createVerifiedCompletionActIfEligible,
+                } = require(
+                    "../services/verifiedCompletionActService"
+                );
+
+                await createVerifiedCompletionActIfEligible(order);
+            } catch (error) {
+                console.error(
+                    "Completion act generation:",
+                    error.message
+                );
+            }
+        }
+
+        const io = req.app.locals.io;
+
+        for (const id of [
+            order.creatorId,
+            order.executorId,
+        ]) {
+            io?.to(`user_${id}`).emit(
+                "activeOrdersUpdated",
+                {
+                    orderId: order.id,
+                    orderType: "regular",
+                }
+            );
+        }
+
+        const recipientId =
+            Number(req.user.id) === Number(order.creatorId)
+                ? order.executorId
+                : order.creatorId;
+
+        await notifyAddendumUser({
+            userId: recipientId,
+            type: order.status === "completed"
+                ? "review_needed"
+                : "order_completion_requested",
+
+            title: order.status === "completed"
+                ? "Заказ завершён"
+                : "Подтвердите приёмку заказа",
+
+            body: order.status === "completed"
+                ? `Заказ №${order.id} завершён`
+                : "Исполнитель подписал подтверждение выполнения",
+
+            orderId: order.id,
+            orderType: "regular",
+
+            data: {
+                creatorId: order.creatorId,
+                executorId: order.executorId,
+            },
+        });
+
+    } catch (error) {
+        console.error(
+            "Completion confirmation notification:",
+            error.message
+        );
+    }
+}
+
 const router = express.Router();
 
 const TTL_MS = 5 * 60 * 1000;
@@ -214,10 +371,23 @@ function getUa(req) {
 }
 
 async function getContext(id, userId, transaction, lock) {
-    const contract = await Contract.findByPk(id, {
+    const initial = await Contract.findByPk(id, {
         transaction,
-        ...(lock ? { lock: transaction.LOCK.UPDATE } : {}),
     });
+
+    if (lock && transaction && initial?.orderId != null) {
+        await Order.findByPk(initial.orderId, {
+            transaction,
+            lock: transaction.LOCK.UPDATE,
+        });
+    }
+
+    const contract = lock && transaction
+        ? await Contract.findByPk(id, {
+            transaction,
+            lock: transaction.LOCK.UPDATE,
+        })
+        : initial;
 
     if (contract?.type === "pep_activation") {
         if (
@@ -239,6 +409,7 @@ async function getContext(id, userId, transaction, lock) {
         ![
             "verified_assignment",
             "verified_completion_act",
+            "verified_completion_confirmation",
             "verified_addendum",
         ].includes(contract.type)
     ) {
@@ -247,7 +418,12 @@ async function getContext(id, userId, transaction, lock) {
 
     const order = await Order.findByPk(
         contract.orderId,
-        { transaction }
+        {
+            transaction,
+            ...(lock && transaction
+                ? { lock: transaction.LOCK.UPDATE }
+                : {}),
+        }
     );
 
     if (!order) {
@@ -285,6 +461,93 @@ async function assertDocumentReadyForSigning(
         return;
     }
 
+    if (
+        contract.type === "verified_completion_confirmation"
+    ) {
+        const snapshot = contract.metadata?.snapshot;
+
+        const signerId = ctx.partyRole === "creator"
+            ? Number(order.creatorId)
+            : Number(order.executorId);
+
+        if (
+            !snapshot ||
+            Number(contract.ownerUserId) !== signerId ||
+            Number(snapshot.userId) !== signerId ||
+            Number(snapshot.orderId) !== Number(order.id) ||
+            snapshot.partyRole !== ctx.partyRole
+        ) {
+            throw fail(
+                409,
+                "Документ предназначен для другого участника"
+            );
+        }
+
+        let confirmed = order.completedBy;
+
+        if (typeof confirmed === "string") {
+            try {
+                confirmed = JSON.parse(confirmed);
+            } catch {
+                confirmed = [];
+            }
+        }
+
+        if (
+            order.status !== "active" ||
+            contract.supersededAt ||
+            (
+                Array.isArray(confirmed) &&
+                confirmed.map(Number).includes(signerId)
+            )
+        ) {
+            throw fail(
+                409,
+                "Подтверждение больше недоступно для подписания"
+            );
+        }
+
+        const { getOrderPayablePriceKopecks } =
+            require("../services/orderPayablePriceService");
+
+        if (
+            Number(snapshot.payablePriceKopecks) !==
+                getOrderPayablePriceKopecks(order)
+        ) {
+            throw fail(
+                409,
+                "Стоимость изменилась. Сформируйте новый документ"
+            );
+        }
+
+        const assignment = await Contract.findByPk(
+            contract.parentContractId,
+            { transaction }
+        );
+
+        if (
+            !assignment ||
+            Number(assignment.orderId) !== Number(order.id) ||
+            assignment.type !== "verified_assignment" ||
+            assignment.status !== "fully_signed" ||
+            !assignment.fullySignedAt ||
+            assignment.supersededAt ||
+            !safeHashEqual(
+                assignment.documentHash,
+                snapshot.assignmentHash
+            )
+        ) {
+            throw fail(
+                409,
+                "Подписанный договор-задание недоступен"
+            );
+        }
+
+        await assertVerifiedPdfIntegrity(assignment);
+
+        return;
+    }
+
     if (contract.type === "verified_addendum") {
         if (
             order.status !== "active" ||
@@ -309,7 +572,12 @@ async function assertDocumentReadyForSigning(
             where: {
                 orderId: order.id,
                 agreementContractId: contract.id,
-                status: "approved_pending_agreement",
+                status: {
+                    [Op.in]: [
+                        "pending",
+                        "approved_pending_agreement",
+                    ],
+                },
             },
             transaction,
         });
@@ -331,6 +599,29 @@ async function assertDocumentReadyForSigning(
             );
         }
 
+        const authorSignature = await ContractSignature.findOne({
+            where: {
+                contractId: contract.id,
+                userId: change.proposedById,
+                documentHash: contract.documentHash,
+            },
+            transaction,
+        });
+
+        const signerId = ctx.partyRole === "creator"
+            ? Number(order.creatorId)
+            : Number(order.executorId);
+
+        if (
+            signerId !== Number(change.proposedById) &&
+            !authorSignature
+        ) {
+            throw fail(
+                409,
+                "Сначала предложение должен подписать его автор"
+            );
+        }
+
         const parent = await Contract.findByPk(
             contract.parentContractId,
             { transaction }
@@ -341,7 +632,12 @@ async function assertDocumentReadyForSigning(
             Number(parent.orderId) !== Number(order.id) ||
             parent.type !== "verified_assignment" ||
             parent.status !== "fully_signed" ||
-            !parent.fullySignedAt
+            !parent.fullySignedAt ||
+            parent.supersededAt ||
+            !safeHashEqual(
+                parent.documentHash,
+                contract.metadata?.snapshot?.parentHash
+            )
         ) {
             throw fail(
                 409,
@@ -386,12 +682,37 @@ async function assertDocumentReadyForSigning(
          * когда работа уже началась.
          */
         if (
-            order.workStartedAt ||
-            order.status === "completed"
+            order.status !== "active" ||
+            order.workEndedAt ||
+            (
+                Array.isArray(order.completedBy) &&
+                order.completedBy.length > 0
+            )
         ) {
             throw fail(
                 409,
-                "Договор-задание нужно подписать до начала работы"
+                "Подписание договора-задания недоступно после начала завершения заказа"
+            );
+        }
+
+        // Prevent signing outdated assignment terms
+
+        const agreedPrice = Number(
+            contract.metadata?.snapshot?.terms?.priceKopecks
+        );
+
+        const currentPrice = Number(
+            order.finalPriceKopecks
+        );
+
+        if (
+            !Number.isSafeInteger(agreedPrice) ||
+            agreedPrice <= 0 ||
+            agreedPrice !== currentPrice
+        ) {
+            throw fail(
+                409,
+                "Условия заказа изменились. Требуется актуальный договор-задание."
             );
         }
 
@@ -511,31 +832,6 @@ async function assertDocumentReadyForSigning(
         );
     }
 
-    const dispute =
-        await Dispute.findOne({
-            where: {
-                orderId: order.id,
-                orderType: "regular",
-
-                status: {
-                    [Op.in]: [
-                        "open",
-                        "in_review",
-                        "waiting_creator",
-                        "waiting_executor",
-                    ],
-                },
-            },
-
-            transaction,
-        });
-
-    if (dispute) {
-        throw fail(
-            409,
-            "Подписание акта заблокировано из-за открытого спора"
-        );
-    }
 }
 
 
@@ -1993,6 +2289,47 @@ router.post("/:contractId/confirm-code", async (req, res) => {
                 await ctx.contract.save({ transaction });
 
 
+                if (
+                    fullySigned &&
+                    ctx.contract.type ===
+                        "verified_completion_confirmation"
+                ) {
+                    const snapshot =
+                        ctx.contract.metadata.snapshot;
+
+                    const {
+                        submitInitialCompletion,
+                    } = require(
+                        "../services/orderCompletionWorkflowService"
+                    );
+
+                    await submitInitialCompletion({
+                        orderId: Number(ctx.order.id),
+                        userId,
+
+                        completion: {
+                            workConfirmed: true,
+                            qualityDecision:
+                                snapshot.qualityDecision,
+                            remarks: null,
+                            cashStatus:
+                                snapshot.cashStatus,
+                            cashAmountKopecks:
+                                snapshot.cashAmountKopecks,
+                            acceptedPriceKopecks:
+                                snapshot.acceptedPriceKopecks,
+                            payoutAuthorized: false,
+                            confirmationContractId:
+                                String(ctx.contract.id),
+                        },
+
+                        ipAddress: getIp(req),
+                        userAgent: getUa(req),
+
+                        existingTransaction: transaction,
+                    });
+                }
+
                 let addendumApplied = false;
 
                 if (
@@ -2011,7 +2348,12 @@ router.post("/:contractId/confirm-code", async (req, res) => {
                         where: {
                             orderId: ctx.order.id,
                             agreementContractId: ctx.contract.id,
-                            status: "approved_pending_agreement",
+                            status: {
+                    [Op.in]: [
+                        "pending",
+                        "approved_pending_agreement",
+                    ],
+                },
                         },
                         transaction,
                         lock: transaction.LOCK.UPDATE,
@@ -2049,6 +2391,11 @@ router.post("/:contractId/confirm-code", async (req, res) => {
 
                     change.status = "applied";
                     change.appliedAt = now;
+
+                    if (!change.respondedAt) {
+                        change.respondedById = userId;
+                        change.respondedAt = now;
+                    }
 
                     await change.save({ transaction });
 
@@ -2132,6 +2479,9 @@ router.post("/:contractId/confirm-code", async (req, res) => {
             });
         }
 
+
+        await notifyAddendumSignature(req, result);
+        await afterCompletionConfirmation(req, result);
 
         if (result.addendumApplied) {
             const io = req.app.locals.io;
@@ -2391,6 +2741,47 @@ router.post("/:contractId/click-sign", async (req, res) => {
 
                 await ctx.contract.save({ transaction });
 
+                if (
+                    fullySigned &&
+                    ctx.contract.type ===
+                        "verified_completion_confirmation"
+                ) {
+                    const snapshot =
+                        ctx.contract.metadata.snapshot;
+
+                    const {
+                        submitInitialCompletion,
+                    } = require(
+                        "../services/orderCompletionWorkflowService"
+                    );
+
+                    await submitInitialCompletion({
+                        orderId: Number(ctx.order.id),
+                        userId,
+
+                        completion: {
+                            workConfirmed: true,
+                            qualityDecision:
+                                snapshot.qualityDecision,
+                            remarks: null,
+                            cashStatus:
+                                snapshot.cashStatus,
+                            cashAmountKopecks:
+                                snapshot.cashAmountKopecks,
+                            acceptedPriceKopecks:
+                                snapshot.acceptedPriceKopecks,
+                            payoutAuthorized: false,
+                            confirmationContractId:
+                                String(ctx.contract.id),
+                        },
+
+                        ipAddress: getIp(req),
+                        userAgent: getUa(req),
+
+                        existingTransaction: transaction,
+                    });
+                }
+
                 let addendumApplied = false;
 
                 if (
@@ -2409,7 +2800,12 @@ router.post("/:contractId/click-sign", async (req, res) => {
                         where: {
                             orderId: ctx.order.id,
                             agreementContractId: ctx.contract.id,
-                            status: "approved_pending_agreement",
+                            status: {
+                    [Op.in]: [
+                        "pending",
+                        "approved_pending_agreement",
+                    ],
+                },
                         },
                         transaction,
                         lock: transaction.LOCK.UPDATE,
@@ -2442,6 +2838,11 @@ router.post("/:contractId/click-sign", async (req, res) => {
 
                     change.status = "applied";
                     change.appliedAt = now;
+
+                    if (!change.respondedAt) {
+                        change.respondedById = userId;
+                        change.respondedAt = now;
+                    }
 
                     await change.save({ transaction });
 
@@ -2511,6 +2912,9 @@ router.post("/:contractId/click-sign", async (req, res) => {
                 };
             }
         );
+
+        await notifyAddendumSignature(req, result);
+        await afterCompletionConfirmation(req, result);
 
         if (result.addendumApplied) {
             const io = req.app.locals.io;

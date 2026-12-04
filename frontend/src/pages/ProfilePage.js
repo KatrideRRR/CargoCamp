@@ -2359,11 +2359,6 @@ const ProfilePage = () => {
     return (
         <div className={`profile-page profile-page--${platform} ${platform === "ios" ? "ios-safe-top ios-safe-bottom" : ""}`}>
             <div className="profile-shell">
-                <header className="cc-profile-heading">
-
-                    <h1>Профиль</h1>
-
-                </header>
 
                 {profile && (
                     <div className="cc-profile-account">

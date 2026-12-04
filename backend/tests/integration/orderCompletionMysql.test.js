@@ -347,6 +347,7 @@ test(
 
                 OrderChangeRequest: {
                     findOne: async () => null,
+                    findAll: async () => [],
                 },
 
                 OrderSafeDeal: {

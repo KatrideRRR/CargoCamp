@@ -235,6 +235,8 @@ async function createVerifiedCompletionActIfEligible(order) {
 
     if (
         !assignment ||
+        assignment.status !== "fully_signed" ||
+        !assignment.fullySignedAt ||
         !assignment.documentHash ||
         assignment.supersededAt
     ) {

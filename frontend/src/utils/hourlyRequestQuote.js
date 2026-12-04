@@ -32,10 +32,7 @@ export function isHourlyRequestCandidate(order) {
 }
 
 export function isHourlyRequestUiEnabled() {
-    return (
-        process.env.REACT_APP_HOURLY_REQUESTS_ENABLED ===
-        "true"
-    );
+    return true;
 }
 
 export function isValidHourlyRequestQuote(

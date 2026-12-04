@@ -290,27 +290,22 @@ async function openActiveOrdersPage(page) {
         );
     }
 
-    await expect(page.getByText("Активные заказы")).toBeVisible({
+    await expect(page.getByRole("button", { name: "Я выполняю", exact: true })).toBeVisible({
         timeout: 15000,
     });
 }
 
 function disputeModal(page) {
-    return page.locator(".dispute-modal-content");
+    return page.getByRole("dialog", {
+        name: "Открыть спор",
+        exact: true,
+    });
 }
 
 async function clickDisputeSubmit(page) {
-    await page.evaluate(() => {
-        const button = document.querySelector(
-            ".dispute-modal-content .dispute-submit-button"
-        );
-
-        if (!button) {
-            throw new Error("Кнопка отправки спора не найдена");
-        }
-
-        button.click();
-    });
+    await disputeModal(page)
+        .locator(".dispute-submit-button")
+        .click();
 }
 
 test.describe("ActiveOrdersPage", () => {
@@ -319,9 +314,28 @@ test.describe("ActiveOrdersPage", () => {
     });
 
     test("отображает активный заказ исполнителя", async ({ page }) => {
-        await expect(page.getByText("Активные заказы")).toBeVisible();
+        const performing = page.getByRole("button", {
+            name: "Я выполняю",
+            exact: true,
+        });
 
-        const card = page.locator(".order-card").first();
+        await expect(performing).toBeVisible();
+
+        await expect(performing).toHaveAttribute(
+            "aria-pressed",
+            "true"
+        );
+
+        await expect(
+            page.getByRole("button", {
+                name: "Мои заказы выполняют",
+                exact: true,
+            })
+        ).toBeVisible();
+
+        const card = page.locator(
+            ".cc-active-regular-card"
+        ).first();
 
         await expect(card).toBeVisible();
 
@@ -330,43 +344,100 @@ test.describe("ActiveOrdersPage", () => {
                 exact: true,
             })
         ).toBeVisible();
-        await expect(card.getByText("Вы исполнитель")).toBeVisible();
 
-        await expect(card.getByText(/ID заказчика:\s*2/)).toBeVisible();
-        await expect(card.getByText(/Имя заказчика:\s*Заказчик/)).toBeVisible();
-        await expect(card.getByText(/Рейтинг заказчика:\s*4\.5/)).toBeVisible();
+        await expect(
+            card.locator(".cc-active-counterparty")
+        ).toContainText(/Заказчик:\s*Заказчик/);
 
-        await expect(card.getByText(/Грузы/)).toBeVisible();
-        await expect(card.getByText(/Мебель/)).toBeVisible();
-        await expect(card.getByText(/Перевозка мебели/)).toBeVisible();
+        await expect(
+            card.locator(".cc-active-order-status")
+        ).toHaveText("В работе");
 
-        await expect(card.getByText(/Улица Пушкина/)).toBeVisible();
-        await expect(card.getByText(/Привезти груз/)).toBeVisible();
+        await expect(
+            card.getByRole("button", {
+                name: "Позвонить",
+                exact: true,
+            })
+        ).toBeVisible();
 
-        await expect(card.locator(".pay-price")).toContainText("500 ₽");
-        await expect(card.locator(".pay-type")).toHaveText("Наличные");
+        await expect(
+            card.getByRole("button", {
+                name: /Сообщение/i,
+            })
+        ).toBeVisible();
 
-        const photoSection = card.locator(".work-photo-section");
+        await expect(
+            card.getByRole("button", {
+                name: "Изменение условий заказа",
+                exact: true,
+            })
+        ).toBeVisible();
+
+        await expect(
+            card.getByRole("button", {
+                name: "Договоры и документы",
+                exact: true,
+            })
+        ).toBeVisible();
+
+        // Детали и цена перенесены в отдельную шторку.
+
+        await expect(
+            page.locator(".cc-active-sheet-details")
+        ).not.toBeVisible();
+
+        await card.getByRole("button", {
+            name: "Детали и стоимость",
+            exact: true,
+        }).click();
+
+        const details = page.locator(
+            ".cc-active-sheet-details"
+        );
+
+        await expect(details).toBeVisible();
+
+        await expect(
+            details.locator(".cc-active-task-address")
+        ).toContainText("Улица Пушкина");
+
+        await expect(
+            details.locator(".cc-active-task-description")
+        ).toContainText("Привезти груз");
+
+        const price = details.locator(
+            ".cc-active-agreed-price"
+        );
+
+        await expect(price).toContainText("500 ₽");
+        await expect(price).toContainText("Наличные");
+
+        await expect(
+            details.locator(".image-stack img")
+        ).toHaveCount(2);
+
+        await expect(details).toContainText("Адрес выполнения");
+        await expect(details).toContainText("Задача");
+        await expect(details).toContainText("Стоимость работы");
+
+        const photoSection = card.locator(
+            ".work-photo-section"
+        );
 
         await expect(photoSection).toBeVisible();
 
-        await expect(
-            photoSection.getByRole("heading", {
-                name: "Мои фотографии",
-            })
-        ).toBeVisible();
-
-        await expect(
-            photoSection.getByRole("heading", {
-                name: "До работы",
-            })
-        ).toBeVisible();
-
-        await expect(
-            photoSection.getByRole("heading", {
-                name: "После работы",
-            })
-        ).toBeVisible();
+        for (const title of [
+            "Мои фотографии",
+            "До работы",
+            "После работы",
+        ]) {
+            await expect(
+                photoSection.getByRole("heading", {
+                    name: title,
+                    exact: true,
+                })
+            ).toBeVisible();
+        }
     });
 
     test("показывает бейдж непрочитанного сообщения", async ({ page }) => {
@@ -381,7 +452,17 @@ test.describe("ActiveOrdersPage", () => {
     });
 
     test("открывает модальное окно с изображением заказа", async ({ page }) => {
-        await page.locator(".image-stack").click();
+        await page.locator(".cc-active-regular-card")
+            .first()
+            .getByRole("button", {
+                name: "Детали и стоимость",
+                exact: true,
+            })
+            .click();
+
+        await page.locator(".cc-active-sheet-details")
+            .locator(".image-stack")
+            .click();
 
         await expect(page.locator(".custom-modal-image")).toBeVisible();
 
@@ -392,7 +473,17 @@ test.describe("ActiveOrdersPage", () => {
     });
 
     test("переключает изображения в модальном окне", async ({ page }) => {
-        await page.locator(".image-stack").click();
+        await page.locator(".cc-active-regular-card")
+            .first()
+            .getByRole("button", {
+                name: "Детали и стоимость",
+                exact: true,
+            })
+            .click();
+
+        await page.locator(".cc-active-sheet-details")
+            .locator(".image-stack")
+            .click();
 
         await expect(page.locator(".custom-modal-image")).toHaveAttribute(
             "src",
@@ -415,7 +506,17 @@ test.describe("ActiveOrdersPage", () => {
     });
 
     test("закрывает модальное окно изображения", async ({ page }) => {
-        await page.locator(".image-stack").click();
+        await page.locator(".cc-active-regular-card")
+            .first()
+            .getByRole("button", {
+                name: "Детали и стоимость",
+                exact: true,
+            })
+            .click();
+
+        await page.locator(".cc-active-sheet-details")
+            .locator(".image-stack")
+            .click();
 
         await expect(page.locator(".custom-modal-image")).toBeVisible();
 
@@ -570,16 +671,18 @@ test.describe("ActiveOrdersPage", () => {
 
         const modal = disputeModal(page);
 
-        await expect(modal.getByRole("heading", { name: "Открыть спор" })).toBeVisible();
+        await expect(modal).toBeVisible();
         await expect(modal.getByText("Заказ №101")).toBeVisible();
 
         await expect(
-            modal.getByPlaceholder("Например: работа выполнена не полностью")
+            modal.getByRole("textbox", {
+                name: "Что случилось?",
+            })
         ).toBeVisible();
 
         await expect(
-            modal.getByPlaceholder("Опишите подробно, в чём проблема, что произошло, что именно не устраивает")
-        ).toBeVisible();
+            modal.locator(".dispute-submit-button")
+        ).toBeDisabled();
     });
 
     test("закрывает модалку спора", async ({ page }) => {
@@ -587,7 +690,7 @@ test.describe("ActiveOrdersPage", () => {
 
         const modal = disputeModal(page);
 
-        await expect(modal.getByRole("heading", { name: "Открыть спор" })).toBeVisible();
+        await expect(modal).toBeVisible();
 
         await page.getByRole("dialog", {
             name: "Открыть спор",
@@ -597,10 +700,10 @@ test.describe("ActiveOrdersPage", () => {
             exact: true,
         }).click();
 
-        await expect(modal.getByRole("heading", { name: "Открыть спор" })).not.toBeVisible();
+        await expect(modal).not.toBeVisible();
     });
 
-    test("не отправляет спор без краткой причины", async ({ page }) => {
+    test("не отправляет спор без описания", async ({ page }) => {
         let disputeOpenCalled = false;
 
         await page.route("**/api/disputes/open", async (route) => {
@@ -619,19 +722,23 @@ test.describe("ActiveOrdersPage", () => {
 
         const modal = disputeModal(page);
 
-        await expect(modal.getByRole("heading", { name: "Открыть спор" })).toBeVisible();
+        await expect(modal).toBeVisible();
 
-        page.once("dialog", async (dialog) => {
-            await dialog.accept();
-        });
+        const submit = modal.locator(
+            ".dispute-submit-button"
+        );
 
-        await clickDisputeSubmit(page);
+        await expect(submit).toBeDisabled();
 
-        await page.waitForTimeout(500);
+        await modal.getByRole("textbox", {
+            name: "Что случилось?",
+        }).fill("   ");
+
+        await expect(submit).toBeDisabled();
 
         expect(disputeOpenCalled).toBe(false);
 
-        await expect(modal.getByRole("heading", { name: "Открыть спор" })).toBeVisible();
+        await expect(modal).toBeVisible();
     });
 
     test("отправляет спор", async ({ page }) => {
@@ -693,22 +800,13 @@ test.describe("ActiveOrdersPage", () => {
 
         await expect(modal).toBeVisible();
 
-        // Выбираем конкретную причину.
-        await modal
-            .locator("select.dispute-input")
-            .selectOption("poor_quality");
+        await modal.getByRole("textbox", {
+            name: "Что случилось?",
+        }).fill("Исполнитель повредил груз");
 
-        await modal
-            .getByPlaceholder(
-                "Например: работа выполнена не полностью"
-            )
-            .fill("Работа выполнена плохо");
-
-        await modal
-            .getByPlaceholder(
-                "Опишите подробно, в чём проблема, что произошло, что именно не устраивает"
-            )
-            .fill("Исполнитель повредил груз");
+        await expect(
+            modal.locator(".dispute-submit-button")
+        ).toBeEnabled();
 
         await clickDisputeSubmit(page);
 
@@ -735,11 +833,11 @@ test.describe("ActiveOrdersPage", () => {
         );
 
         expect(disputeRequestBody).toMatch(
-            /name="reasonCode"\r?\n\r?\npoor_quality/
+            /name="reasonCode"\r?\n\r?\nother/
         );
 
         expect(disputeRequestBody).toMatch(
-            /name="reason"\r?\n\r?\nРабота выполнена плохо/
+            /name="reason"\r?\n\r?\nИсполнитель повредил груз/
         );
 
         expect(disputeRequestBody).toMatch(
@@ -757,7 +855,7 @@ test.describe("ActiveOrdersPage", () => {
             .toBe(true);
 
         await expect(
-            page.locator(".dispute-modal-content")
+            disputeModal(page)
         ).not.toBeVisible();
 
         // Проверяем исправленное отображение спора.
@@ -1947,7 +2045,7 @@ async function openReservationScenario(
     );
 
     await expect(
-        page.getByText("Активные заказы")
+        page.getByRole("button", { name: "Я выполняю", exact: true })
     ).toBeVisible();
 
     await expect(

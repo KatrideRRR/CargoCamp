@@ -44,6 +44,11 @@ module.exports = (sequelize, DataTypes) => {
                 defaultValue: false,
                 field: "payout_authorized",
             },
+            signatureEvidence: {
+                type: DataTypes.JSON,
+                allowNull: true,
+                field: "signature_evidence",
+            },
             confirmedAt: {
                 type: DataTypes.DATE,
                 allowNull: false,

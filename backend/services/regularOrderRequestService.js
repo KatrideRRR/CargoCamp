@@ -271,14 +271,6 @@ async function createRegularOrderRequest({
         }
 
         if (acceptHourlyTerms === true) {
-            if (
-                process.env.HOURLY_REQUESTS_ENABLED !== "true"
-            ) {
-                throw fail(
-                    409,
-                    "Почасовые отклики пока недоступны"
-                );
-            }
 
             const quote = assertHourlyRequestQuote({
                 order,

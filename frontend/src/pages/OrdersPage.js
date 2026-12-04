@@ -1184,7 +1184,11 @@ const OrdersPage = () => {
     };
 
     const visibleOrders = useMemo(() => {
-        const base = Array.isArray(allRaw) ? allRaw : [];
+        const base = (Array.isArray(allRaw) ? allRaw : [])
+            .filter(order =>
+                !userId ||
+                Number(order.creatorId) !== Number(userId)
+            );
 
         const tabFiltered =
             activeTab === "recommended"
@@ -1296,6 +1300,7 @@ const OrdersPage = () => {
 
     }, [
         allRaw,
+        userId,
         activeTab,
         categories,
         subcategories,
@@ -1945,10 +1950,21 @@ const OrdersPage = () => {
                 <div className="orders-top glass">
                     <div className="orders-top-left">
                         <div className="cc-orders-heading">
+                            <div className="orders-subtitle">
+                            Радиус: <b>{RADIUS_KM} км</b> •{" "}
+                            {useProfileProfessions && preferredCategoryIds.length
+                                ? "по вашим профессиям"
+                                : selectedCategory
+                                    ? categories.find(
+                                        category =>
+                                            String(category.id) ===
+                                            String(selectedCategory)
+                                    )?.name || "выбранная категория"
+                                    : "все категории"}{" "}
+                            • Найдено: <b>{visibleOrders.length}</b>
+                        </div>
 
-                            <div className="orders-title">
-                                Все заказы
-                            </div>
+
 
                             <div className="cc-orders-heading__actions">
 
@@ -1979,21 +1995,6 @@ const OrdersPage = () => {
                                 </button>
 
                             </div>
-
-                        </div>
-
-                        <div className="orders-subtitle">
-                            Радиус: <b>{RADIUS_KM} км</b> •{" "}
-                            {useProfileProfessions && preferredCategoryIds.length
-                                ? "по вашим профессиям"
-                                : selectedCategory
-                                    ? categories.find(
-                                        category =>
-                                            String(category.id) ===
-                                            String(selectedCategory)
-                                    )?.name || "выбранная категория"
-                                    : "все категории"}{" "}
-                            • Найдено: <b>{visibleOrders.length}</b>
                         </div>
 
 
@@ -2426,7 +2427,7 @@ const OrdersPage = () => {
                         })}
                     </div>
 
-                
+
 
                     {selectedCategory &&
                         !useProfileProfessions &&

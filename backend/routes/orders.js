@@ -38,7 +38,6 @@ const {
     getPublicUserBadges,
 } = require("../services/publicUserBadgesService");
 const generateContractPDF = require('../utils/generateContractPDF');
-const {createVerifiedAssignmentIfEligible,} = require("../services/verifiedContractService");
 const {createVerifiedCompletionActIfEligible,} = require("../services/verifiedCompletionActService");
 const yooKassa = require('../config/yookassaClient');
 const {
@@ -2082,14 +2081,6 @@ module.exports = (io) => {
         authenticateToken,
         async (req, res) => {
             try {
-                if (
-                    process.env.HOURLY_REQUESTS_ENABLED !== "true"
-                ) {
-                    return res.status(409).json({
-                        message:
-                            "Почасовые отклики пока недоступны",
-                    });
-                }
 
                 const orderId =
                     Number(req.params.id);
@@ -2156,14 +2147,6 @@ module.exports = (io) => {
             if (
                 req.body?.acceptHourlyTerms === true
             ) {
-                if (
-                    process.env.HOURLY_REQUESTS_ENABLED !== "true"
-                ) {
-                    return res.status(409).json({
-                        message:
-                            "Почасовые отклики пока недоступны",
-                    });
-                }
 
                 const hourlyOrder =
                     await Order.findByPk(req.params.id);
@@ -2922,34 +2905,42 @@ module.exports = (io) => {
             });
 
 
-            // ===== ДОГОВОРЫ ЗАКАЗА =====
-            // Обычный договор формируется для всех заказов.
-            // Верифицированный договор является дополнительным
-            // документом для добровольного электронного подписания.
+            // Фиксируем право на добровольное
+            // оформление договора-задания.
 
             try {
-                const result =
-                    await createVerifiedAssignmentIfEligible(fullOrder);
+                const {
+                    getCurrentVerifiedIdentity,
+                } = require("../services/identityStatusService");
 
-                if (result?.contract) {
-                    console.log(
-                        result.created
-                            ? "✅ Подтверждённый договор создан"
-                            : "ℹ️ Подтверждённый договор уже существует",
-                        {
-                            orderId: fullOrder.id,
-                            contractId: String(result.contract.id),
-                            version: result.contract.version,
-                        }
-                    );
+                if (
+                    fullOrder.verifiedAssignmentEligible == null
+                ) {
+                    const now = new Date();
+
+                    const [customer, performer] =
+                        await Promise.all([
+                            getCurrentVerifiedIdentity(
+                                fullOrder.creatorId,
+                                { now }
+                            ),
+                            getCurrentVerifiedIdentity(
+                                fullOrder.executorId,
+                                { now }
+                            ),
+                        ]);
+
+                    await fullOrder.update({
+                        verifiedAssignmentEligible:
+                            Boolean(customer && performer),
+                    });
                 }
+
             } catch (error) {
                 console.error(
-                    "❌ Ошибка создания подтверждённого договора:",
-                    {
-                        orderId: fullOrder.id,
-                        error,
-                    }
+                    "Ошибка фиксации допуска к договору-заданию:",
+                    fullOrder.id,
+                    error
                 );
             }
 

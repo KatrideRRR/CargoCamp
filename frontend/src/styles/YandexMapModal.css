@@ -1017,3 +1017,12 @@ html .cc-marketplace-map-sheet .cc-map-legend i {
             contrast(.9);
     }
 }
+
+
+/* Priority order — unified with order cards */
+
+.cc-map-price-pin--recommended {
+    background: #9462d9;
+    color: #ffffff;
+    --pin-background: #9462d9;
+}

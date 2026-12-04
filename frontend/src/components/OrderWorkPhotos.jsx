@@ -1,4 +1,5 @@
 import React from "react";
+import { Camera } from "lucide-react";
 
 export default function OrderWorkPhotos({
                                             order,
@@ -17,10 +18,6 @@ export default function OrderWorkPhotos({
         return null;
     }
 
-    const beforePhotos = Array.isArray(order.images)
-        ? order.images
-        : [];
-
     const afterPhotos = Array.isArray(
         order.executorAfterPhotos
     )
@@ -33,54 +30,37 @@ export default function OrderWorkPhotos({
         uploading[`${order.id}_${uploadType}`]
     );
 
+
     return (
-        <section className="photo-protocol-section work-photo-section">
-            <h4 className="photo-protocol-title">
-                Мои фотографии
-            </h4>
+        <section className="cc-active-after-photos">
 
-            <div className="work-photo-grid">
-                <div className="photo-protocol-card work-photo-card">
-                    <h5>До работы</h5>
+            {afterPhotos.length > 0 && (
+                <div className="cc-active-after-gallery">
 
-                    {beforePhotos.length > 0 ? (
-                        <p className="photo-empty">
-                            Заказчик прикрепил фотографии
-                            при создании заказа:{" "}
-                            <strong>{beforePhotos.length} шт.</strong>
-                            {" "}Посмотреть их можно
-                            в карточке заказа выше.
-                        </p>
-                    ) : (
-                        <p className="photo-empty">
-                            При создании заказа фотографии
-                            не прикреплялись.
-                        </p>
-                    )}
+                    <small>
+                        Фото после работы: {afterPhotos.length}
+                    </small>
 
-                    <p className="photo-empty">
-                        Дополнительная загрузка
-                        фотографий до работы
-                        не предусмотрена.
-                    </p>
+                    <div className="cc-active-photo-thumbnails">
+                            {renderPhotos(afterPhotos)}
+                        </div>
+
                 </div>
+            )}
 
-                <div className="photo-protocol-card work-photo-card">
-                    <h5>После работы</h5>
+            <label
+                className="cc-active-after-photo-button"
+                onClick={event => event.stopPropagation()}
+            >
+                <Camera size={17} />
 
-                    {renderPhotos(afterPhotos)}
+                <span>
+                    {busy
+                        ? "Загрузка…"
+                        : "Прикрепить фото после работы"}
+                </span>
 
-                    <label
-                        className="photo-upload-button"
-                        onClick={(event) =>
-                            event.stopPropagation()
-                        }
-                    >
-                        {busy
-                            ? "Загрузка…"
-                            : "Добавить фото"}
-
-                        <input
+                <input
                             type="file"
                             accept="image/*"
                             multiple
@@ -106,9 +86,9 @@ export default function OrderWorkPhotos({
                                 }
                             }}
                         />
-                    </label>
-                </div>
-            </div>
+
+            </label>
+
         </section>
     );
 }

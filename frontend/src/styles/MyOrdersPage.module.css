@@ -1467,3 +1467,16 @@
 
     object-fit: cover;
 }
+
+
+/* Compact page toolbar */
+:global(.cc-my-orders-modern) .topBar {
+    margin-top: 0;
+    padding-top: 0;
+    padding-bottom: 6px;
+    gap: 8px;
+}
+
+:global(.cc-my-orders-modern) .topLeft {
+    gap: 0;
+}

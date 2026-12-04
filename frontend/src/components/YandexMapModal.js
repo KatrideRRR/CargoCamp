@@ -519,9 +519,11 @@ export default function YandexMapModal({
                     expressType === "courier";
 
                 const priceClass = [
-                    promoted
-                        ? "cc-map-price-pin--priority"
-                        : social
+                    order.is_recommended
+                        ? "cc-map-price-pin--recommended"
+                        : order.is_highlighted
+                            ? "cc-map-price-pin--priority"
+                            : social
                             ? "cc-map-price-pin--social"
                             : isTaxi
                                 ? "cc-map-price-pin--taxi"

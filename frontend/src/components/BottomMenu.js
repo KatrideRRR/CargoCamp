@@ -1,3 +1,7 @@
+import {
+    isActiveOrderNotification,
+} from "../utils/activeOrderNotifications";
+
 import React, {
     useContext,
     useEffect,
@@ -20,14 +24,14 @@ const BottomMenu = () => {
     const [debtCount, setDebtCount] = useState(0);
 
     const [requestCount, setRequestCount] = useState(0);
-    const [messageCount, setMessageCount] = useState(0);
+    const [activeNotificationCount, setActiveNotificationCount] = useState(0);
 
     /*
  * Храним ID непрочитанных сообщений.
  * Это защищает счётчик от повторной
  * доставки одного уведомления.
  */
-    const unreadMessageIdsRef = useRef(new Set());
+    const unreadActiveIdsRef = useRef(new Set());
     const unreadRequestIdsRef = useRef(new Set());
 
     const platform = useMemo(() => {
@@ -51,10 +55,10 @@ const BottomMenu = () => {
         location.pathname.startsWith("/messages");
 
     useEffect(() => {
-        unreadMessageIdsRef.current = new Set();
+        unreadActiveIdsRef.current = new Set();
         unreadRequestIdsRef.current = new Set();
 
-        setMessageCount(0);
+        setActiveNotificationCount(0);
         setRequestCount(0);
         setDebtCount(0);
 
@@ -130,9 +134,95 @@ const BottomMenu = () => {
             handleDebtRefresh
         );
 
+        let disposed = false;
+        let activeRegularOrderIds = null;
+        let refreshSequence = 0;
+
+        const notificationItems = new Map();
+
+        const refreshActiveCount = () => {
+            unreadActiveIdsRef.current = new Set();
+
+            for (const [id, item] of notificationItems) {
+                const regular =
+                    (item.orderType || "regular") === "regular";
+
+                if (
+                    regular &&
+                    (
+                        activeRegularOrderIds === null ||
+                        !activeRegularOrderIds.has(String(item.orderId))
+                    )
+                ) {
+                    continue;
+                }
+
+                unreadActiveIdsRef.current.add(id);
+            }
+
+            if (!disposed) {
+                setActiveNotificationCount(
+                    unreadActiveIdsRef.current.size
+                );
+            }
+        };
+
+        const refreshActiveOrders = async () => {
+            const sequence = ++refreshSequence;
+
+            try {
+                const response = await axiosInstance.get(
+                    "/orders/active-orders"
+                );
+
+                if (
+                    disposed ||
+                    sequence !== refreshSequence ||
+                    !Array.isArray(response.data?.orders)
+                ) {
+                    return;
+                }
+
+                activeRegularOrderIds = new Set(
+                    response.data.orders
+                        .filter(order => order.status === "active")
+                        .map(order => String(order.id))
+                );
+
+                refreshActiveCount();
+
+            } catch (error) {
+                if (!disposed) {
+                    console.error(
+                        "Ошибка обновления счётчика заказов:",
+                        error.message
+                    );
+                }
+            }
+        };
+
         const subscribe = () => {
+            if (disposed || !socket.connected) return;
+
             socket.emit("register", user.id);
             socket.emit("subscribeToNotifications", user.id);
+
+            void refreshActiveOrders();
+        };
+
+        const refreshNotifications = () => {
+            if (!document.hidden) subscribe();
+        };
+
+        const handleActiveOrdersUpdated = () => {
+            void refreshActiveOrders();
+
+            if (socket.connected) {
+                socket.emit(
+                    "subscribeToNotifications",
+                    user.id
+                );
+            }
         };
 
         const getNotificationId = (item) => {
@@ -154,11 +244,11 @@ const BottomMenu = () => {
                 item.isRead === 1 ||
                 item.isRead === "1";
 
-            if (item.type === "new_message") {
+            if (isActiveOrderNotification(item)) {
                 if (isRead) {
-                    unreadMessageIdsRef.current.delete(id);
+                    notificationItems.delete(id);
                 } else {
-                    unreadMessageIdsRef.current.add(id);
+                    notificationItems.set(id, item);
                 }
             }
 
@@ -176,7 +266,9 @@ const BottomMenu = () => {
 
         const handleNewNotification = (payload) => {
             if (Array.isArray(payload)) {
-                unreadMessageIdsRef.current = new Set();
+                notificationItems.clear();
+
+                unreadActiveIdsRef.current = new Set();
                 unreadRequestIdsRef.current = new Set();
 
                 payload.forEach(applyNotification);
@@ -184,9 +276,7 @@ const BottomMenu = () => {
                 applyNotification(payload);
             }
 
-            setMessageCount(
-                unreadMessageIdsRef.current.size
-            );
+            refreshActiveCount();
 
             setRequestCount(
                 unreadRequestIdsRef.current.size
@@ -200,9 +290,42 @@ const BottomMenu = () => {
 
         socket.on("connect", subscribe);
 
+        socket.on(
+            "activeOrdersUpdated",
+            handleActiveOrdersUpdated
+        );
+
+        window.addEventListener(
+            "focus",
+            refreshNotifications
+        );
+
+        document.addEventListener(
+            "visibilitychange",
+            refreshNotifications
+        );
+
         subscribe();
 
+        void refreshActiveOrders();
+
         return () => {
+            disposed = true;
+
+            socket.off(
+                "activeOrdersUpdated",
+                handleActiveOrdersUpdated
+            );
+
+            window.removeEventListener(
+                "focus",
+                refreshNotifications
+            );
+
+            document.removeEventListener(
+                "visibilitychange",
+                refreshNotifications
+            );
             window.removeEventListener(
                 "focus",
                 handleDebtRefresh
@@ -347,13 +470,13 @@ const BottomMenu = () => {
                 >
                 <span className="bottom-menu__icon-wrap">
                     <ClipboardList size={22} className="bottom-menu__icon" />
-                    {messageCount > 0 && (
+                    {activeNotificationCount > 0 && (
                         <span
                             className="bottom-menu__badge"
-                            title={`Непрочитанные сообщения: ${messageCount}`}
-                            aria-label={`Непрочитанные сообщения: ${messageCount}`}
+                            title={`Непрочитанные события: ${activeNotificationCount}`}
+                            aria-label={`Непрочитанные события: ${activeNotificationCount}`}
                         >
-                            {formatCount(messageCount)}
+                            {formatCount(activeNotificationCount)}
                         </span>
                     )}
                 </span>

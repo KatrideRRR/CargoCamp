@@ -574,6 +574,48 @@ ${row(
     )}
 ` : ""}
 
+<h3>Электронные подтверждения участников</h3>
+
+${[
+    ["Исполнитель", data.paymentEvidence.executor],
+    ["Заказчик", data.paymentEvidence.customer],
+].map(([label, decision]) => {
+    const signature = decision?.signatureEvidence;
+
+    if (!decision) {
+        return row(label, "Сведения отсутствуют");
+    }
+
+    if (!signature) {
+        return row(
+            label,
+            "Подтверждение без электронной подписи"
+        );
+    }
+
+    return `
+        <div class="entry">
+            <div class="entry-title">
+                ${escapeHtml(label)}
+            </div>
+
+            ${row("Подписанный документ", signature.documentNumber)}
+            ${row("Дата подписи", formatDate(signature.signedAt))}
+            ${row("Редакция ПЭП", signature.policyVersion)}
+
+            <div class="hash">
+                SHA-256 подписанного подтверждения:
+                ${escapeHtml(signature.documentHash)}
+            </div>
+
+            <div class="muted">
+                Подпись относится к отдельному подтверждению,
+                а не к настоящему PDF акта.
+            </div>
+        </div>
+    `;
+}).join("")}
+
 <div class="warning">
     Подтверждения сторон отражают их заявления
     в интерфейсе CargoCamp.

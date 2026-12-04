@@ -1,5 +1,4 @@
 import React, { useMemo } from "react";
-import "../styles/OrderServiceDetails.css";
 
 import OrderHourlyTariff
     from "./OrderHourlyTariff";

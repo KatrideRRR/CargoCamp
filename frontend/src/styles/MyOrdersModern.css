@@ -212,3 +212,10 @@ html .cc-my-order-card
         height: 17px;
     }
 }
+
+
+/* Compact page top */
+html .cc-my-orders-modern {
+    --app-top-gap: 6px;
+    padding-top: var(--app-page-top) !important;
+}

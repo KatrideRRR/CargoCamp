@@ -173,6 +173,10 @@ function createHarness({
             activeDispute = value;
         },
 
+        hasActiveDispute() {
+            return activeDispute;
+        },
+
         setHourlyAssignment(value) {
             hourlyAssignment = value;
         },
@@ -259,21 +263,16 @@ test(
         assert.equal(second.phase, "awaiting_review");
         assert.equal(h.corrections[2].roundNumber, 2);
 
-        // Открытый спор блокирует окончательную приёмку.
+        // Открытый спор не блокирует добровольную приёмку.
         h.setActiveDispute(true);
-
-        await assert.rejects(
-            review("accepted"),
-            { httpStatus: 409 }
-        );
 
         assert.equal(h.order.status, "active");
         assert.equal(h.corrections.length, 3);
 
-        // Спор урегулирован, заказчик принял исправления.
-        h.setActiveDispute(false);
-
         const accepted = await review("accepted");
+
+        // Приёмка не закрывает спор автоматически.
+        assert.equal(h.hasActiveDispute(), true);
 
         assert.equal(accepted.phase, "completed");
         assert.equal(accepted.completed, true);
