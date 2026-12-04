@@ -48,6 +48,25 @@ async function setFakeAuth(page, user = testUser) {
 
 async function setupStartPageMocks(page) {
 
+    // Активные заказы для счетчика нижнего меню.
+    await page.route(
+        "**/api/orders/active-orders",
+        async (route) => {
+            if (route.request().method() !== "GET") {
+                return route.fallback();
+            }
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    orders: [],
+                    notifications: [],
+                },
+            });
+        }
+    );
+
+
     /*
  * Яндекс.Карты.
  *

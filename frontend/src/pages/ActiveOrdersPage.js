@@ -55,6 +55,25 @@ import {
 
 const apiUrl = process.env.REACT_APP_API_URL;
 
+const DISPUTE_STATUS_LABELS = {
+    open: "Спор открыт",
+    in_review: "На рассмотрении",
+    waiting_creator: "Ждём ответ заказчика",
+    waiting_executor: "Ждём ответ исполнителя",
+    resolved: "Спор решён",
+    closed: "Спор закрыт",
+};
+
+const isFinishedDispute = dispute =>
+    ["resolved", "closed"].includes(dispute?.status);
+
+const getDisputeStatusLabel = dispute =>
+    dispute
+        ? DISPUTE_STATUS_LABELS[dispute.status] ||
+            "Статус уточняется"
+        : "Открыть спор";
+
+
 const hasDescription = (value) =>
     typeof value === "string" && value.trim().length > 0;
 
@@ -342,6 +361,16 @@ const ActiveOrdersPage = () => {
     const [orders, setOrders] = useState([]);
     const [expressOrders, setExpressOrders] = useState([]);
 
+    const [regularOrdersLoaded, setRegularOrdersLoaded] =
+        useState(false);
+
+    const [expressOrdersLoaded, setExpressOrdersLoaded] =
+        useState(false);
+
+    const [autoViewSelected, setAutoViewSelected] =
+        useState(false);
+
+
     const [regularOrderSheet, setRegularOrderSheet] = useState(null);
     const [activeConfirmation, setActiveConfirmation] = useState(null);
     const [confirmationBusy, setConfirmationBusy] = useState(false);
@@ -354,7 +383,7 @@ const ActiveOrdersPage = () => {
         if (view === "created") return "created";
         if (view === "performing") return "performing";
 
-        return "performing";
+        return "created";
     });
 
     useEffect(() => {
@@ -454,6 +483,10 @@ const ActiveOrdersPage = () => {
     const [disputeLoading, setDisputeLoading] = useState(false);
     const [orderDisputes, setOrderDisputes] = useState({});
 
+    const [disputeDetails, setDisputeDetails] =
+        useState(null);
+
+
     const [selectedDisputeOrderType, setSelectedDisputeOrderType] =
         useState("regular");
 
@@ -530,8 +563,8 @@ const ActiveOrdersPage = () => {
         }).catch(() => {
             if (!cancelled) {
                 setCompletionDocumentError(
-                    "Не удалось проверить электронные документы. " +
-                    "Вы можете завершить заказ без подписи."
+                    "Не удалось проверить документы. " +
+                    "Доступно завершение без подписи."
                 );
             }
         }).finally(() => {
@@ -1519,6 +1552,7 @@ const ActiveOrdersPage = () => {
             }
 
             setExpressOrders(Array.isArray(r.data.orders) ? r.data.orders : []);
+            setExpressOrdersLoaded(true);
         } catch (e) {
             console.error("Ошибка при загрузке express orders:", e?.response?.data || e.message);
         }
@@ -1590,6 +1624,7 @@ const ActiveOrdersPage = () => {
             });
 
             setOrders(filteredOrders);
+            setRegularOrdersLoaded(true);
 
 
             // подгрузим данные по спорам
@@ -1847,6 +1882,52 @@ const ActiveOrdersPage = () => {
         return isCreator && hasExecutor && isActive && isVisible;
     });
 
+    const hasPerformingOrders =
+        performingOrders.length > 0 ||
+        performingExpressOrders.length > 0;
+
+    useEffect(() => {
+        if (
+            autoViewSelected ||
+            !regularOrdersLoaded ||
+            !expressOrdersLoaded
+        ) {
+            return;
+        }
+
+        const params = new URLSearchParams(
+            activeLocation.search
+        );
+
+        const requestedView = params.get("view");
+
+        // Прямые переходы и уведомления имеют приоритет.
+        if (
+            requestedView === "created" ||
+            requestedView === "performing" ||
+            params.has("orderId") ||
+            params.has("sheet")
+        ) {
+            setAutoViewSelected(true);
+            return;
+        }
+
+        setActiveView(
+            hasPerformingOrders
+                ? "performing"
+                : "created"
+        );
+
+        setAutoViewSelected(true);
+
+    }, [
+        autoViewSelected,
+        regularOrdersLoaded,
+        expressOrdersLoaded,
+        hasPerformingOrders,
+        activeLocation.search,
+    ]);
+
     const targetOrderId = new URLSearchParams(window.location.search).get("orderId");
 
     const sortTargetOrderFirst = (list) => {
@@ -1951,7 +2032,10 @@ const ActiveOrdersPage = () => {
                                     <button
                                         className={`active-switch-btn ${activeView === "performing" ? "active" : ""}`}
                                         aria-pressed={activeView === "performing"}
-                                        onClick={() => setActiveView("performing")}
+                                        onClick={() => {
+                                            setAutoViewSelected(true);
+                                            setActiveView("performing");
+                                        }}
                                     >
                                         Я выполняю
                                     </button>
@@ -1959,7 +2043,10 @@ const ActiveOrdersPage = () => {
                                     <button
                                         className={`active-switch-btn ${activeView === "created" ? "active" : ""}`}
                                         aria-pressed={activeView === "created"}
-                                        onClick={() => setActiveView("created")}
+                                        onClick={() => {
+                                            setAutoViewSelected(true);
+                                            setActiveView("created");
+                                        }}
                                     >
                                         Мои заказы выполняют
                                     </button>
@@ -2043,15 +2130,7 @@ const ActiveOrdersPage = () => {
        </small>
                                                             </div>
 
-                                                            <div className="role-badge-row">
 
-
-                                                                {dispute && (
-                                                                    <div className={`dispute-status-badge dispute-status-${dispute.status}`}>
-                                                                        Спор: {dispute.status}
-                                                                    </div>
-                                                                )}
-                                                            </div>
 
                                                             {awaitingExecutorCompletion && (
                                                                 <div className="cc-completion-awaiting-executor">
@@ -2147,47 +2226,40 @@ const ActiveOrdersPage = () => {
                                                             </button>
                                                         )}
 
-                                                        {dispute ? (
-                                                            <button
-                                                                className="dispute-opened-button"
-                                                                onClick={async (e) => {
-                                                                    e.stopPropagation();
-                                                                    const currentDispute =
-                                                                        dispute ||
-                                                                        (
-                                                                            await fetchOrderDispute(
-                                                                                order.id,
-                                                                                "regular"
-                                                                            )
-                                                                        );
-                                                                    if (!currentDispute) {
-                                                                        return alert("Спор не найден");
-                                                                    }
+                                                        <button
+        type="button"
+        className={`dispute-button cc-dispute-state-${
+            dispute?.status || "none"
+        }`}
+        onClick={async (event) => {
+            event.stopPropagation();
 
-                                                                    alert(
-                                                                        `Спор уже открыт.\n\nСтатус: ${currentDispute.status}\nПричина: ${currentDispute.reason}${
-                                                                            currentDispute.description
-                                                                                ? `\nОписание: ${currentDispute.description}`
-                                                                                : ""
-                                                                        }`
-                                                                    );
-                                                                }}
-                                                            >
-                                                                <FaExclamationTriangle aria-hidden="true" />
-        <span>Спор открыт</span>
-                                                            </button>
-                                                        ) : (
-                                                            <button
-                                                                className="dispute-button"
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    openDisputeModal(order, "regular");
-                                                                }}
-                                                            >
-                                                                <FaExclamationTriangle aria-hidden="true" />
-        <span>Открыть спор</span>
-                                                            </button>
-                                                        )}
+            const currentDispute =
+                await fetchOrderDispute(
+                    order.id,
+                    "regular"
+                );
+
+            if (currentDispute || dispute) {
+                setDisputeDetails({
+                    order,
+                    dispute: currentDispute || dispute,
+                });
+            } else {
+                openDisputeModal(order, "regular");
+            }
+        }}
+    >
+        {isFinishedDispute(dispute) ? (
+            <FaCheck aria-hidden="true" />
+        ) : (
+            <FaExclamationTriangle aria-hidden="true" />
+        )}
+
+        <span>
+            {getDisputeStatusLabel(dispute)}
+        </span>
+    </button>
 
                                                         {isWaitingForOther ? (
                                                             <>
@@ -2699,6 +2771,61 @@ const ActiveOrdersPage = () => {
                     </div>
 
                     <BottomSheet
+                        open={Boolean(disputeDetails)}
+                        onClose={() => setDisputeDetails(null)}
+                        title={getDisputeStatusLabel(
+                            disputeDetails?.dispute
+                        )}
+                        className="cc-active-dispute-details-sheet"
+                    >
+                        {disputeDetails && (
+                            <div className="cc-dispute-details-content">
+                                <strong>
+                                    Заказ №{disputeDetails.order.id}
+                                </strong>
+
+                                {disputeDetails.dispute.reason && (
+                                    <div>
+                                        <small>Причина</small>
+                                        <p>{disputeDetails.dispute.reason}</p>
+                                    </div>
+                                )}
+
+                                {disputeDetails.dispute.description && (
+                                    <div>
+                                        <small>Описание</small>
+                                        <p>{disputeDetails.dispute.description}</p>
+                                    </div>
+                                )}
+
+                                {disputeDetails.dispute.resolution && (
+                                    <div className="cc-dispute-resolution">
+                                        <small>Решение администрации</small>
+                                        <p>{disputeDetails.dispute.resolution}</p>
+                                    </div>
+                                )}
+
+                                {isFinishedDispute(
+                                    disputeDetails.dispute
+                                ) && (
+                                    <Button
+                                        fullWidth
+                                        onClick={() => {
+                                            const order =
+                                                disputeDetails.order;
+
+                                            setDisputeDetails(null);
+                                            openDisputeModal(order, "regular");
+                                        }}
+                                    >
+                                        Открыть новый спор
+                                    </Button>
+                                )}
+                            </div>
+                        )}
+                    </BottomSheet>
+
+                    <BottomSheet
                         open={isDisputeModalOpen}
                         busy={disputeLoading}
                         fullHeight
@@ -2787,6 +2914,108 @@ const ActiveOrdersPage = () => {
                                 : "Завершение работы"
                         }
                         className="cc-active-completion-sheet"
+                        footer={completionModalOrder && (() => {
+
+                            const isCreator =
+                                Number(completionModalOrder.creatorId) ===
+                                Number(user?.id);
+
+                            const agreedHourly =
+                                hasHourlyAgreement(completionModalOrder);
+
+                            const frozenHourly =
+                                hasFrozenHourlySettlement(
+                                    completionModalOrder
+                                );
+
+                            const needsHourlyFreeze =
+                                agreedHourly &&
+                                !frozenHourly &&
+                                !isCreator;
+
+                            return (
+<div className="cc-completion-actions">
+
+                                        <Button
+                                            fullWidth
+                                            loading={completionSubmitting}
+                                            disabled={
+                                                completionSubmitting ||
+                                                completionDocumentLoading ||
+                                                (agreedHourly && !frozenHourly &&
+                                                    (
+                                                        isCreator ||
+                                                        !completionModalOrder.workStartedAt
+                                                    )) ||
+                                                (!needsHourlyFreeze && isCreator &&
+                                                    !completionQuality) ||
+                                                (isCreator &&
+                                                    completionQuality === "remarks" &&
+                                                    completionRemarks.trim().length < 10) ||
+                                                (!needsHourlyFreeze &&
+                                                    completionModalOrder.paymentType === "cash" &&
+                                                    !completionCashStatus) ||
+                                                (!needsHourlyFreeze &&
+                                                    completionCashStatus === "partial" &&
+                                                    !completionCashAmount.trim())
+                                            }
+                                            onClick={() => {
+                                                if (needsHourlyFreeze) {
+                                                    return freezeCompletionPrice();
+                                                }
+
+                                                return completeOrderRequest(
+                                                    completionElectronic &&
+                                                    (
+                                                        !isCreator ||
+                                                        completionQuality === "accepted"
+                                                    )
+                                                );
+                                            }}
+                                        >
+                                            {needsHourlyFreeze
+                                                ? "Завершить работу"
+                                                : isCreator
+                                                    ? completionQuality === "remarks"
+                                                        ? "Отправить замечания"
+                                                        : completionElectronic
+                                                            ? "Подписать и принять"
+                                                            : "Принять и завершить"
+                                                    : completionElectronic
+                                                        ? "Подписать и завершить"
+                                                        : "Завершить работу"}
+                                        </Button>
+
+                                        {completionElectronic &&
+                                            !needsHourlyFreeze &&
+                                            (
+                                                !isCreator ||
+                                                completionQuality === "accepted"
+                                            ) && (
+                                            <Button
+                                                fullWidth
+                                                variant="secondary"
+                                                disabled={
+                                                    completionSubmitting ||
+                                                    (completionModalOrder.paymentType === "cash" &&
+                                                        !completionCashStatus) ||
+                                                    (completionCashStatus === "partial" &&
+                                                        !completionCashAmount.trim())
+                                                }
+                                                onClick={() =>
+                                                    completeOrderRequest(false)
+                                                }
+                                            >
+                                                Завершить без подписи
+                                            </Button>
+                                        )}
+
+
+
+                                    </div>
+                            );
+                        })()}
+
 
                     >
 
@@ -3287,21 +3516,30 @@ const ActiveOrdersPage = () => {
         className="cc-completion-document-notice"
         role="note"
     >
-        Несогласованные изменения стоимости не применяются.
-        Неподписанные документы сохраняются.
-        Открытые споры не закрываются автоматически.
+        <strong>Условия завершения</strong>
+        <span>
+            Несогласованные изменения стоимости не применяются.
+            Неподписанные документы и открытые споры сохраняются.
+        </span>
     </div>
 
     {completionDocumentLoading && (
-                                        <small>
-                                            Проверяем электронные документы...
-                                        </small>
+                                        <div
+                                            className="cc-completion-document-notice"
+                                            role="status"
+                                        >
+                                            Проверяем электронные документы…
+                                        </div>
                                     )}
 
                                     {completionDocumentError && (
-                                        <small role="alert">
-                                            {completionDocumentError}
-                                        </small>
+                                        <div
+                                            className="cc-completion-document-notice cc-completion-document-error"
+                                            role="alert"
+                                        >
+                                            <strong>Электронные документы</strong>
+                                            <span>{completionDocumentError}</span>
+                                        </div>
                                     )}
 
                                     {completionElectronic &&
@@ -3313,94 +3551,7 @@ const ActiveOrdersPage = () => {
                                         </div>
                                     )}
 
-                                    <div className="cc-completion-actions">
 
-                                        <Button
-                                            fullWidth
-                                            loading={completionSubmitting}
-                                            disabled={
-                                                completionSubmitting ||
-                                                completionDocumentLoading ||
-                                                (agreedHourly && !frozenHourly &&
-                                                    (
-                                                        isCreator ||
-                                                        !completionModalOrder.workStartedAt
-                                                    )) ||
-                                                (!needsHourlyFreeze && isCreator &&
-                                                    !completionQuality) ||
-                                                (isCreator &&
-                                                    completionQuality === "remarks" &&
-                                                    completionRemarks.trim().length < 10) ||
-                                                (!needsHourlyFreeze &&
-                                                    completionModalOrder.paymentType === "cash" &&
-                                                    !completionCashStatus) ||
-                                                (!needsHourlyFreeze &&
-                                                    completionCashStatus === "partial" &&
-                                                    !completionCashAmount.trim())
-                                            }
-                                            onClick={() => {
-                                                if (needsHourlyFreeze) {
-                                                    return freezeCompletionPrice();
-                                                }
-
-                                                return completeOrderRequest(
-                                                    completionElectronic &&
-                                                    (
-                                                        !isCreator ||
-                                                        completionQuality === "accepted"
-                                                    )
-                                                );
-                                            }}
-                                        >
-                                            {needsHourlyFreeze
-                                                ? "Завершить работу"
-                                                : isCreator
-                                                    ? completionQuality === "remarks"
-                                                        ? "Отправить замечания"
-                                                        : completionElectronic
-                                                            ? "Подписать и принять"
-                                                            : "Принять и завершить"
-                                                    : completionElectronic
-                                                        ? "Подписать и завершить"
-                                                        : "Завершить работу"}
-                                        </Button>
-
-                                        {completionElectronic &&
-                                            !needsHourlyFreeze &&
-                                            (
-                                                !isCreator ||
-                                                completionQuality === "accepted"
-                                            ) && (
-                                            <Button
-                                                fullWidth
-                                                variant="secondary"
-                                                disabled={
-                                                    completionSubmitting ||
-                                                    (completionModalOrder.paymentType === "cash" &&
-                                                        !completionCashStatus) ||
-                                                    (completionCashStatus === "partial" &&
-                                                        !completionCashAmount.trim())
-                                                }
-                                                onClick={() =>
-                                                    completeOrderRequest(false)
-                                                }
-                                            >
-                                                Завершить без подписи
-                                            </Button>
-                                        )}
-
-                                        <Button
-                                            fullWidth
-                                            variant="secondary"
-                                            disabled={completionSubmitting}
-                                            onClick={() =>
-                                                setCompletionModalOrder(null)
-                                            }
-                                        >
-                                            Отмена
-                                        </Button>
-
-                                    </div>
                                 </div>
                             );
                         })()}

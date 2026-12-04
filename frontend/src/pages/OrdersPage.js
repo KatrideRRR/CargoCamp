@@ -25,6 +25,8 @@ import {
 } from "../components/ui";
 
 import "../styles/OrdersRedesign.css";
+import OrderCommissionLabel
+    from "../components/OrderCommissionLabel";
 import YandexMapModal from "../components/YandexMapModal";
 import ExpressRouteButtons from "../components/ExpressRouteButtons";
 import RegularAdvanceTimeField from "../components/RegularAdvanceTimeField";
@@ -1640,17 +1642,18 @@ const OrdersPage = () => {
                                                     {isSocialDiscountOrder && (
                                                         <span
                                                             className="badge badge-pensioner-order"
-                                                            title={
-                                                                `Комиссия исполнителя ` +
-                                                                `${commissionPreview.discountedRubles} ₽ ` +
-                                                                `вместо ${commissionPreview.baseRubles} ₽`
-                                                            }
-                                                        >
-        Льготный · −50% комиссии
+                                                            title="Заказ оформлен с социальной льготой"
+                    >
+        Льготная комиссия
     </span>
                                                     )}
 
 
+                                                    {order.is_highlighted && !order.is_recommended && (
+                                                        <span className="badge cc-order-highlighted">
+                                                            Выделенный
+                                                        </span>
+                                                    )}
                                                     {order.is_recommended && <span className="badge badge-priority">В приоритете</span>}
                                                     {order.taxi_courier && <span className="badge badge-courier">{courierBadgeText}</span>}
                                                     {Number.isFinite(order._distance) && (
@@ -1672,6 +1675,14 @@ const OrdersPage = () => {
                                                     <div className="pay-price">
                                                         {Number(order.proposedSum ?? 0).toLocaleString("ru-RU")} ₽
                                                     </div>
+
+                                                    {!isCreator && (
+                                                        <OrderCommissionLabel
+                                                            order={order}
+                                                            creator={creator}
+                                                            executorProfile={profile}
+                                                        />
+                                                    )}
                                                 </div>
                                             </div>
                                         </div>
@@ -1949,55 +1960,6 @@ const OrdersPage = () => {
             <div className="orders-shell">
                 <div className="orders-top glass">
                     <div className="orders-top-left">
-                        <div className="cc-orders-heading">
-                            <div className="orders-subtitle">
-                            Радиус: <b>{RADIUS_KM} км</b> •{" "}
-                            {useProfileProfessions && preferredCategoryIds.length
-                                ? "по вашим профессиям"
-                                : selectedCategory
-                                    ? categories.find(
-                                        category =>
-                                            String(category.id) ===
-                                            String(selectedCategory)
-                                    )?.name || "выбранная категория"
-                                    : "все категории"}{" "}
-                            • Найдено: <b>{visibleOrders.length}</b>
-                        </div>
-
-
-
-                            <div className="cc-orders-heading__actions">
-
-                                <button
-                                    type="button"
-                                    className="cc-orders-icon-button"
-                                    aria-label="Карта заказов"
-                                    onClick={handleOpenOrdersMap}
-                                >
-                                    <FaMapMarkedAlt
-                                        size={19}
-                                        aria-hidden="true"
-                                    />
-                                </button>
-
-                                <button
-                                    type="button"
-                                    className="cc-orders-icon-button"
-                                    aria-label="Фильтры"
-                                    onClick={() =>
-                                        setDrawerOpen(true)
-                                    }
-                                >
-                                    <FaSlidersH
-                                        size={19}
-                                        aria-hidden="true"
-                                    />
-                                </button>
-
-                            </div>
-                        </div>
-
-
                         <div className="cc-market-location">
 
                             <button
@@ -2063,6 +2025,55 @@ const OrdersPage = () => {
                                 </div>
                             )}
 
+                        </div>
+
+
+                        <div className="cc-orders-heading">
+                            <div className="orders-subtitle">
+                            Радиус: <b>{RADIUS_KM} км</b> •{" "}
+                            {useProfileProfessions && preferredCategoryIds.length
+                                ? "по вашим профессиям"
+                                : selectedCategory
+                                    ? categories.find(
+                                        category =>
+                                            String(category.id) ===
+                                            String(selectedCategory)
+                                    )?.name || "выбранная категория"
+                                    : "все категории"}{" "}
+                            • Найдено: <b>{visibleOrders.length}</b>
+                        </div>
+
+
+
+                            <div className="cc-orders-heading__actions">
+
+                                <button
+                                    type="button"
+                                    className="cc-orders-icon-button"
+                                    aria-label="Карта заказов"
+                                    onClick={handleOpenOrdersMap}
+                                >
+                                    <FaMapMarkedAlt
+                                        size={19}
+                                        aria-hidden="true"
+                                    />
+                                </button>
+
+                                <button
+                                    type="button"
+                                    className="cc-orders-icon-button"
+                                    aria-label="Фильтры"
+                                    onClick={() =>
+                                        setDrawerOpen(true)
+                                    }
+                                >
+                                    <FaSlidersH
+                                        size={19}
+                                        aria-hidden="true"
+                                    />
+                                </button>
+
+                            </div>
                         </div>
 
                         {(isGeolocationDenied || (!profile?.locationLat && !profile?.locationLng)) && (
@@ -2158,6 +2169,7 @@ const OrdersPage = () => {
             order={order}
             creator={creatorsInfo[order.creatorId] || {}}
             userId={userId}
+            executorProfile={profile}
             serviceName={buildServiceLine(order)}
             timing={
                 order.express
@@ -2589,6 +2601,12 @@ const OrdersPage = () => {
                         </span>
                     </div>
 
+                    <OrderCommissionLabel
+                        order={mapSelectedOrder}
+                        creator={creatorsInfo[mapSelectedOrder.creatorId] || {}}
+                        executorProfile={profile}
+                    />
+
                     <div className="cc-map-order-address">
                         {mapSelectedOrder.address || "Адрес не указан"}
                     </div>
@@ -2601,7 +2619,14 @@ const OrdersPage = () => {
 
                     {mapSelectedOrder.mapSocialDiscount && (
                         <span className="cc-map-order-social">
-                            Льготный заказ · −50% комиссии
+                            Льготная комиссия
+                        </span>
+                    )}
+
+                    {mapSelectedOrder.is_highlighted &&
+                        !mapSelectedOrder.is_recommended && (
+                        <span className="cc-map-order-highlighted">
+                            Выделенный
                         </span>
                     )}
 

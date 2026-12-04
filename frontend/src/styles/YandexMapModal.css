@@ -740,8 +740,12 @@ html .cc-marketplace-map-sheet
     background: #e2e4e8;
 }
 
-.cc-map-legend__priority {
+.cc-map-legend__highlighted {
     background: #eacb86;
+}
+
+.cc-map-legend__priority {
+    background: #9462d9;
 }
 
 .cc-map-legend__social {
@@ -1025,4 +1029,24 @@ html .cc-marketplace-map-sheet .cc-map-legend i {
     background: #9462d9;
     color: #ffffff;
     --pin-background: #9462d9;
+}
+
+
+/* Marketplace map preview — promotion colors */
+
+.cc-map-order-preview .cc-map-order-priority {
+    color: var(--cc-text);
+    background: transparent;
+    border-color: #9462d9;
+}
+
+.cc-map-order-preview .cc-map-order-highlighted {
+    align-self: flex-start;
+    padding: 6px 9px;
+    color: var(--cc-text);
+    background: transparent;
+    border: 1px solid #eacb86;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 650;
 }

@@ -2328,3 +2328,58 @@ html .cc-orders-redesign .cc-available-order__commission {
     color: #27854e;
     font-weight: 700;
 }
+
+
+/* Unified commission label */
+
+.cc-order-commission-label {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    color: var(--cc-muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.cc-order-commission-premium {
+    font-size: 11px;
+    font-weight: 650;
+    color: var(--cc-success, #27854e);
+}
+
+.cc-order-commission-discounted {
+    color: var(--cc-success, #27854e);
+    font-weight: 700;
+}
+
+html .cc-market-details-sheet .badge-priority {
+    color: var(--cc-text);
+    background: transparent;
+    border: 1px solid #9462d9;
+}
+
+html .cc-market-details-sheet .cc-order-highlighted {
+    color: var(--cc-text);
+    background: transparent;
+    border: 1px solid #eacb86;
+}
+
+html .cc-market-details-sheet .pay-box {
+    flex-wrap: wrap;
+}
+
+
+/* Marketplace location first */
+
+html .cc-orders-redesign .orders-top-left
+.cc-market-location {
+    margin-top: 0;
+    margin-bottom: 10px;
+}
+
+html .cc-orders-redesign .orders-top-left
+.cc-orders-heading {
+    margin-top: 0;
+    margin-bottom: 4px;
+}

@@ -65,3 +65,75 @@ export function getSocialCommissionPreview(order) {
             Math.round(baseKopecks / 2) / 100,
     };
 }
+
+
+export function hasActiveExecutorPremium(profile, now = Date.now()) {
+    const subscriptionType =
+        profile?.subscriptionType ??
+        profile?.subscription_type;
+
+    const subscriptionExpiresAt =
+        profile?.subscriptionExpiresAt ??
+        profile?.subscription_expires_at;
+
+    const expiration = subscriptionExpiresAt
+        ? new Date(subscriptionExpiresAt).getTime()
+        : NaN;
+
+    return (
+        subscriptionType === "premium" &&
+        Number.isFinite(expiration) &&
+        expiration > now
+    );
+}
+
+export function getExecutorCommissionPreview(
+    order,
+    creator,
+    executorProfile
+) {
+    if (!order || !executorProfile) {
+        return null;
+    }
+
+    const premiumActive =
+        hasActiveExecutorPremium(executorProfile);
+
+    const social =
+        orderHasSocialDiscount(order, creator);
+
+    const commission =
+        getSocialCommissionPreview(order);
+
+    if (!commission) {
+        return premiumActive
+            ? {
+                originalRubles: null,
+                amountRubles: 0,
+                premiumActive: true,
+                hasSocialDiscount: social,
+                hasDiscount: false,
+            }
+            : null;
+    }
+
+    const originalRubles =
+        order.express
+            ? commission.baseRubles
+            : 200;
+
+    const amountRubles =
+        premiumActive
+            ? 0
+            : social
+                ? commission.discountedRubles
+                : commission.baseRubles;
+
+    return {
+        originalRubles,
+        amountRubles,
+        premiumActive,
+        hasSocialDiscount: social,
+        hasDiscount: amountRubles < originalRubles,
+    };
+}

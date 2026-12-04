@@ -986,6 +986,11 @@ export default function YandexMapModal({
                         </span>
 
                         <span>
+                            <i className="cc-map-legend__highlighted" />
+                            Выделенные
+                        </span>
+
+                        <span>
                             <i className="cc-map-legend__priority" />
                             Приоритетные
                         </span>

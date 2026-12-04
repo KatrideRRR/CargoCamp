@@ -1,4 +1,5 @@
 import React from "react";
+import OrderCommissionLabel from "./OrderCommissionLabel";
 
 import {
     getOrderCardRoute,
@@ -49,6 +50,7 @@ export default function AvailableOrderCard({
                                                order,
                                                creator = {},
                                                userId,
+                                               executorProfile,
                                                serviceName,
                                                timing,
                                                onOpen,
@@ -80,24 +82,6 @@ export default function AvailableOrderCard({
     const hasSocialDiscount =
         commission !== null &&
         orderHasSocialDiscount(order, creator);
-
-    const commissionAmount = commission
-        ? hasSocialDiscount
-            ? commission.discountedRubles
-            : commission.baseRubles
-        : null;
-
-    const originalCommissionAmount =
-        commission === null
-            ? null
-            : isExpress
-                ? commission.baseRubles
-                : 200;
-
-    const hasCommissionDiscount =
-        commissionAmount !== null &&
-        originalCommissionAmount !== null &&
-        commissionAmount < originalCommissionAmount;
 
     const payment = {
         cash: {
@@ -202,26 +186,13 @@ export default function AvailableOrderCard({
                             : formatOrderDisplayPrice(order)}
                     </strong>
 
-                    {!isCreator &&
-                        commissionAmount !== null && (
-                            <span className="cc-available-order__commission">
-
-                                Комиссия{" "}
-                                {hasCommissionDiscount && (
-                                    <del className="cc-order-commission-original">
-                                        {formatMoney(originalCommissionAmount)}
-                                    </del>
-                                )}
-                                <strong className={
-                                    hasCommissionDiscount
-                                        ? "cc-order-commission-discounted"
-                                        : "cc-order-commission-current"
-                                }>
-                                    {formatMoney(commissionAmount)}
-                                </strong>
-
-                            </span>
-                        )}
+                    {!isCreator && (
+                        <OrderCommissionLabel
+                            order={order}
+                            creator={creator}
+                            executorProfile={executorProfile}
+                        />
+                    )}
 
                 </div>
 
@@ -238,13 +209,9 @@ export default function AvailableOrderCard({
                 {hasSocialDiscount && (
                     <span
                         className="badge badge-pensioner-order"
-                        title={
-                            `Комиссия исполнителя ` +
-                            `${commission.discountedRubles} ₽ ` +
-                            `вместо ${commission.baseRubles} ₽`
-                        }
+                        title="Заказ оформлен с социальной льготой"
                     >
-                        Льготная комиссия · −50%
+                        Льготная комиссия
                     </span>
                 )}
 
