@@ -820,3 +820,215 @@ html .cc-history-review-sheet
     background: var(--cc-danger-soft);
     border-radius: 10px;
 }
+
+
+/* Compact order history archive */
+
+html .oh-page.cc-history-modern .oh-header {
+    padding: 2px 0 12px;
+}
+
+html .oh-page.cc-history-modern .oh-title {
+    font-size: 19px;
+    font-weight: 650;
+}
+
+html .oh-page.cc-history-modern .oh-list {
+    gap: 7px;
+    margin-top: 0;
+}
+
+html .oh-page.cc-history-modern .oh-list > .oh-card {
+    display: block;
+    padding: 0;
+    min-height: 0;
+    min-width: 0;
+    border-radius: 15px;
+    background: var(--cc-surface-soft);
+    border: 1px solid var(--cc-border);
+    box-shadow: none;
+}
+
+.cc-history-compact-button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+    min-height: 77px;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: var(--cc-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.cc-history-compact-button:active {
+    background: var(--cc-surface);
+}
+
+.cc-history-compact-button:focus-visible {
+    outline: 2px solid var(--cc-primary);
+    outline-offset: -2px;
+}
+
+.cc-history-compact-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 37px;
+    width: 37px;
+    height: 37px;
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+    background: var(--cc-surface);
+    color: var(--cc-muted);
+    font-size: 18px;
+}
+
+.cc-history-compact-main {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    gap: 4px;
+    min-width: 0;
+}
+
+.cc-history-compact-number {
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.cc-history-compact-description {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    color: var(--cc-text);
+}
+
+.cc-history-compact-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    color: var(--cc-muted);
+    font-size: 10px;
+    line-height: 1.3;
+}
+
+.cc-history-meta-dot {
+    opacity: .7;
+}
+
+.cc-history-compact-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex: 0 0 auto;
+    gap: 7px;
+    color: var(--cc-muted);
+}
+
+.cc-history-compact-right strong {
+    color: var(--cc-text);
+    font-size: 13px;
+    font-weight: 650;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+
+/* History order details sheet */
+
+html .cc-history-order-sheet .cc-history-detail-theme {
+    min-height: 0 !important;
+    height: auto !important;
+    width: 100%;
+    max-width: none;
+    padding: 0 !important;
+    margin: 0;
+    overflow: visible;
+    background: transparent;
+}
+
+.cc-history-detail-content {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    width: 100%;
+    padding-bottom: 12px;
+}
+
+.cc-history-detail-role {
+    font-size: 13px;
+    color: var(--cc-muted);
+    font-weight: 600;
+}
+
+html .cc-history-order-sheet .oh-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 0;
+}
+
+html .cc-history-order-sheet .oh-desc {
+    display: block;
+    overflow: visible;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    -webkit-line-clamp: unset;
+    max-height: none;
+}
+
+html .cc-history-order-sheet .oh-grid {
+    margin: 0;
+}
+
+html .cc-history-order-sheet .oh-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+html .cc-history-order-sheet .oh-actions > button {
+    width: 100%;
+    min-height: 46px;
+}
+
+html .cc-history-order-sheet .cc-history-documents {
+    margin: 0;
+}
+
+@media (max-width: 360px) {
+    .cc-history-compact-button {
+        gap: 7px;
+        padding: 9px;
+    }
+
+    .cc-history-compact-icon {
+        flex-basis: 31px;
+        width: 31px;
+        height: 31px;
+        font-size: 15px;
+    }
+
+    .cc-history-compact-right {
+        gap: 3px;
+    }
+
+    .cc-history-compact-right strong {
+        font-size: 12px;
+    }
+}

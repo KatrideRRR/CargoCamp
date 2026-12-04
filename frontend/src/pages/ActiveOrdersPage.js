@@ -3856,6 +3856,7 @@ const ActiveOrdersPage = () => {
                         isOpen={isModalOpen}
                         onRequestClose={closeModal}
                         contentLabel="Full Image Modal"
+                        portalClassName="cc-active-image-portal"
                         className="custom-modal"
                         overlayClassName="custom-modal-overlay cc-active-image-overlay"
                         style={{

@@ -3443,3 +3443,36 @@ html .cc-active-completion-sheet
     width: 100%;
     min-height: 48px;
 }
+
+
+/* Active order photo viewer layer */
+
+html body .cc-active-image-portal {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2147483647 !important;
+    pointer-events: none;
+}
+
+html body .cc-active-image-portal
+.cc-active-image-overlay {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2147483647 !important;
+    pointer-events: auto !important;
+}
+
+html body .cc-active-image-portal
+.custom-modal {
+    pointer-events: auto !important;
+}
+
+html body .cc-active-image-portal
+.custom-close-button,
+
+html body .cc-active-image-portal
+.custom-nav-button {
+    pointer-events: auto !important;
+    position: relative;
+    z-index: 10;
+}

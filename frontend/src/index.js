@@ -60,7 +60,6 @@ const ChatPage = lazy(() => import('./pages/ChatPage'));
 const UserReviewsPage = lazy(() => import('./pages/UserReviewsPage'));
 const OrderHistoryPage = lazy(() => import('./pages/OrderHistoryPage'));
 const OrderPage = lazy(() => import('./pages/OrderPage'));
-const UserOrdersPage = lazy(() => import('./pages/UserOrdersPage'));
 const MyOrdersPage = lazy(() => import('./pages/MyOrdersPage'));
 const StartPage = lazy(() => import('./pages/StartPage'));
 const CreateExpressOrder = lazy(() => import('./pages/CreateExpressOrder'));
@@ -612,7 +611,6 @@ function App() {
                             <Route path="/messages/:orderType/:orderId" element={<ChatPage />} />
                             <Route path="/order/:id" element={<OrderPage />} />
                             <Route path="/express-order/:id" element={<OrderPage />} />
-                            <Route path="/user-orders/:userId" element={<UserOrdersPage />} />
                             <Route path="/my-orders/:userId" element={<MyOrdersPage />} />
                             <Route path="/express" element={<CreateExpressOrder />} />
                             <Route path="/services" element={<ServiceInfoPage />} />

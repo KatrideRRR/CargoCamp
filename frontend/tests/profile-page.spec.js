@@ -286,6 +286,21 @@ async function setupProfileMocks(page, options = {}) {
         });
     });
 
+    await page.route(
+        "**/api/orders/active-orders",
+        async (route) => {
+            expect(route.request().method()).toBe("GET");
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    orders: [],
+                    notifications: [],
+                },
+            });
+        }
+    );
+
     await page.route("**/api/orders/me/status", async (route) => {
         await route.fulfill({
             status: 200,
@@ -520,12 +535,23 @@ async function openBenefitsSheet(page) {
 }
 
 async function expectProfileLoaded(page) {
+    const profilePage = page.locator(".profile-page");
+
+    await expect(profilePage).toBeVisible();
+
     await expect(
-        page.getByRole("heading", {
-            name: "Профиль",
-            exact: true,
-        })
+        profilePage.locator(".profile-shell")
     ).toBeVisible();
+
+    const account = profilePage.locator(
+        ".cc-profile-account"
+    );
+
+    await expect(account).toBeVisible();
+
+    await expect(
+        account.locator(".cc-profile-account__info h2")
+    ).toHaveText(/\S+/);
 }
 
 test.describe("ProfilePage", () => {
@@ -537,6 +563,13 @@ test.describe("ProfilePage", () => {
         "отображает страницу профиля",
         async ({ page }) => {
             await expectProfileLoaded(page);
+
+            await expect(
+                page.getByRole("heading", {
+                    name: "Профиль",
+                    exact: true,
+                })
+            ).toHaveCount(0);
 
             await expect(
                 page.locator(".profile-page")

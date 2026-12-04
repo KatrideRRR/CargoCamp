@@ -417,42 +417,71 @@ async function openCreateOrderPage(page, options = {}) {
 }
 
 async function goToOrderStep(page, step) {
-    const parameters = page.getByRole("dialog", {
-        name: "Параметры заказа",
-        exact: true,
-    });
-
-    if (await parameters.isVisible()) {
-        await backToOrder(page);
-    }
-
-    const photos = page.getByRole("dialog", {
-        name: "Фотографии заказа",
-        exact: true,
-    });
-
-    if (await photos.isVisible()) {
-        await backToOrder(page);
-    }
-
     const dialog = page.getByRole("dialog", {
         name: "Создать заказ",
         exact: true,
     });
 
-    await dialog.getByRole("button", {
-        name: new RegExp(
-            `^Шаг ${step}:`
-        ),
-    }).click();
+    const currentStep = dialog.locator(
+        `[data-order-step="${step}"]`
+    );
 
-    await expect(
-        dialog.locator(
-            `[data-order-step="${step}"]`
-        )
-    ).toBeVisible();
+    if (!(await currentStep.isVisible())) {
+        await dialog.getByRole("button", {
+            name: new RegExp(`^Шаг ${step}:`),
+        }).click();
+    }
+
+    await expect(currentStep).toBeVisible();
 
     return dialog;
+}
+
+
+async function confirmPromotionPayment(
+    page,
+    amount,
+    provider = "yookassa"
+) {
+    await clickCreateOrderButton(page);
+
+    const payment = page.getByRole("dialog", {
+        name: "Оплата продвижения",
+        exact: true,
+    });
+
+    await expect(payment).toBeVisible();
+
+    const providerButton = payment.getByRole("button", {
+        name: provider === "tbank"
+            ? /Т-Банк/
+            : /ЮKassa/,
+    });
+
+    await expect(providerButton).toBeVisible();
+
+    if (
+        await providerButton.getAttribute("aria-pressed")
+        !== "true"
+    ) {
+        await providerButton.click();
+    }
+
+    await expect(providerButton).toHaveAttribute(
+        "aria-pressed",
+        "true"
+    );
+
+    const pay = payment.getByRole("button", {
+        name: `Оплатить ${amount} ₽`,
+        exact: true,
+    });
+
+    await expect(pay).toBeEnabled();
+
+    await pay.click({
+        noWaitAfter: true,
+    });
 }
 
 async function clickCreateOrderButton(page) {
@@ -489,13 +518,16 @@ async function clickAddressCard(page) {
 async function clickAsapToggle(page) {
     await goToOrderStep(page, 2);
 
-    const button = page.locator(
-        ".timeChip .toggle"
-    );
+    const toggle = page.getByRole("switch", {
+        name: "Как можно скорее",
+        exact: true,
+    });
 
-    await expect(button).toBeVisible();
-
-    await button.click();
+    if (await toggle.isChecked()) {
+        await toggle.uncheck();
+    } else {
+        await toggle.check();
+    }
 }
 
 async function selectTestService(
@@ -505,7 +537,7 @@ async function selectTestService(
 ) {
     await goToOrderStep(page, 1);
     const search = page.getByRole("textbox", {
-        name: "Поиск услуги",
+        name: "Что нужно сделать?",
     });
 
     await search.fill(description);
@@ -529,43 +561,46 @@ async function selectTestService(
 
 
 async function openOrderParameters(page) {
-    await goToOrderStep(page, 2);
-    await page.getByRole("button", {
-        name: /^Параметры заказа/,
-    }).click();
+    await goToOrderStep(page, 1);
 
     await expect(
-        page.getByRole("dialog", {
-            name: "Параметры заказа",
-            exact: true,
-        })
+        page.locator("#order-service-search")
     ).toBeVisible();
 }
 
 async function openOrderPhotos(page) {
-    await page.getByRole("button", {
-        name: /^Фотографии/,
-    }).click();
+    await goToOrderStep(page, 1);
 
     await expect(
-        page.getByRole("dialog", {
-            name: "Фотографии заказа",
-            exact: true,
-        })
-    ).toBeVisible();
+        page.locator('input[aria-label="Добавить фотографии"]')
+    ).toHaveCount(1);
 }
 
 async function backToOrder(page) {
-    await page.getByRole("button", {
-        name: "Назад к заказу",
-        exact: true,
-    }).click();
-
     await expect(
         page.getByRole("dialog", {
             name: "Создать заказ",
             exact: true,
         })
+    ).toBeVisible();
+}
+
+
+async function openPromotionOptions(page) {
+    await goToOrderStep(page, 4);
+
+    const details = page.locator(
+        ".cc-publication-promotion"
+    );
+
+    await expect(details).toBeVisible();
+
+    if ((await details.getAttribute("open")) === null) {
+        await details.locator("summary").click();
+    }
+
+    await expect(
+        details.locator(".promoOptions")
     ).toBeVisible();
 }
 
@@ -643,9 +678,9 @@ test.describe("CreateOrderPage", () => {
                 })
             ).toBeVisible();
 
-            await page.locator(
-                "#order-service-search"
-            ).fill(
+            await selectTestService(
+                page,
+                "Перевозка мебели",
                 "Проверка формы на мобильном экране"
             );
 
@@ -707,7 +742,7 @@ test.describe("CreateOrderPage", () => {
 
             await expect(
                 dialog.getByRole("textbox", {
-                    name: "Поиск услуги",
+                    name: "Что нужно сделать?",
                 })
             ).toBeVisible();
 
@@ -723,7 +758,7 @@ test.describe("CreateOrderPage", () => {
                 )
             ).toHaveAttribute(
                 "placeholder",
-                "Например, заменить кран на кухне"
+                "Напишите, что нужно сделать…"
             );
 
             await expect(
@@ -748,11 +783,13 @@ test.describe("CreateOrderPage", () => {
                 )
             ).toBeVisible();
 
-            await expect(
-                dialog.locator(".totalAmount")
-            ).toHaveText("0 ₽");
+
 
             await goToOrderStep(page, 4);
+
+            await expect(
+                dialog.locator(".cc-publication-total > strong")
+            ).toHaveText("0 ₽");
 
             await expect(
                 dialog.getByRole("button", {
@@ -798,7 +835,7 @@ test.describe("CreateOrderPage", () => {
             const next = dialog.getByRole(
                 "button",
                 {
-                    name: "Далее",
+                    name: "Продолжить",
                     exact: true,
                 }
             );
@@ -831,7 +868,7 @@ test.describe("CreateOrderPage", () => {
 
             await expect(dialog)
                 .toContainText(
-                    "Симферополь"
+                    "Пушкина"
                 );
 
             await expect(dialog)
@@ -858,10 +895,13 @@ test.describe("CreateOrderPage", () => {
                     "Перевозка мебели"
                 );
 
-            await expect(dialog)
-                .toContainText(
-                    "мебель"
-                );
+            await goToOrderStep(page, 1);
+
+            await expect(
+                page.locator("#order-service-search")
+            ).toHaveValue("мебель");
+
+            await goToOrderStep(page, 4);
 
             await expect(
                 dialog.getByRole("button", {
@@ -918,7 +958,7 @@ test.describe("CreateOrderPage", () => {
                 await goToOrderStep(page, 4);
 
             await dialog.getByRole("button", {
-                name: "Изменить: Услуга и описание",
+                name: "Изменить: Услуга",
                 exact: true,
             }).click();
 
@@ -936,10 +976,15 @@ test.describe("CreateOrderPage", () => {
 
             await goToOrderStep(page, 4);
 
-            await expect(dialog)
-                .toContainText(
-                    "Обновлённое описание"
-                );
+            await goToOrderStep(page, 1);
+
+            await expect(
+                page.locator("#order-service-search")
+            ).toHaveValue(
+                "Обновлённое описание: перевозка мебели"
+            );
+
+            await goToOrderStep(page, 4);
 
             await expect(dialog)
                 .toContainText(
@@ -993,10 +1038,9 @@ test.describe("CreateOrderPage", () => {
         async ({ page }) => {
             await openOrderPhotos(page);
 
-            const input = page.getByRole("dialog", {
-                name: "Фотографии заказа",
-                exact: true,
-            }).locator('input[type="file"]');
+            const input = page.locator(
+                'input[aria-label="Добавить фотографии"]'
+            );
 
             await expect(input).toHaveCount(1);
 
@@ -1028,11 +1072,11 @@ test.describe("CreateOrderPage", () => {
     test("загружает адрес из профиля", async ({ page }) => {
         await goToOrderStep(page, 2);
 
-        await expect(page.getByText("Указан")).toBeVisible({
+        await expect(page.getByText("Адрес заказа", { exact: true })).toBeVisible({
             timeout: 10000,
         });
 
-        await expect(page.getByText("Симферополь, улица Пушкина, 1")).toBeVisible();
+        await expect(page.locator(".miniSub").filter({ hasText: /Пушкина.*1/ })).toBeVisible();
     });
 
     test("открывает и закрывает блок адреса", async ({ page }) => {
@@ -1059,14 +1103,28 @@ test.describe("CreateOrderPage", () => {
         await page.locator(".suggestions li").first().click();
 
         await expect(addressInput).toHaveValue(
-            "Россия, Республика Крым, Симферополь, улица Киевская, 10"
+            "Симферополь, улица Киевская, 10"
         );
+
+        const confirm = page.getByRole("button", {
+            name: "Подтвердить адрес",
+            exact: true,
+        });
+
+        await expect(confirm).toBeEnabled();
+        await confirm.click();
+
+        await expect(addressInput).not.toBeVisible();
+
+        await expect(
+            page.locator(".miniSub")
+        ).toContainText(/Киевская.*10/);
     });
 
     test("переключает адрес в ручной режим", async ({ page }) => {
         await clickAddressCard(page);
 
-        await page.getByRole("button", { name: "Нет" }).click();
+        await page.getByRole("button", { name: "Изменить" }).click();
 
         await expect(page.getByRole("button", { name: "На карте" })).toBeVisible();
         await expect(page.getByRole("button", { name: "GPS" })).toBeVisible();
@@ -1079,20 +1137,33 @@ test.describe("CreateOrderPage", () => {
 
         await clickAsapToggle(page);
 
-        await expect(page.locator(".timeChipValue")).toHaveText("Ко времени");
-        await expect(page.getByPlaceholder("Выберите дату и время")).toBeVisible();
+        await expect(page.locator(".cc-task-time-tile > strong")).toHaveText("Ко времени");
+        await expect(
+            page.locator('.cc-task-date-card input[type="date"]')
+        ).toBeVisible();
+
+        await expect(
+            page.locator('.cc-task-date-card input[type="time"]')
+        ).toBeVisible();
+
+        await expect(
+            page.getByRole("button", {
+                name: "Подтвердить время",
+                exact: true,
+            })
+        ).toBeEnabled();
 
         await clickAsapToggle(page);
 
-        await expect(page.locator(".timeChipValue")).toHaveText("Как можно скорее");
-        await expect(page.getByPlaceholder("Выберите дату и время")).not.toBeVisible();
+        await expect(page.locator(".cc-task-time-tile > strong")).toHaveText("Как можно скорее");
+        await expect(page.locator('.cc-task-date-card input[type="date"]')).not.toBeVisible();
     });
 
     test(
         "поиск услуг скрывает Такси и Курьер",
         async ({ page }) => {
             const search = page.getByRole("textbox", {
-                name: "Поиск услуги",
+                name: "Что нужно сделать?",
             });
 
             await search.fill("мебель");
@@ -1305,10 +1376,10 @@ test.describe("CreateOrderPage", () => {
     test(
         "при выбранном продвижении показывает сумму к оплате",
         async ({ page }) => {
-        await goToOrderStep(page, 3);
+        await openPromotionOptions(page);
 
             const highlight = page
-                .locator(".promoBox .promoOption")
+                .locator(".promoOptions .promoOption")
                 .filter({
                     hasText: "Выделить цветом",
                 });
@@ -1316,7 +1387,7 @@ test.describe("CreateOrderPage", () => {
             await expect(highlight).toBeVisible();
 
             await expect(
-                page.locator(".totalAmount")
+                page.locator(".cc-publication-total > strong")
             ).toHaveText("0 ₽");
 
             await highlight.click();
@@ -1326,7 +1397,7 @@ test.describe("CreateOrderPage", () => {
             ).toBeChecked();
 
             await expect(
-                page.locator(".totalAmount")
+                page.locator(".cc-publication-total > strong")
             ).toHaveText("50 ₽");
 
             // Повторное нажатие отключает продвижение.
@@ -1337,16 +1408,16 @@ test.describe("CreateOrderPage", () => {
             ).not.toBeChecked();
 
             await expect(
-                page.locator(".totalAmount")
+                page.locator(".cc-publication-total > strong")
             ).toHaveText("0 ₽");
         }
     );
 
     test("создаёт заказ с продвижением и открывает ссылку оплаты", async ({ page }) => {
-        await goToOrderStep(page, 3);
+        await openPromotionOptions(page);
 
         const highlight = page
-            .locator(".promoBox .promoOption")
+            .locator(".promoOptions .promoOption")
             .filter({
                 hasText: "Выделить цветом",
             });
@@ -1381,12 +1452,12 @@ test.describe("CreateOrderPage", () => {
         ).toBeChecked();
 
         await expect(
-            page.locator(".totalAmount")
+            page.locator(".cc-publication-total > strong")
         ).toHaveText("50 ₽");
 
         await fillRequiredOrderFields(page);
 
-        await clickCreateOrderButton(page);
+        await confirmPromotionPayment(page, 50, "yookassa");
 
         await expect
             .poll(() => promotionPaymentRequest, {
@@ -1422,7 +1493,7 @@ test.describe("CreateOrderPage", () => {
             buffer: Buffer.from(tinyPngBase64, "base64"),
         });
 
-        await expect(page.getByText("Фото 1")).toBeVisible({
+        await expect(page.getByAltText("Фото 1")).toBeVisible({
             timeout: 15000,
         });
     });
@@ -1542,7 +1613,7 @@ async function selectDynamicTestService(page) {
     const search = page.getByRole(
         "textbox",
         {
-            name: "Поиск услуги",
+            name: "Что нужно сделать?",
         }
     );
 
@@ -1566,7 +1637,7 @@ async function selectDynamicTestService(page) {
         "Ремонт сантехники"
     );
 
-    await openOrderParameters(page);
+    await goToOrderStep(page, 2);
 
     await expect(
         page.locator(".dynamicServiceFields")
@@ -1613,9 +1684,7 @@ async function fillDynamicTestFields(
         .locator("#order-proposed-sum")
         .fill(amount);
 
-    await goToOrderStep(page, 1);
-
-    await openOrderParameters(page);
+    await goToOrderStep(page, 2);
 }
 
 /**
@@ -1910,17 +1979,17 @@ test.describe(
                 await goToOrderStep(page, 3);
 
                 await expect(
-                    page.locator(".recommendedPriceCard")
+                    page.locator(".cc-budget-card".concat(":has(.cc-budget-range)"))
                 ).toBeVisible();
 
                 await expect(
-                    page.locator(".recommendedPriceRange")
+                    page.locator(".cc-budget-range")
                 ).toContainText(
                     /1[\s\u00a0]?300/
                 );
 
                 await expect(
-                    page.locator(".recommendedPriceRange")
+                    page.locator(".cc-budget-range")
                 ).toContainText(
                     /1[\s\u00a0]?500/
                 );
@@ -1928,7 +1997,7 @@ test.describe(
                 await page.getByRole(
                     "button",
                     {
-                        name: "Указать эту сумму",
+                        name: /Использовать рекомендацию|Рекомендация применена/,
                     }
                 ).click();
 
@@ -1945,10 +2014,10 @@ test.describe(
         test(
             "выбирает Т-Банк и создаёт платёж через его API",
             async ({ page }) => {
-        await goToOrderStep(page, 3);
+        await openPromotionOptions(page);
 
                 const highlight = page
-                    .locator(".promoBox .promoOption")
+                    .locator(".promoOptions .promoOption")
                     .filter({
                         hasText: "Выделить цветом",
                     });
@@ -1956,24 +2025,10 @@ test.describe(
                 await highlight.click();
 
                 await expect(
-                    page.locator(".totalAmount")
+                    page.locator(".cc-publication-total > strong")
                 ).toHaveText("50 ₽");
 
-                const tbankButton = page.getByRole(
-                    "button",
-                    {
-                        name: /Т-Банк/,
-                    }
-                );
 
-                await tbankButton.click();
-
-                await expect(
-                    tbankButton
-                ).toHaveAttribute(
-                    "aria-pressed",
-                    "true"
-                );
 
                 const paymentNavigation =
                     await mockPaymentNavigation(page);
@@ -2013,7 +2068,7 @@ test.describe(
 
                 await fillRequiredOrderFields(page);
 
-                await clickCreateOrderButton(page);
+                await confirmPromotionPayment(page, 50, "tbank");
 
                 await expect.poll(
                     () => tbankRequest
@@ -2052,7 +2107,23 @@ test.describe(
         test(
             "после успешной оплаты сохранённой картой открывает заказы",
             async ({ page }) => {
-        await goToOrderStep(page, 3);
+        await openPromotionOptions(page);
+
+                await page.route(
+                    "**/api/auth/profile",
+                    async (route) => {
+                        await route.fulfill({
+                            status: 200,
+                            json: {
+                                ...testUser,
+                                ...profileLocation,
+                                debt: 0,
+                                yookassaPaymentMethodId:
+                                    "mock-saved-card",
+                            },
+                        });
+                    }
+                );
 
                 let paymentRequests = 0;
 
@@ -2060,6 +2131,13 @@ test.describe(
                     "**/api/payments/order/promotion/create",
                     async (route) => {
                         paymentRequests++;
+
+                        expect(
+                            route.request().postDataJSON()
+                        ).toEqual({
+                            orderId: 777,
+                            paymentMode: "saved",
+                        });
 
                         await route.fulfill({
                             status: 200,
@@ -2086,7 +2164,7 @@ test.describe(
                 );
 
                 await page
-                    .locator(".promoBox .promoOption")
+                    .locator(".promoOptions .promoOption")
                     .filter({
                         hasText: "Выделить цветом",
                     })
@@ -2120,7 +2198,7 @@ test.describe(
         test(
             "при отказе банка сохраняет заказ и предлагает повторную оплату",
             async ({ page }) => {
-        await goToOrderStep(page, 3);
+        await openPromotionOptions(page);
 
                 let paymentRequests = 0;
                 let paymentBody = null;
@@ -2167,7 +2245,7 @@ test.describe(
                 );
 
                 await page
-                    .locator(".promoBox .promoOption")
+                    .locator(".promoOptions .promoOption")
                     .filter({
                         hasText: "Выделить цветом",
                     })
@@ -2175,7 +2253,7 @@ test.describe(
 
                 await fillRequiredOrderFields(page);
 
-                await clickCreateOrderButton(page);
+                await confirmPromotionPayment(page, 50, "yookassa");
 
                 await expect(page).toHaveURL(
                     /\/my-orders\/1(?:\?|$)/
@@ -2194,6 +2272,7 @@ test.describe(
 
                 expect(paymentBody).toEqual({
                     orderId: 777,
+                    paymentMode: "redirect",
                 });
 
                 await expect(page).not.toHaveURL(
@@ -2235,27 +2314,30 @@ test.describe(
         });
 
         test("в релизе доступна только прямая оплата", async ({ page }) => {
-        await goToOrderStep(page, 3);
+            await fillRequiredOrderFields(page);
+            await goToOrderStep(page, 4);
 
-            const cash = page.locator(
-                'input[name="paymentType"][value="cash"]'
+            await expect(
+                page.locator(
+                    'input[name="paymentType"][value="guarantee"]'
+                )
+            ).toHaveCount(0);
+
+            await expect(
+                page.locator(".cc-publication-price")
+            ).toContainText(
+                "Оплата напрямую исполнителю"
             );
-
-            const guarantee = page.locator(
-                'input[name="paymentType"][value="guarantee"]'
-            );
-
-            await expect(cash).toBeChecked();
-            await expect(guarantee).toHaveCount(0);
 
             await expect(
                 page.getByText("Предварительный расчёт гарантии")
             ).toHaveCount(0);
 
-            await goToOrderStep(page, 4);
-
             await expect(
-                page.getByRole("button", { name: /^Создать заказ$/ })
+                page.getByRole("button", {
+                    name: "Создать заказ",
+                    exact: true,
+                })
             ).toBeEnabled();
         });
 
@@ -2414,7 +2496,7 @@ test.describe(
                 await clickAsapToggle(page);
 
                 await expect(
-                    page.locator(".timeChipValue")
+                    page.locator(".cc-task-time-tile > strong")
                 ).toHaveText("Ко времени");
 
                 await clickCreateOrderButton(page);
@@ -2445,7 +2527,7 @@ test.describe(
         test(
             "суммирует три продвижения и отправляет их в платёж",
             async ({ page }) => {
-        await goToOrderStep(page, 3);
+        await openPromotionOptions(page);
 
                 const promotionNames = [
                     "Выделить цветом",
@@ -2455,7 +2537,7 @@ test.describe(
 
                 for (const name of promotionNames) {
                     const option = page
-                        .locator(".promoBox .promoOption")
+                        .locator(".promoOptions .promoOption")
                         .filter({ hasText: name });
 
                     await option.click();
@@ -2466,7 +2548,7 @@ test.describe(
                 }
 
                 await expect(
-                    page.locator(".totalAmount")
+                    page.locator(".cc-publication-total > strong")
                 ).toHaveText("300 ₽");
 
                 let createRequest = null;
@@ -2509,7 +2591,7 @@ test.describe(
 
                 await fillRequiredOrderFields(page);
 
-                await clickCreateOrderButton(page);
+                await confirmPromotionPayment(page, 300, "yookassa");
 
                 await expect.poll(
                     () => createRequest
@@ -2527,6 +2609,7 @@ test.describe(
                     () => paymentBody
                 ).toEqual({
                     orderId: 777,
+                    paymentMode: "redirect",
                 });
 
                 await expect(page).toHaveURL(
