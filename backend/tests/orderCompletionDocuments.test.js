@@ -346,33 +346,28 @@ function createHarness({
     };
 }
 
-test("старый заказ создаёт обычный PDF с согласованной стоимостью", async () => {
+test("обычный заказ без подписанного договора не получает электронный акт", async () => {
     const h = createHarness();
 
-    const result =
-        await h.request();
+    const result = await h.request();
 
     assert.equal(result.statusCode, 200);
     assert.equal(result.body.success, true);
+    assert.equal(result.body.act, null);
 
-    assert.equal(h.calls.pdf.length, 1);
+    assert.equal(h.calls.verifiedAct.length, 0);
+    assert.equal(h.calls.pdf.length, 0);
+    assert.equal(h.calls.link.length, 0);
+    assert.equal(h.calls.updates.length, 0);
 
     assert.equal(
-        h.calls.pdf[0].data.price,
-        3800
+        h.order.finalPriceKopecks,
+        380000
     );
-
-    assert.equal(h.calls.link.length, 1);
-    assert.equal(h.calls.remove.length, 1);
 
     assert.equal(
         h.order.contractPath,
-        "/contracts/completion_order_101_v1.pdf"
-    );
-
-    assert.equal(
-        h.calls.paymentSnapshot,
-        1
+        "/contracts/contract_101.pdf"
     );
 });
 
@@ -417,7 +412,7 @@ for (const [field, value] of [
     ],
 ]) {
     test(
-        `${field}: запрещает резервный PDF без договора`,
+        `${field}: не создаёт электронный акт без подписанного договора`,
 
         async () => {
             const h = createHarness({
@@ -431,13 +426,15 @@ for (const [field, value] of [
 
             assert.equal(
                 result.statusCode,
-                409
+                200
             );
 
-            assert.match(
-                result.body.message,
+            assert.equal(result.body.success, true);
+            assert.equal(result.body.act, null);
 
-                /отсутствует проверенный договор-задание/
+            assert.equal(
+                h.calls.verifiedAct.length,
+                0
             );
 
             assert.equal(
@@ -467,6 +464,11 @@ test("почасовой заказ использует проверенный 
     const h = createHarness({
         assignment: {
             id: "201",
+            type: "verified_assignment",
+            status: "fully_signed",
+            fullySignedAt: new Date("2026-11-30T09:00:00.000Z"),
+            documentHash: "b".repeat(64),
+            supersededAt: null,
         },
 
         orderOverrides: {
@@ -506,6 +508,11 @@ test("ошибка электронного акта не запускает р�
     const h = createHarness({
         assignment: {
             id: "201",
+            type: "verified_assignment",
+            status: "fully_signed",
+            fullySignedAt: new Date("2026-11-30T09:00:00.000Z"),
+            documentHash: "b".repeat(64),
+            supersededAt: null,
         },
 
         orderOverrides: {
@@ -538,17 +545,35 @@ test("ошибка электронного акта не запускает р�
     assert.equal(h.calls.updates.length, 0);
 });
 
-test("исполнитель может восстановить документ своего заказа", async () => {
-    const h = createHarness();
+test("исполнитель может восстановить электронный акт своего заказа", async () => {
+    const h = createHarness({
+        assignment: {
+            id: "201",
+            type: "verified_assignment",
+            status: "fully_signed",
+            fullySignedAt: new Date("2026-11-30T09:00:00.000Z"),
+            documentHash: "b".repeat(64),
+            supersededAt: null,
+        },
+    });
 
-    const result =
-        await h.request({
-            userId: 20,
-        });
+    const result = await h.request({
+        userId: 20,
+    });
 
     assert.equal(result.statusCode, 200);
 
-    assert.equal(h.calls.pdf.length, 1);
+    assert.equal(
+        result.body.act.type,
+        "verified_completion_act"
+    );
+
+    assert.deepEqual(
+        h.calls.verifiedAct,
+        [101]
+    );
+
+    assert.equal(h.calls.pdf.length, 0);
 });
 
 test("посторонний пользователь не может создать документ", async () => {

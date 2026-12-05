@@ -672,49 +672,17 @@ test("Бронирование обычных заказов: MySQL", async (t) 
                     hourlyRequest
                 );
 
-                // Проверяем обе стороны до бронирования.
+                // Бронирование не требует верификации.
 
-                for (const userId of [100, 12]) {
-                    unverifiedHourlyUsers.add(userId);
+                unverifiedHourlyUsers.add(100);
+                unverifiedHourlyUsers.add(12);
 
-                    try {
-                        await assert.rejects(
-                            () => reserveHourly(hash),
-
-                            {
-                                httpStatus: 409,
-
-                                code:
-                                    "HOURLY_IDENTITY_REQUIRED",
-                            }
-                        );
-
-                        const unchanged =
-                            await Order.findByPk(11);
-
-                        assert.equal(
-                            unchanged.status,
-                            "pending"
-                        );
-
-                        assert.equal(
-                            unchanged.hourlyAgreement,
-                            null
-                        );
-
-                        assert.equal(
-                            unchanged.executorId,
-                            null
-                        );
-
-                    } finally {
-                        unverifiedHourlyUsers.delete(
-                            userId
-                        );
-                    }
+                try {
+                    await reserveHourly(hash);
+                } finally {
+                    unverifiedHourlyUsers.delete(100);
+                    unverifiedHourlyUsers.delete(12);
                 }
-
-                await reserveHourly(hash);
 
                 order = await Order.findByPk(11);
 
@@ -743,70 +711,20 @@ test("Бронирование обычных заказов: MySQL", async (t) 
                         activation: true,
                     });
 
-                const workerBeforeActivation =
-                    await User.findByPk(12);
+                // Отсутствие действующей верификации
+                // не препятствует активации бронирования.
 
-                const debtBeforeActivation =
-                    Number(workerBeforeActivation.debt);
+                unverifiedHourlyUsers.add(100);
+                unverifiedHourlyUsers.add(12);
 
-                // Верификация может истечь уже
-                // после успешного бронирования.
-
-                for (const userId of [100, 12]) {
-                    unverifiedHourlyUsers.add(userId);
-
+                const result = await (async () => {
                     try {
-                        await assert.rejects(
-                            activateHourly(),
-
-                            {
-                                httpStatus: 409,
-
-                                code:
-                                    "HOURLY_IDENTITY_REQUIRED",
-                            }
-                        );
-
-                        const unchanged =
-                            await Order.findByPk(11);
-
-                        assert.equal(
-                            unchanged.status,
-                            "reserved"
-                        );
-
-                        assert.equal(
-                            Number(unchanged.executorId),
-                            12
-                        );
-
-                        assert.deepEqual(
-                            unchanged.hourlyAgreement,
-                            agreement
-                        );
-
-                        assert.equal(
-                            unchanged.finalPriceKopecks,
-                            300000
-                        );
-
-                        const worker =
-                            await User.findByPk(12);
-
-                        assert.equal(
-                            Number(worker.debt),
-                            debtBeforeActivation
-                        );
-
+                        return await activateHourly();
                     } finally {
-                        unverifiedHourlyUsers.delete(
-                            userId
-                        );
+                        unverifiedHourlyUsers.delete(100);
+                        unverifiedHourlyUsers.delete(12);
                     }
-                }
-
-                const result =
-                    await activateHourly();
+                })();
 
                 assert.equal(
                     result.activatedFromReservation,

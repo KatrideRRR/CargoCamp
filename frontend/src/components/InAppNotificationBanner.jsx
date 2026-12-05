@@ -1,3 +1,7 @@
+import {
+    getActiveNotificationSection,
+} from "../utils/activeOrderNotifications";
+
 import React, {
     useCallback,
     useEffect,
@@ -416,11 +420,56 @@ const InAppNotificationBanner = ({
             return;
         }
 
-        const target =
+        let target =
             getInAppNotificationTarget(
                 current,
                 userId
             );
+
+        let data = current.data || {};
+
+        if (typeof data === "string") {
+            try {
+                data = JSON.parse(data);
+            } catch {
+                data = {};
+            }
+        }
+
+        const notification = {
+            ...data,
+            ...current,
+            type: current.type || data.type,
+            orderId: current.orderId || data.orderId,
+            orderType: current.orderType || data.orderType,
+        };
+
+        const section =
+            getActiveNotificationSection(notification);
+
+        if (
+            notification.orderId &&
+            (notification.orderType || "regular") === "regular" &&
+            ["changes", "documents"].includes(section)
+        ) {
+            const params = new URLSearchParams({
+                orderId: String(notification.orderId),
+                orderType: "regular",
+                sheet: section,
+                reason: notification.type,
+            });
+
+            if (data.executorId != null) {
+                params.set(
+                    "view",
+                    Number(data.executorId) === Number(userId)
+                        ? "performing"
+                        : "created"
+                );
+            }
+
+            target = `/active-orders?${params.toString()}`;
+        }
 
         dismiss(current.key);
 

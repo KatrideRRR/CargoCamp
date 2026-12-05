@@ -319,8 +319,6 @@ test("Обычные заказы: конкурентные отклики MySQL
         await t.test(
             "Почасовой отклик требует актуальные согласованные условия",
             async () => {
-                const previousFlag =
-                    process.env.HOURLY_REQUESTS_ENABLED;
 
                 const {
                     buildHourlyRequestQuote,
@@ -385,19 +383,6 @@ test("Обычные заказы: конкурентные отклики MySQL
 
                             ...overrides,
                         });
-
-                    // Выключенный режим.
-
-                    process.env.HOURLY_REQUESTS_ENABLED =
-                        "false";
-
-                    await assert.rejects(
-                        submit(),
-                        { httpStatus: 409 }
-                    );
-
-                    process.env.HOURLY_REQUESTS_ENABLED =
-                        "true";
 
                     // Нет подтверждения.
 
@@ -467,48 +452,20 @@ test("Обычные заказы: конкурентные отклики MySQL
                             originalDetails,
                     });
 
-                    // Корректный тариф не заменяет
-                    // действующую верификацию личности.
+                    // Верификация добровольная.
+                    // Обе стороны могут работать без ПЭП.
 
-                    for (const userId of [100, 11]) {
-                        unverifiedHourlyUsers.add(userId);
+                    unverifiedHourlyUsers.add(100);
+                    unverifiedHourlyUsers.add(11);
 
+                    const result = await (async () => {
                         try {
-                            await assert.rejects(
-                                submit(),
-
-                                {
-                                    httpStatus: 409,
-
-                                    code:
-                                        "HOURLY_IDENTITY_REQUIRED",
-                                }
-                            );
-
-                            await order.reload();
-
-                            assert.deepEqual(
-                                JSON.parse(order.requests),
-                                []
-                            );
-
-                            assert.deepEqual(
-                                JSON.parse(
-                                    order.requestedExecutors
-                                ),
-                                []
-                            );
-
+                            return await submit();
                         } finally {
-                            unverifiedHourlyUsers.delete(
-                                userId
-                            );
+                            unverifiedHourlyUsers.delete(100);
+                            unverifiedHourlyUsers.delete(11);
                         }
-                    }
-
-                    // Корректное подтверждение.
-
-                    const result = await submit();
+                    })();
 
                     assert.deepEqual(
                         result.hourlyAgreement,
@@ -558,17 +515,8 @@ test("Обычные заказы: конкурентные отклики MySQL
                         1
                     );
 
-                } finally {
-                    if (
-                        previousFlag === undefined
-                    ) {
-                        delete process.env
-                            .HOURLY_REQUESTS_ENABLED;
-                    } else {
-                        process.env
-                            .HOURLY_REQUESTS_ENABLED =
-                            previousFlag;
-                    }
+                } catch (error) {
+                    throw error;
                 }
             }
         );

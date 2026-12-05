@@ -15,7 +15,6 @@ import {
     createPdfLoadingTask,
 } from "../utils/pdfViewerEngine";
 
-import "../styles/PdfDocumentViewer.css";
 
 export default function PdfDocumentViewer({
     blob,

@@ -33,6 +33,7 @@ async function setupBottomMenuMocks(page, options = {}) {
     const {
         user = testUser,
         debt = 0,
+        activeOrders = [],
     } = options;
 
     await mockAppShell(page, {
@@ -123,7 +124,8 @@ async function setupBottomMenuMocks(page, options = {}) {
             status: 200,
             contentType: "application/json",
             body: JSON.stringify({
-                orders: [],
+                orders: activeOrders,
+                notifications: [],
             }),
         });
     });
@@ -409,7 +411,17 @@ test.describe("BottomMenu", () => {
 
             await openPageWithBottomMenu(
                 page,
-                "/?platform=web"
+                "/?platform=web",
+                {
+                    activeOrders: [
+                        {
+                            id: 101,
+                            creatorId: 1,
+                            executorId: testUser.id,
+                            status: "active",
+                        },
+                    ],
+                }
             );
 
             await expect.poll(
@@ -486,7 +498,17 @@ test.describe("BottomMenu", () => {
 
             await openPageWithBottomMenu(
                 page,
-                "/?platform=web"
+                "/?platform=web",
+                {
+                    activeOrders: [
+                        {
+                            id: 101,
+                            creatorId: 1,
+                            executorId: testUser.id,
+                            status: "active",
+                        },
+                    ],
+                }
             );
 
             await expect.poll(
@@ -515,11 +537,15 @@ test.describe("BottomMenu", () => {
                 {
                     id: 901,
                     type: "new_message",
+                    orderId: 101,
+                    orderType: "regular",
                     isRead: false,
                 },
                 {
                     id: 902,
                     type: "new_message",
+                    orderId: 101,
+                    orderType: "regular",
                     isRead: false,
                 },
                 {
@@ -541,6 +567,8 @@ test.describe("BottomMenu", () => {
                 {
                     id: 906,
                     type: "new_message",
+                    orderId: 101,
+                    orderType: "regular",
                     isRead: true,
                 },
             ];
@@ -619,6 +647,8 @@ test.describe("BottomMenu", () => {
                             {
                                 id: 902,
                                 type: "new_message",
+                                orderId: 101,
+                                orderType: "regular",
                                 isRead: false,
                             },
                         ]
@@ -628,7 +658,17 @@ test.describe("BottomMenu", () => {
 
             await openPageWithBottomMenu(
                 page,
-                "/?platform=web"
+                "/?platform=web",
+                {
+                    activeOrders: [
+                        {
+                            id: 101,
+                            creatorId: 1,
+                            executorId: testUser.id,
+                            status: "active",
+                        },
+                    ],
+                }
             );
 
             await expect.poll(
@@ -646,6 +686,8 @@ test.describe("BottomMenu", () => {
                     {
                         id: 902,
                         type: "new_message",
+                        orderId: 101,
+                        orderType: "regular",
                         isRead: false,
                     },
                 ]

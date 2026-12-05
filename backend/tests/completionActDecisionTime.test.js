@@ -16,6 +16,9 @@ async function generateAct(customerDecision) {
         id: 501,
         orderId: 101,
         type: "verified_assignment",
+        status: "fully_signed",
+        fullySignedAt: new Date("2026-11-09T08:00:00.000Z"),
+        supersededAt: null,
         documentNumber: "CC-501",
         documentHash: "b".repeat(64),
         metadata: {

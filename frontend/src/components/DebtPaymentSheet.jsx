@@ -1,3 +1,4 @@
+import { openPaymentPage } from "../utils/openPaymentPage";
 import React, {
     useCallback,
     useEffect,
@@ -672,8 +673,7 @@ const DebtPaymentSheet = ({
                 !result.paidBySavedCard &&
                 result.confirmationUrl
             ) {
-                window.location.href =
-                    result.confirmationUrl;
+                await openPaymentPage(result.confirmationUrl);
             }
 
         } catch (paymentError) {
@@ -708,14 +708,17 @@ const DebtPaymentSheet = ({
         }
     };
 
-    const resumeRedirect = () => {
+    const resumeRedirect = async () => {
         if (
             payment?.confirmationUrl &&
             payment.paymentProcessing &&
             !payment.paidBySavedCard
         ) {
-            window.location.href =
-                payment.confirmationUrl;
+            try {
+                await openPaymentPage(payment.confirmationUrl);
+            } catch (paymentError) {
+                setError(getErrorMessage(paymentError));
+            }
         }
     };
 

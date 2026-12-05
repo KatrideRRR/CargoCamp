@@ -1,8 +1,5 @@
 
 const express = require("express");
-const crypto = require("crypto");
-const fs = require("fs/promises");
-const path = require("path");
 const { Op } = require("sequelize");
 
 const authenticateToken = require("../middlewares/userAuth");
@@ -20,29 +17,13 @@ const {
 const {
     freezeHourlySettlement,
     submitInitialCompletion,
+    prepareCompletionConfirmation,
     submitCorrectionAction,
 } = require("../services/orderCompletionWorkflowService");
 
 const {
     createVerifiedCompletionActIfEligible,
 } = require("../services/verifiedCompletionActService");
-
-const {
-    buildCompletionPaymentSnapshot,
-} = require("../services/completionPaymentSnapshotService");
-
-const {
-    buildOrderContractDetails,
-} = require("../services/orderContractDetailsService");
-
-const {
-    collectOrderPhotoAnnex,
-} = require("../services/orderPhotoAnnexService");
-
-const generateContractPDF =
-    require("../utils/generateContractPDF");
-
-const { contractsRoot } = require("../config/storagePaths");
 
 const {
     notifyUser,
@@ -107,104 +88,26 @@ async function ensureCompletionDocuments(order) {
             orderId: order.id,
             type: "verified_assignment",
         },
-        order: [["version", "DESC"]],
+        order: [
+            ["version", "DESC"],
+            ["id", "DESC"],
+        ],
     });
 
-    // Для обычной сделки сохраняем отдельный
-    // PDF завершения, не перезаписывая исходный договор.
-    const fileName = `completion_order_${order.id}_v1.pdf`;
-    const absolutePath = path.join(contractsRoot, fileName);
-    const temporaryPath = path.join(
-        contractsRoot,
-        `completion_${order.id}_${crypto.randomUUID()}.tmp.pdf`
-    );
-
-    let alreadyExists = false;
-
-    try {
-        await fs.access(absolutePath);
-        alreadyExists = true;
-    } catch (error) {
-        if (error.code !== "ENOENT") throw error;
-    }
-
-    if (!alreadyExists) {
-        const paymentEvidence =
-            await buildCompletionPaymentSnapshot(order);
-
-        const photoAnnex = await collectOrderPhotoAnnex(
-            order,
-            "completion"
-        );
-
-        const data = {
-            orderId: order.id,
-            serviceName: order.service?.name || "—",
-            serviceDetailRows:
-            buildOrderContractDetails(order).rows,
-            approvalDate:
-                new Date(order.createdAt).toLocaleDateString("ru-RU"),
-            customerId: order.creatorId,
-            customerName:
-                order.creator?.username || "—",
-            performerId: order.executorId,
-            performerName:
-                order.executor?.username || "—",
-            category: order.category?.name || "—",
-            subcategory: order.subcategory?.name || "—",
-            address: order.address,
-            description: order.description,
-            price:
-                require("../services/orderPayablePriceService")
-                    .getOrderPayablePriceKopecks(order) / 100,
-            paymentType: order.paymentType,
-            completeAt: order.completedAt,
-            completedBy: order.completedBy,
-            workStartedAt: order.workStartedAt,
-            workEndedAt: order.workEndedAt,
-            completionPaymentEvidence: paymentEvidence,
-            photoAnnex,
-        };
-
-        try {
-            await generateContractPDF(data, temporaryPath);
-
-            // Не перезаписываем документ,
-            // если параллельный запрос уже его сохранил.
-            try {
-                await fs.link(temporaryPath, absolutePath);
-            } catch (error) {
-                if (error.code !== "EEXIST") throw error;
-            }
-        } finally {
-            await fs.rm(temporaryPath, {
-                force: true,
-            });
-        }
-    }
-
-    if (order.contractPath !== `/contracts/${fileName}`) {
-        await order.update({
-            contractPath: `/contracts/${fileName}`,
-        });
-    }
-
-    // Обычный документ уже сформирован.
-    // Электронный акт дополнительно создаётся,
-    // когда имеется подписанное обеими сторонами
-    // верифицированное договорное основание.
     if (
-        assignment?.status === "fully_signed" &&
-        assignment.fullySignedAt &&
-        !assignment.supersededAt
+        !assignment ||
+        assignment.status !== "fully_signed" ||
+        !assignment.fullySignedAt ||
+        !assignment.documentHash ||
+        assignment.supersededAt
     ) {
-        const result =
-            await createVerifiedCompletionActIfEligible(order);
-
-        return actSummary(result?.contract);
+        return null;
     }
 
-    return null;
+    const result =
+        await createVerifiedCompletionActIfEligible(order);
+
+    return actSummary(result?.contract);
 }
 
 async function safeNotify(params) {
@@ -285,6 +188,40 @@ function registerOrderCompletionFlow(io) {
         }
     );
 
+
+    router.post(
+        "/:id/completion-confirmation",
+        authenticateToken,
+        async (req, res) => {
+            try {
+                const orderId = Number(req.params.id);
+
+                if (
+                    !Number.isSafeInteger(orderId) ||
+                    orderId <= 0
+                ) {
+                    return res.status(400).json({
+                        message: "Некорректный заказ",
+                    });
+                }
+
+                const document =
+                    await prepareCompletionConfirmation({
+                        orderId,
+                        userId: Number(req.user.id),
+                        completion: req.body?.completion,
+                    });
+
+                return res.json({
+                    success: true,
+                    document: actSummary(document),
+                });
+
+            } catch (error) {
+                return sendError(res, error);
+            }
+        }
+    );
 
     // Первое или второе подтверждение завершения.
     router.post("/complete/:id", authenticateToken, async (req, res) => {
@@ -564,7 +501,12 @@ function registerOrderCompletionFlow(io) {
                         orderId: { [Op.in]: ids },
                         type: "verified_assignment",
                     },
-                    attributes: ["orderId"],
+                    attributes: [
+                        "orderId",
+                        "status",
+                        "fullySignedAt",
+                        "supersededAt",
+                    ],
                 }),
             ]);
 
@@ -602,7 +544,13 @@ function registerOrderCompletionFlow(io) {
                 .map(actSummary);
 
             const assignmentOrderIds = new Set(
-                assignments.map((item) => Number(item.orderId))
+                assignments
+                    .filter(item =>
+                        item.status === "fully_signed" &&
+                        item.fullySignedAt &&
+                        !item.supersededAt
+                    )
+                    .map(item => Number(item.orderId))
             );
 
             const missingOrderIds = ids.filter(

@@ -90,6 +90,15 @@ async function requestTBank(method, payload = {}) {
         );
     }
 
+    // GetCardList возвращает массив,
+    // а не объект с полем Success.
+    if (
+        method === "GetCardList" &&
+        Array.isArray(data)
+    ) {
+        return data;
+    }
+
     if (!data?.Success) {
         console.error("TBank API error:", {
             method,

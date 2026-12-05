@@ -179,6 +179,21 @@ async function setupChatMocks(page, options = {}) {
         console.log("[REQUEST FAILED]", url, request.failure()?.errorText);
     });
 
+    await page.route(
+        "**/api/orders/active-orders",
+        async (route) => {
+            expect(route.request().method()).toBe("GET");
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    orders: [],
+                    notifications: [],
+                },
+            });
+        }
+    );
+
     await page.route("**/api/auth/profile", async (route) => {
         await route.fulfill({
             status: 200,

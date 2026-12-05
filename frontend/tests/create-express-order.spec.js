@@ -60,6 +60,23 @@ async function setupExpressMocks(page, options = {}) {
 
     await mockAppShell(page);
 
+    await page.route(
+        "**/api/orders/active-orders",
+        async (route) => {
+            if (route.request().method() !== "GET") {
+                return route.fallback();
+            }
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    orders: [],
+                    notifications: [],
+                },
+            });
+        }
+    );
+
     await page.route("**/api/orders/creator/1", async (route) => {
         await route.fulfill({
             status: 200,
@@ -226,25 +243,22 @@ async function openExpressPage(page, options = {}) {
 }
 
 async function goToExpressStep(page, step) {
-    const dialog = page.getByRole(
-        "dialog",
-        {
-            name: "Экспресс-заказ",
-            exact: true,
-        }
+    const dialog = page.getByRole("dialog", {
+        name: "Экспресс-заказ",
+        exact: true,
+    });
+
+    const currentStep = dialog.locator(
+        `[data-order-step="${step}"]`
     );
 
-    await dialog.getByRole("button", {
-        name: new RegExp(
-            `^Шаг ${step}:`
-        ),
-    }).click();
+    if (!(await currentStep.isVisible())) {
+        await dialog.getByRole("button", {
+            name: new RegExp(`^Шаг ${step}:`),
+        }).click();
+    }
 
-    await expect(
-        dialog.locator(
-            `[data-order-step="${step}"]`
-        )
-    ).toBeVisible();
+    await expect(currentStep).toBeVisible();
 
     return dialog;
 }
@@ -279,32 +293,63 @@ async function clickCourierType(page) {
 
 async function fillRouteBySuggestions(page) {
     await goToExpressStep(page, 2);
-    const fromInput = page.getByPlaceholder("Откуда — адрес точки A");
-    const toInput = page.getByPlaceholder("Куда — адрес точки B");
+
+    const fromInput = page.locator("#express-from");
+    const toInput = page.locator("#express-to");
+
+    const fromPoint = page.locator(
+        ".cc-express-point"
+    ).filter({
+        has: fromInput,
+    });
+
+    const toPoint = page.locator(
+        ".cc-express-point"
+    ).filter({
+        has: toInput,
+    });
 
     await fromInput.fill("Пушкина 1");
 
-    await expect(page.locator(".suggestions li").first()).toBeVisible({
-        timeout: 10000,
-    });
+    const fromSuggestion = fromPoint
+        .locator(".suggestions li button")
+        .first();
 
-    await page.locator(".suggestions li").first().click();
+    await expect(fromSuggestion).toBeVisible();
+
+    await fromSuggestion.click();
 
     await expect(fromInput).toHaveValue(
-        "Россия, Республика Крым, Симферополь, улица Пушкина, 1"
+        "Симферополь, улица Пушкина, 1"
     );
 
     await toInput.fill("Кирова 10");
 
-    await expect(page.locator(".suggestions li").first()).toBeVisible({
-        timeout: 10000,
-    });
+    const toSuggestion = toPoint
+        .locator(".suggestions li button")
+        .first();
 
-    await page.locator(".suggestions li").first().click();
+    await expect(toSuggestion).toBeVisible();
+
+    await toSuggestion.click();
 
     await expect(toInput).toHaveValue(
-        "Россия, Республика Крым, Симферополь, проспект Кирова, 10"
+        "Симферополь, проспект Кирова, 10"
     );
+
+    // Дожидаемся фактического расчета маршрута,
+    // а не только наличия координат.
+
+    await expect(
+        page.locator(".cc-express-route-info__status")
+    ).toContainText(/7[.,]8 км/);
+
+    await expect(
+        page.getByRole("button", {
+            name: "Показать маршрут",
+            exact: true,
+        })
+    ).toBeEnabled();
 }
 
 async function fillValidExpressOrder(page) {
@@ -402,7 +447,7 @@ test.describe("CreateExpressOrder", () => {
             const next = dialog.getByRole(
                 "button",
                 {
-                    name: "Далее",
+                    name: "Продолжить",
                     exact: true,
                 }
             );
@@ -475,6 +520,16 @@ test.describe("CreateExpressOrder", () => {
     test(
         "@release-smoke экспресс: такси и курьер доступны на мобильном экране",
         async ({ page }) => {
+            await page.setViewportSize({
+                width: 390,
+                height: 844,
+            });
+
+            await expect(
+                page.locator(".exo-typeBtn")
+                    .filter({ hasText: "Такси" })
+            ).toBeVisible();
+
             await clickCourierType(page);
 
             await expect(
@@ -597,7 +652,7 @@ test.describe("CreateExpressOrder", () => {
         "адресные поля используют единую стилистику",
         async ({ page }) => {
             await page.getByRole("button", {
-                name: "Далее",
+                name: "Продолжить",
                 exact: true,
             }).click();
 
@@ -665,7 +720,7 @@ test.describe("CreateExpressOrder", () => {
         await page.locator(".suggestions li").first().click();
 
         await expect(fromInput).toHaveValue(
-            "Россия, Республика Крым, Симферополь, улица Пушкина, 1"
+            "Симферополь, улица Пушкина, 1"
         );
     });
 
@@ -683,7 +738,7 @@ test.describe("CreateExpressOrder", () => {
         await page.locator(".suggestions li").first().click();
 
         await expect(toInput).toHaveValue(
-            "Россия, Республика Крым, Симферополь, проспект Кирова, 10"
+            "Симферополь, проспект Кирова, 10"
         );
     });
 
@@ -695,7 +750,7 @@ test.describe("CreateExpressOrder", () => {
         });
 
         await expect(page.locator(".exo-note")).not.toContainText(
-            "Укажи точки A и B"
+            "Выберите обе точки"
         );
     });
 
@@ -1222,7 +1277,7 @@ test.describe("CreateExpressOrder", () => {
                         name:
                             step === 4
                                 ? "Создать заказ"
-                                : "Далее",
+                                : "Продолжить",
 
                         exact: true,
                     })

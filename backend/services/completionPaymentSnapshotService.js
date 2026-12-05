@@ -21,6 +21,7 @@ function serializeDecision(record) {
         payoutAuthorized:
             record.payoutAuthorized === true,
         confirmedAt: record.confirmedAt,
+        signatureEvidence: record.signatureEvidence || null,
     };
 }
 

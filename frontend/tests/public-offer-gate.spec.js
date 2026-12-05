@@ -3,6 +3,23 @@ import { mockAppShell } from "./utils/mockAppShell";
 import { createMockJwt } from "./utils/mockAuthSession";
 import offerDocument from "../src/components/PublicOfferDocument.json";
 
+test.beforeEach(async ({ page }) => {
+    await page.route(
+        "**/api/orders/active-orders",
+        async (route) => {
+            expect(route.request().method()).toBe("GET");
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    orders: [],
+                    notifications: [],
+                },
+            });
+        }
+    );
+});
+
 test("существующий пользователь принимает новую оферту", async ({ page }) => {
     const fakeToken = createMockJwt({
         id: 42,

@@ -164,29 +164,6 @@
     text-shadow: none;
 }
 
-.reviewsPage .viewOrdersBtn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-
-    min-height: 46px;
-    padding: 10px 12px;
-
-    color: var(--cc-on-primary);
-    background: var(--cc-primary);
-
-    border: 1px solid var(--cc-primary);
-    border-radius: 13px;
-
-    font-size: 13px;
-    font-weight: 650;
-    text-decoration: none;
-}
-
-.reviewsPage .viewOrdersBtn:hover {
-    background: var(--cc-primary-hover);
-}
-
 .reviewsPage .reviewsList {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

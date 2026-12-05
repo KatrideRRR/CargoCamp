@@ -10,6 +10,7 @@ export default function DisputeEvidenceInput({
                                                  files,
                                                  onChange,
                                                  disabled = false,
+                                                 compact = false,
                                              }) {
     const previews = useMemo(
         () => files.map((file) => ({
@@ -54,6 +55,68 @@ export default function DisputeEvidenceInput({
 
         onChange([...files, ...selected]);
     };
+
+    if (compact) {
+        return (
+            <div className="cc-dispute-evidence">
+
+                {previews.length > 0 && (
+                    <div className="cc-dispute-photo-grid">
+
+                        {previews.map(({ url }, index) => (
+                            <div
+                                className="cc-dispute-photo-tile"
+                                key={url}
+                            >
+                                <img
+                                    src={url}
+                                    alt={`Фото ${index + 1}`}
+                                />
+
+                                <button
+                                    type="button"
+                                    className="cc-dispute-photo-remove"
+                                    disabled={disabled}
+                                    aria-label={`Удалить фото ${index + 1}`}
+                                    onClick={() =>
+                                        onChange(
+                                            files.filter(
+                                                (_, i) => i !== index
+                                            )
+                                        )
+                                    }
+                                >
+                                    ×
+                                </button>
+
+                            </div>
+                        ))}
+
+                    </div>
+                )}
+
+                {files.length < MAX_PHOTOS && (
+                    <label className="cc-dispute-attach">
+
+                        <Camera size={17} aria-hidden="true" />
+
+                        <span>Прикрепить фото</span>
+
+                        <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+                            multiple
+                            hidden
+                            disabled={disabled}
+                            onChange={addFiles}
+                        />
+
+                    </label>
+                )}
+
+            </div>
+        );
+    }
 
     return (
         <div style={{ margin: "16px 0" }}>

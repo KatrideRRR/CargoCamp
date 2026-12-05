@@ -1,9 +1,17 @@
-import React, {useState,} from "react";
-import {downloadVerifiedContract,} from "../utils/downloadVerifiedContract";
-import "../styles/VerifiedAssignmentCard.css";
+import React, { useEffect, useState } from "react";
+import { BottomSheet } from "./ui";
+import PdfDocumentViewer from "./PdfDocumentViewer";
+import { fetchPdfDocument } from "../utils/pdfDocuments";
+import { savePdfDocument } from "../utils/savePdfDocument";
+
 import SignatureAgreementPanel from "./SignatureAgreementPanel";
 import ContractSigningPanel from "./ContractSigningPanel";
-import { ShieldCheck, FileText } from "lucide-react";
+import {
+    ShieldCheck,
+    FileText,
+    ChevronRight,
+    Download,
+} from "lucide-react";
 
 function formatDate(value) {
     if (!value) return "—";
@@ -43,7 +51,7 @@ function getDocumentStatus(contract) {
 
     if (contract.status === "partially_signed") {
         return {
-            label: "Одна подпись",
+            label: "1 из 2 подписей",
             className: "pending",
             description:
                 "Одна сторона подписала договор. " +
@@ -82,6 +90,68 @@ export default function VerifiedAssignmentCard({
     const [error, setError] =
         useState("");
 
+    const [previewOpen, setPreviewOpen] =
+        useState(false);
+
+    const [pdfBlob, setPdfBlob] =
+        useState(null);
+
+    const [pdfLoading, setPdfLoading] =
+        useState(false);
+
+    const [previewError, setPreviewError] =
+        useState("");
+
+    const documentId = assignment?.id;
+    const documentVersion = assignment?.version;
+
+    useEffect(() => {
+        if (!previewOpen || !documentId) {
+            return undefined;
+        }
+
+        let cancelled = false;
+
+        setPdfBlob(null);
+        setPdfLoading(true);
+        setPreviewError("");
+
+        async function loadDocument() {
+            try {
+                const blob = await fetchPdfDocument(
+                    `/api/contracts/${documentId}/file`
+                );
+
+                if (!cancelled) {
+                    setPdfBlob(blob);
+                }
+            } catch (error) {
+                if (!cancelled) {
+                    setPreviewError(
+                        error.response?.status === 409
+                            ? "Документ не прошёл проверку целостности. Обратитесь в поддержку."
+                            : "Не удалось открыть документ. Попробуйте ещё раз."
+                    );
+                }
+            } finally {
+                if (!cancelled) {
+                    setPdfLoading(false);
+                }
+            }
+        }
+
+        loadDocument();
+
+        return () => {
+            cancelled = true;
+        };
+
+    }, [
+        previewOpen,
+        documentId,
+        documentVersion,
+    ]);
+
     if (!assignment) {
         return null;
     }
@@ -89,29 +159,35 @@ export default function VerifiedAssignmentCard({
     const status =
         getDocumentStatus(assignment);
 
-    const handleDownload = async (event) => {
-        event.stopPropagation();
-
-        if (downloading) return;
+    const handleDownload = async () => {
+        if (!pdfBlob || downloading) return;
 
         try {
             setDownloading(true);
             setError("");
 
-            await downloadVerifiedContract(
-                assignment.id,
-                assignment.version
+            await savePdfDocument(
+                pdfBlob,
+                `verified_contract_${assignment.id}_v${assignment.version}.pdf`
             );
 
         } catch (downloadError) {
             setError(
                 downloadError.message ||
-                "Не удалось скачать документ"
+                "Не удалось сохранить документ"
             );
-
         } finally {
             setDownloading(false);
         }
+    };
+
+    const closePreview = () => {
+        if (downloading) return;
+
+        setPreviewOpen(false);
+        setPdfBlob(null);
+        setPreviewError("");
+        setError("");
     };
 
     return (
@@ -133,11 +209,11 @@ export default function VerifiedAssignmentCard({
 
                     <div className="cc-va-heading">
                         <strong>
-                            Документ подтверждённой сделки
+                            Договор-задание
                         </strong>
 
                         <small>
-                            Договор-задание CargoCamp
+                            Подтверждённая сделка
                         </small>
                     </div>
                 </div>
@@ -202,20 +278,96 @@ export default function VerifiedAssignmentCard({
 
             <button
                 type="button"
-                className="cc-va-download"
-                disabled={downloading}
-                onClick={handleDownload}
+                className="cc-va-download cc-va-preview-button"
+                onClick={() => {
+                    setError("");
+                    setPreviewOpen(true);
+                }}
             >
-                <span aria-hidden="true">
-<FileText size={17} aria-hidden="true" />
+                <FileText size={19} aria-hidden="true" />
+
+                <span>
+                    {status.className === "signed"
+                        ? "Просмотреть договор"
+                        : "Просмотреть проект договора"}
                 </span>
 
-                {downloading
-                    ? "Скачиваем..."
-                    : status.className === "signed"
-                        ? "Скачать договор (PDF)"
-                        : "Скачать проект договора (PDF)"}
+                <ChevronRight
+                    size={17}
+                    aria-hidden="true"
+                />
             </button>
+
+            <BottomSheet
+                open={previewOpen}
+                fullHeight
+                busy={downloading}
+                nativeKeyboardLayout
+                onClose={closePreview}
+                title={
+                    status.className === "signed"
+                        ? "Договор-задание"
+                        : "Проект договора"
+                }
+                className="cc-contract-preview-sheet"
+                footer={
+                    <button
+                        type="button"
+                        className="cc-contract-save-button"
+                        disabled={
+                            !pdfBlob ||
+                            pdfLoading ||
+                            downloading
+                        }
+                        onClick={handleDownload}
+                    >
+                        <Download
+                            size={18}
+                            aria-hidden="true"
+                        />
+
+                        {downloading
+                            ? "Сохраняем..."
+                            : "Скачать PDF"}
+                    </button>
+                }
+            >
+                <div className="cc-contract-preview-content">
+
+                    {pdfLoading && (
+                        <p role="status">
+                            Открываем документ…
+                        </p>
+                    )}
+
+                    {previewError && (
+                        <p
+                            className="cc-va-preview-error"
+                            role="alert"
+                        >
+                            {previewError}
+                        </p>
+                    )}
+
+                    {error && (
+                        <p
+                            className="cc-va-preview-error"
+                            role="alert"
+                        >
+                            {error}
+                        </p>
+                    )}
+
+                    {pdfBlob && (
+                        <div data-no-sheet-swipe>
+                            <PdfDocumentViewer
+                                blob={pdfBlob}
+                            />
+                        </div>
+                    )}
+
+                </div>
+            </BottomSheet>
 
             {["draft", "partially_signed"].includes(
                 assignment.status

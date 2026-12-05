@@ -57,6 +57,21 @@ async function setupReviewsMocks(page, options = {}) {
 
     await mockAppShell(page);
 
+    await page.route(
+        "**/api/orders/active-orders",
+        async (route) => {
+            expect(route.request().method()).toBe("GET");
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    orders: [],
+                    notifications: [],
+                },
+            });
+        }
+    );
+
     page.on("pageerror", (error) => {
         console.log("[PAGE ERROR]", error.message);
     });
@@ -238,16 +253,24 @@ test.describe("UserReviewsPage", () => {
         await expect(secondCard.locator(".datePill")).toContainText("2026");
     });
 
-    test("ссылка ведёт на заказы пользователя", async ({ page }) => {
-        const link = page.getByRole("link", {
-            name: "Посмотреть заказы пользователя",
-        });
+    test("не показывает переход к заказам другого пользователя", async ({ page }) => {
+        await expect(
+            page.locator(".userCard")
+        ).toBeVisible();
 
-        await expect(link).toHaveAttribute("href", "/user-orders/123");
+        await expect(
+            page.locator(".reviewsList")
+        ).toBeVisible();
 
-        await link.click();
+        await expect(
+            page.getByText("Посмотреть заказы пользователя", {
+                exact: true,
+            })
+        ).toHaveCount(0);
 
-        await expect(page).toHaveURL(/\/user-orders\/123/);
+        await expect(
+            page.locator('a[href^="/user-orders/"]')
+        ).toHaveCount(0);
     });
 
     test("кнопка назад возвращает на предыдущую страницу", async ({ page }) => {

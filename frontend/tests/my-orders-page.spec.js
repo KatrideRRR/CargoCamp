@@ -452,9 +452,18 @@ async function openMyOrdersPage(page, options = {}) {
         throw new Error("MyOrdersPage редиректит на /login. Fake JWT не применился.");
     }
 
-    await expect(page.getByText("Мои заказы")).toBeVisible({
+    await expect(
+        page.locator(".cc-my-orders")
+    ).toBeVisible({
         timeout: 15000,
     });
+
+    await expect(
+        page.getByRole("button", {
+            name: "Обычный заказ",
+            exact: true,
+        })
+    ).toBeVisible();
 
     await expect(page.getByText("Загрузка…")).not.toBeVisible({
         timeout: 15000,
@@ -462,7 +471,9 @@ async function openMyOrdersPage(page, options = {}) {
 }
 
 function orderCard(page, text) {
-    return page.locator("li").filter({
+    return page.locator(
+        ".cc-my-orders .cc-my-order-card"
+    ).filter({
         hasText: text,
     });
 }
@@ -478,10 +489,22 @@ test.describe("MyOrdersPage", () => {
         await openMyOrdersPage(page);
     });
 
-    test("отображает страницу моих заказов", async ({ page }) => {
-        await expect(page.getByText("Мои заказы")).toBeVisible();
+    test("отображает компактную страницу моих заказов", async ({ page }) => {
+        const container = page.locator(".cc-my-orders");
 
-        await expect(page.getByText("Всего:")).toBeVisible();
+        await expect(container).toBeVisible();
+
+        await expect(
+            container.getByText("Мои заказы", {
+                exact: true,
+            })
+        ).toHaveCount(0);
+
+        await expect(
+            container.getByText("Всего:", {
+                exact: true,
+            })
+        ).toHaveCount(0);
         await expect(
             page.getByRole("button", {
                 name: "Обычный заказ",
@@ -514,9 +537,30 @@ test.describe("MyOrdersPage", () => {
         await expect(page.getByText("Чужой заказ")).not.toBeVisible();
     });
 
-    test("показывает количество заказов", async ({ page }) => {
-        await expect(page.getByText("Всего:")).toBeVisible();
-        await expect(page.locator("b").filter({ hasText: "3" })).toBeVisible();
+    test("отображает три доступных собственных заказа без общего счетчика", async ({ page }) => {
+        const container = page.locator(".cc-my-orders");
+
+        await expect(
+            container.locator(".cc-my-order-card")
+        ).toHaveCount(3);
+
+        await expect(
+            orderCard(page, "Заказ №101")
+        ).toBeVisible();
+
+        await expect(
+            orderCard(page, "Заказ №102")
+        ).toBeVisible();
+
+        await expect(
+            orderCard(page, "Экспресс №201")
+        ).toBeVisible();
+
+        await expect(
+            container.getByText("Всего:", {
+                exact: true,
+            })
+        ).toHaveCount(0);
     });
 
     test(
@@ -642,10 +686,24 @@ test.describe("MyOrdersPage", () => {
                 "Необходимо выполнить работу"
             );
 
-            await dialog.getByRole("button", {
-                name: "Закрыть",
-                exact: true,
-            }).click();
+            await expect(dialog).toBeVisible();
+
+            await dialog.locator(
+                "#order-service-search"
+            ).blur();
+
+            await expect(
+                dialog.locator(".serviceSearchSpinner")
+            ).toHaveCount(0);
+
+            const closeButton = dialog.locator(
+                ".cc-sheet__header .cc-sheet__close"
+            );
+
+            await expect(closeButton).toBeVisible();
+            await expect(closeButton).toBeEnabled();
+
+            await closeButton.click();
 
             const confirmation = page.getByRole(
                 "dialog",
@@ -678,10 +736,16 @@ test.describe("MyOrdersPage", () => {
                 "Необходимо выполнить работу"
             );
 
-            await dialog.getByRole("button", {
-                name: "Закрыть",
-                exact: true,
-            }).click();
+            await expect(dialog).toBeVisible();
+
+            await dialog.locator(
+                "#order-service-search"
+            ).blur();
+
+            await expect(closeButton).toBeVisible();
+            await expect(closeButton).toBeEnabled();
+
+            await closeButton.click();
 
             await confirmation.getByRole("button", {
                 name: "Удалить черновик",
@@ -1183,7 +1247,9 @@ test.describe("MyOrdersPage", () => {
             query: "platform=web&orderId=101&expand=1",
         });
 
-        const cards = page.locator("li");
+        const cards = page.locator(
+            ".cc-my-orders .cc-my-order-card"
+        );
 
         await expect(cards.first()).toContainText("Заказ №101");
 

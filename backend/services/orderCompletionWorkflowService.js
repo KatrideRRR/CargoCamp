@@ -18,18 +18,11 @@ const {
     sequelize,
     Order,
     Contract,
-    Dispute,
+    ContractSignature,
     OrderChangeRequest,
     OrderCompletionDecision,
     OrderCompletionCorrection,
 } = require("../models");
-
-const ACTIVE_DISPUTES = [
-    "open",
-    "in_review",
-    "waiting_creator",
-    "waiting_executor",
-];
 
 function fail(status, message) {
     return Object.assign(
@@ -81,24 +74,58 @@ function roleOf(order, userId) {
     throw fail(403, "Вы не участник заказа");
 }
 
-async function assertNoActiveDispute(orderId, transaction) {
-    const dispute = await Dispute.findOne({
+// Voluntary completion without document blocking
+
+async function cancelPendingChanges(
+    orderId,
+    transaction
+) {
+    const changes = await OrderChangeRequest.findAll({
         where: {
             orderId,
-            orderType: "regular",
             status: {
-                [Op.in]: ACTIVE_DISPUTES,
+                [Op.in]: [
+                    "pending",
+                    "approved_pending_agreement",
+                ],
             },
         },
         transaction,
+        lock: transaction.LOCK.UPDATE,
     });
 
-    if (dispute) {
-        throw fail(
-            409,
-            "По заказу открыт спор. Приёмка без замечаний недоступна."
-        );
+    for (const change of changes) {
+        change.status = "cancelled";
+
+        await change.save({ transaction });
+
+        // Сохраняем документ и существующие подписи,
+        // но прекращаем дальнейшее подписание.
+
+        if (change.agreementContractId) {
+            const contract = await Contract.findByPk(
+                change.agreementContractId,
+                { transaction }
+            );
+
+            if (
+                contract &&
+                contract.type === "verified_addendum" &&
+                ["draft", "partially_signed"].includes(
+                    contract.status
+                )
+            ) {
+                await contract.update(
+                    {
+                        supersededAt: new Date(),
+                    },
+                    { transaction }
+                );
+            }
+        }
     }
+
+    return changes.length;
 }
 
 async function getCompletionPhase(order, transaction = null) {
@@ -207,10 +234,17 @@ async function validateHourlyPriceEvidence(
             transaction,
         });
 
+        const signedAssignment =
+            assignment?.status === "fully_signed" &&
+            assignment?.fullySignedAt &&
+            !assignment?.supersededAt
+                ? assignment
+                : null;
+
         const agreement =
             assertHourlyContractAgreement(
                 order,
-                assignment
+                signedAssignment
             );
 
         if (!agreement) {
@@ -227,17 +261,28 @@ async function validateHourlyPriceEvidence(
             return null;
         }
 
-        const evidence =
-            await buildAgreedPriceEvidence(
+        const evidence = signedAssignment
+            ? await buildAgreedPriceEvidence(
                 order,
-                assignment,
+                signedAssignment,
                 transaction
-            );
+            )
+            : null;
+
+        const agreedPriceKopecks = evidence
+            ? evidence.finalPrice
+            : Number(order.finalPriceKopecks);
+
+        if (
+            !Number.isSafeInteger(agreedPriceKopecks) ||
+            agreedPriceKopecks <= 0
+        ) {
+            throw fail(409, "Некорректная согласованная стоимость");
+        }
 
         return {
             agreement,
-            agreedPriceKopecks:
-                evidence.finalPrice,
+            agreedPriceKopecks,
         };
     } catch (error) {
         if (error.httpStatus) {
@@ -381,26 +426,10 @@ async function freezeHourlySettlement({
             );
         }
 
-        const pendingChange =
-            await OrderChangeRequest.findOne({
-                where: {
-                    orderId: order.id,
-                    status: {
-                        [Op.in]: [
-                            "pending",
-                            "approved_pending_agreement",
-                        ],
-                    },
-                },
-                transaction,
-            });
-
-        if (pendingChange) {
-            throw fail(
-                409,
-                "Сначала завершите согласование дополнительных работ"
-            );
-        }
+        await cancelPendingChanges(
+            orderId,
+            transaction
+        );
 
         // Sequelize DATE без указания точности
         // сохраняет время с точностью до секунды.
@@ -447,14 +476,189 @@ async function freezeHourlySettlement({
     });
 }
 
+async function prepareCompletionConfirmation({
+    orderId,
+    userId,
+    completion,
+}) {
+    const {
+        createCompletionConfirmation,
+    } = require("./completionConfirmationDocumentService");
+
+    const {
+        assertVerifiedPdfIntegrity,
+    } = require("./verifiedPdfIntegrity");
+
+    return sequelize.transaction(async transaction => {
+        const order = await Order.findByPk(orderId, {
+            transaction,
+            lock: transaction.LOCK.UPDATE,
+        });
+
+        if (!order) {
+            throw fail(404, "Заказ не найден");
+        }
+
+        const role = roleOf(order, userId);
+
+        if (
+            order.status !== "active" ||
+            completedIds(order).includes(userId) ||
+            completion?.workConfirmed !== true ||
+            completion.payoutAuthorized === true
+        ) {
+            throw fail(409, "Подтверждение недоступно");
+        }
+
+        if (role === "creator") {
+            const executorDecision =
+                await OrderCompletionDecision.findOne({
+                    where: {
+                        orderId,
+                        userId: order.executorId,
+                        partyRole: "executor",
+                    },
+                    transaction,
+                });
+
+            if (
+                !executorDecision ||
+                !completedIds(order).includes(
+                    Number(order.executorId)
+                )
+            ) {
+                throw fail(
+                    409,
+                    "Исполнитель ещё не подтвердил выполнение"
+                );
+            }
+
+            if (completion.qualityDecision !== "accepted") {
+                throw fail(
+                    400,
+                    "Замечания оформляются отдельно"
+                );
+            }
+        }
+
+        const assignment = await Contract.findOne({
+            where: {
+                orderId,
+                type: "verified_assignment",
+            },
+            order: [
+                ["version", "DESC"],
+                ["id", "DESC"],
+            ],
+            transaction,
+        });
+
+        if (
+            !assignment ||
+            assignment.status !== "fully_signed" ||
+            !assignment.fullySignedAt ||
+            assignment.supersededAt
+        ) {
+            throw fail(
+                409,
+                "Нет полностью подписанного договора"
+            );
+        }
+
+        await assertVerifiedPdfIntegrity(assignment);
+
+        const settlement =
+            await validateCompletionPriceIntegrity(
+                order,
+                transaction
+            );
+
+        if (
+            settlement &&
+            completion.acceptedPriceKopecks !==
+                settlement.settledPriceKopecks
+        ) {
+            throw fail(
+                409,
+                "Подтвердите окончательную стоимость"
+            );
+        }
+
+        const cash = parseCash(order, completion);
+
+        const snapshot = {
+            orderId: Number(orderId),
+            userId,
+            partyRole: role,
+
+            assignmentId: String(assignment.id),
+            assignmentNumber: assignment.documentNumber,
+            assignmentHash: assignment.documentHash,
+
+            payablePriceKopecks:
+                getOrderPayablePriceKopecks(order),
+
+            qualityDecision:
+                role === "creator" ? "accepted" : null,
+
+            cashStatus: cash.cashStatus,
+            cashAmountKopecks: cash.cashAmountKopecks,
+
+            acceptedPriceKopecks:
+                settlement?.settledPriceKopecks ?? null,
+        };
+
+        const previous = await Contract.findOne({
+            where: {
+                orderId,
+                ownerUserId: userId,
+                type: "verified_completion_confirmation",
+                status: "draft",
+                supersededAt: null,
+            },
+            order: [["version", "DESC"]],
+            transaction,
+        });
+
+        if (
+            previous &&
+            JSON.stringify(previous.metadata?.snapshot) ===
+                JSON.stringify(snapshot)
+        ) {
+            await assertVerifiedPdfIntegrity(previous);
+            return previous;
+        }
+
+        await Contract.update(
+            { supersededAt: new Date() },
+            {
+                where: {
+                    orderId,
+                    ownerUserId: userId,
+                    type: "verified_completion_confirmation",
+                    status: "draft",
+                    supersededAt: null,
+                },
+                transaction,
+            }
+        );
+
+        return createCompletionConfirmation({
+            snapshot,
+            transaction,
+        });
+    });
+}
+
 async function submitInitialCompletion({
                                            orderId,
                                            userId,
                                            completion,
                                            ipAddress,
                                            userAgent,
-                                       }) {
-    return sequelize.transaction(async (transaction) => {
+    existingTransaction = null,
+}) {
+    const execute = async (transaction) => {
         const order = await Order.findByPk(orderId, {
             transaction,
             lock: transaction.LOCK.UPDATE,
@@ -508,25 +712,10 @@ async function submitInitialCompletion({
             throw fail(400, "Подтвердите завершение работы");
         }
 
-        const pendingChange = await OrderChangeRequest.findOne({
-            where: {
-                orderId,
-                status: {
-                    [Op.in]: [
-                        "pending",
-                        "approved_pending_agreement",
-                    ],
-                },
-            },
-            transaction,
-        });
-
-        if (pendingChange) {
-            throw fail(
-                409,
-                "Сначала завершите согласование дополнительных работ"
-            );
-        }
+        await cancelPendingChanges(
+            orderId,
+            transaction
+        );
 
         // Заказчик принимает результат после того,
         // как исполнитель подтвердил выполнение.
@@ -579,12 +768,7 @@ async function submitInitialCompletion({
             );
         }
 
-        if (
-            role === "creator" &&
-            qualityDecision === "accepted"
-        ) {
-            await assertNoActiveDispute(orderId, transaction);
-        }
+
 
         const now = new Date();
 
@@ -617,6 +801,83 @@ async function submitInitialCompletion({
             );
         }
 
+        let signatureEvidence = null;
+
+        if (completion.confirmationContractId != null) {
+            const document = await Contract.findOne({
+                where: {
+                    id: completion.confirmationContractId,
+                    orderId,
+                    ownerUserId: userId,
+                    type: "verified_completion_confirmation",
+                    status: "fully_signed",
+                    supersededAt: null,
+                },
+                transaction,
+                lock: transaction.LOCK.UPDATE,
+            });
+
+            const snapshot = document?.metadata?.snapshot;
+
+            if (
+                !document ||
+                !document.fullySignedAt ||
+                !snapshot ||
+                Number(snapshot.orderId) !== Number(orderId) ||
+                Number(snapshot.userId) !== userId ||
+                snapshot.partyRole !== role ||
+                snapshot.qualityDecision !== qualityDecision ||
+                snapshot.cashStatus !== cash.cashStatus ||
+                snapshot.cashAmountKopecks !== cash.cashAmountKopecks ||
+                Number(snapshot.payablePriceKopecks) !==
+                    getOrderPayablePriceKopecks(order)
+            ) {
+                throw fail(
+                    409,
+                    "Подписанное подтверждение не соответствует условиям завершения"
+                );
+            }
+
+            const signature = await ContractSignature.findOne({
+                where: {
+                    contractId: document.id,
+                    userId,
+                    partyRole: role,
+                    documentHash: document.documentHash,
+                    method: {
+                        [Op.in]: [
+                            "authenticated_click",
+                            "otp_sms",
+                        ],
+                    },
+                },
+                transaction,
+            });
+
+            if (!signature) {
+                throw fail(
+                    409,
+                    "Действительная подпись подтверждения не найдена"
+                );
+            }
+
+            const { assertVerifiedPdfIntegrity } =
+                require("./verifiedPdfIntegrity");
+
+            await assertVerifiedPdfIntegrity(document);
+
+            signatureEvidence = {
+                contractId: String(document.id),
+                signatureId: String(signature.id),
+                documentNumber: document.documentNumber,
+                documentHash: document.documentHash,
+                signedAt: signature.signedAt,
+                method: signature.method,
+                policyCode: signature.signaturePolicyCode,
+                policyVersion: signature.signaturePolicyVersion,
+            };
+        }
+
         await OrderCompletionDecision.create(
             {
                 orderId,
@@ -626,6 +887,7 @@ async function submitInitialCompletion({
                 remarks,
                 ...cash,
                 payoutAuthorized: false,
+                signatureEvidence,
                 confirmedAt: now,
                 ipAddress: String(ipAddress || "").slice(0, 64),
                 userAgent: String(userAgent || "").slice(0, 1000),
@@ -658,7 +920,6 @@ async function submitInitialCompletion({
             });
 
             if (customer?.qualityDecision === "accepted") {
-                await assertNoActiveDispute(orderId, transaction);
 
                 order.status = "completed";
                 order.completedAt = now;
@@ -673,7 +934,11 @@ async function submitInitialCompletion({
             completed: order.status === "completed",
             phase: await getCompletionPhase(order, transaction),
         };
-    });
+    };
+
+    return existingTransaction
+        ? execute(existingTransaction)
+        : sequelize.transaction(execute);
 }
 
 async function submitCorrectionAction({
@@ -763,9 +1028,7 @@ async function submitCorrectionAction({
                 throw fail(400, "Укажите оставшиеся замечания");
             }
 
-            if (decision === "accepted") {
-                await assertNoActiveDispute(orderId, transaction);
-            }
+
 
             eventType = decision;
             roundNumber = Number(last.roundNumber);
@@ -813,5 +1076,6 @@ module.exports = {
     getCompletionPhase,
     freezeHourlySettlement,
     submitInitialCompletion,
+    prepareCompletionConfirmation,
     submitCorrectionAction,
 };

@@ -1,4 +1,5 @@
 import React from "react";
+import OrderCommissionLabel from "./OrderCommissionLabel";
 
 import {
     getOrderCardRoute,
@@ -49,11 +50,19 @@ export default function AvailableOrderCard({
                                                order,
                                                creator = {},
                                                userId,
+                                               executorProfile,
                                                serviceName,
                                                timing,
                                                onOpen,
                                            }) {
     const isExpress = Boolean(order.express);
+
+    const expressType = String(
+        order.expressType || ""
+    ).trim().toLowerCase();
+
+    const isTaxi = isExpress && expressType === "taxi";
+    const isCourier = isExpress && expressType === "courier";
 
     const cardRoute = getOrderCardRoute(order);
 
@@ -73,12 +82,6 @@ export default function AvailableOrderCard({
     const hasSocialDiscount =
         commission !== null &&
         orderHasSocialDiscount(order, creator);
-
-    const commissionAmount = commission
-        ? hasSocialDiscount
-            ? commission.discountedRubles
-            : commission.baseRubles
-        : null;
 
     const payment = {
         cash: {
@@ -113,6 +116,9 @@ export default function AvailableOrderCard({
         order.is_highlighted && "highlighted",
         isCreator && "my-order",
         isExpress && "express-order-card",
+        isTaxi && "cc-order-taxi",
+        isCourier && "cc-order-courier",
+        hasSocialDiscount && "cc-order-social",
     ].filter(Boolean).join(" ");
 
     return (
@@ -132,10 +138,26 @@ export default function AvailableOrderCard({
                 <div className="cc-available-order__top">
 
                     <span className="order-number">
-                        {isExpress
-                            ? `Экспресс №${displayId}`
-                            : `Заказ №${displayId}`}
+                        {`Заказ №${displayId}`}
                     </span>
+
+                    {isTaxi && (
+                        <span className="cc-order-type cc-order-type--taxi">
+                            Такси
+                        </span>
+                    )}
+
+                    {isCourier && (
+                        <span className="cc-order-type cc-order-type--courier">
+                            Курьер
+                        </span>
+                    )}
+
+                    {order.is_highlighted && !order.is_recommended && (
+                        <span className="cc-order-type cc-order-type--highlighted">
+                            Выделенный
+                        </span>
+                    )}
 
                     {order.is_recommended && (
                         <span className="cc-available-order__priority">
@@ -164,17 +186,13 @@ export default function AvailableOrderCard({
                             : formatOrderDisplayPrice(order)}
                     </strong>
 
-                    {!isCreator &&
-                        commissionAmount !== null && (
-                            <span className="cc-available-order__commission">
-
-                                Комиссия{" "}
-                                {formatMoney(
-                                    commissionAmount
-                                )}
-
-                            </span>
-                        )}
+                    {!isCreator && (
+                        <OrderCommissionLabel
+                            order={order}
+                            creator={creator}
+                            executorProfile={executorProfile}
+                        />
+                    )}
 
                 </div>
 
@@ -191,13 +209,9 @@ export default function AvailableOrderCard({
                 {hasSocialDiscount && (
                     <span
                         className="badge badge-pensioner-order"
-                        title={
-                            `Комиссия исполнителя ` +
-                            `${commission.discountedRubles} ₽ ` +
-                            `вместо ${commission.baseRubles} ₽`
-                        }
+                        title="Заказ оформлен с социальной льготой"
                     >
-                        Льготный · −50% комиссии
+                        Льготная комиссия
                     </span>
                 )}
 

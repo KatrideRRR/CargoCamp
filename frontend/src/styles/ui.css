@@ -1500,3 +1500,22 @@ html .cc-sheet__footer {
         max-height: 100%;
     }
 }
+
+
+/* Bottom sheet — reliable drag area */
+
+html .cc-sheet__grab-area {
+    min-height: 28px;
+    touch-action: none !important;
+    flex-shrink: 0;
+}
+
+html .cc-sheet__header {
+    touch-action: none !important;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+html .cc-sheet-overlay {
+    overscroll-behavior: none !important;
+}

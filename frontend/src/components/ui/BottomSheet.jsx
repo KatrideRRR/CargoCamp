@@ -7,9 +7,11 @@ import React, {
 } from "react";
 
 import Modal from "react-modal";
+import { Capacitor } from "@capacitor/core";
 import {
     motion,
-    useDragControls,
+    useMotionValue,
+    animate,
     useReducedMotion,
 } from "framer-motion";
 
@@ -19,6 +21,128 @@ import "../../styles/ui.css";
 
 const CLOSE_TIMEOUT = 280;
 
+let backgroundLockCount = 0;
+let restoreBackground = null;
+
+function lockSheetBackground() {
+    const root = document.getElementById("root");
+
+    if (!root) {
+        return () => {};
+    }
+
+    backgroundLockCount += 1;
+
+    if (backgroundLockCount === 1) {
+        const scrollX = window.scrollX;
+        const scrollY = window.scrollY;
+
+        const properties = [
+            "position",
+            "top",
+            "left",
+            "right",
+            "width",
+            "height",
+            "overflow",
+            "pointer-events",
+            "touch-action",
+        ];
+
+        const previous = properties.map(property => ({
+            property,
+            value: root.style.getPropertyValue(property),
+            priority: root.style.getPropertyPriority(property),
+        }));
+
+        const wasInert = root.hasAttribute("inert");
+
+        const styles = {
+            position: "fixed",
+            top: `-${scrollY}px`,
+            left: `-${scrollX}px`,
+            right: "0",
+            width: "100%",
+            height: "auto",
+            overflow: "hidden",
+            "pointer-events": "none",
+            "touch-action": "none",
+        };
+
+        Object.entries(styles).forEach(([property, value]) => {
+            root.style.setProperty(
+                property,
+                value,
+                "important"
+            );
+        });
+
+        root.setAttribute("inert", "");
+
+        const preventBackgroundScroll = event => {
+            if (
+                !event.target.closest?.(
+                    ".cc-sheet-portal, .ReactModalPortal"
+                )
+            ) {
+                if (event.cancelable) {
+                    event.preventDefault();
+                }
+            }
+        };
+
+        document.addEventListener(
+            "touchmove",
+            preventBackgroundScroll,
+            { passive: false, capture: true }
+        );
+
+        restoreBackground = () => {
+            document.removeEventListener(
+                "touchmove",
+                preventBackgroundScroll,
+                true
+            );
+
+            previous.forEach(({property, value, priority}) => {
+                if (value) {
+                    root.style.setProperty(
+                        property,
+                        value,
+                        priority
+                    );
+                } else {
+                    root.style.removeProperty(property);
+                }
+            });
+
+            if (!wasInert) {
+                root.removeAttribute("inert");
+            }
+
+            window.scrollTo(scrollX, scrollY);
+        };
+    }
+
+    let released = false;
+
+    return () => {
+        if (released) return;
+        released = true;
+
+        backgroundLockCount = Math.max(
+            0,
+            backgroundLockCount - 1
+        );
+
+        if (backgroundLockCount === 0) {
+            restoreBackground?.();
+            restoreBackground = null;
+        }
+    };
+}
+
+
 const BottomSheet = ({
                          open = false,
                          onClose,
@@ -26,24 +150,29 @@ const BottomSheet = ({
                          description,
                          children,
                          footer,
+                         fixedContent = null,
                          dismissible = true,
                          busy = false,
                          showCloseButton = true,
                          closeOnBackdrop = true,
                          closeOnSwipe = true,
                          fullHeight = false,
+                         nativeKeyboardLayout = false,
                          className = "",
                          ariaLabel = "Дополнительные действия",
                      }) => {
     const titleId = useId();
     const descriptionId = useId();
 
-    const dragControls = useDragControls();
     const reducedMotion = useReducedMotion();
 
     const panelRef = useRef(null);
 
     const [viewport, setViewport] = useState(null);
+
+    const useNativeKeyboardLayout =
+        nativeKeyboardLayout &&
+        Capacitor.getPlatform() === "ios";
 
     const canDismiss =
         dismissible &&
@@ -61,7 +190,9 @@ const BottomSheet = ({
      * шторку при открытой мобильной клавиатуре.
      */
     useEffect(() => {
-        if (!open) return undefined;
+        if (!open || useNativeKeyboardLayout) {
+            return undefined;
+        }
 
         const visualViewport = window.visualViewport;
 
@@ -116,23 +247,431 @@ const BottomSheet = ({
 
             setViewport(null);
         };
-    }, [open]);
+    }, [open, useNativeKeyboardLayout]);
 
-    const handleDragEnd = (_, info) => {
-        if (!canDismiss || !closeOnSwipe) return;
+    useEffect(() => {
+        if (!open) return undefined;
 
-        const distance = info.offset.y;
-        const velocity = info.velocity.y;
-
-        const passedDistance = distance > 100;
-
-        const passedVelocity =
-            distance > 24 && velocity > 700;
-
-        if (passedDistance || passedVelocity) {
-            requestClose();
+        // Мастер создания заказа уже имеет
+        // собственный механизм изоляции.
+        if (className.split(" ").includes("cc-order-wizard")) {
+            return undefined;
         }
+
+        return lockSheetBackground();
+
+    }, [open, className]);
+
+    const sheetOffsetY = useMotionValue(0);
+
+    const swipeStateRef = useRef(null);
+    const swipeAnimationRef = useRef(null);
+    const suppressClickRef = useRef(0);
+
+    const swipeConfigRef = useRef(null);
+
+    swipeConfigRef.current = {
+        canDismiss,
+        closeOnSwipe,
+        requestClose,
+        reducedMotion,
     };
+
+    useEffect(() => {
+        if (!open) return undefined;
+
+        sheetOffsetY.set(0);
+        swipeStateRef.current = null;
+        suppressClickRef.current = 0;
+
+        const resetSheet = () => {
+            swipeAnimationRef.current?.stop();
+
+            if (swipeConfigRef.current.reducedMotion) {
+                sheetOffsetY.set(0);
+                return;
+            }
+
+            swipeAnimationRef.current = animate(
+                sheetOffsetY,
+                0,
+                {
+                    type: "spring",
+                    stiffness: 320,
+                    damping: 32,
+                    mass: 0.85,
+                }
+            );
+        };
+
+        const begin = (target, x, y, identifier) => {
+            const panel = panelRef.current;
+            const config = swipeConfigRef.current;
+
+            if (
+                !panel ||
+                !config.canDismiss ||
+                !config.closeOnSwipe ||
+                target.closest?.(".cc-sheet") !== panel
+            ) {
+                return;
+            }
+
+            const bounds =
+                panel.getBoundingClientRect();
+
+            const relativeY = y - bounds.top;
+
+            if (
+                relativeY < 0 ||
+                relativeY > bounds.height / 3
+            ) {
+                return;
+            }
+
+            // Карты и специальные элементы
+            // сохраняют собственное управление.
+
+            if (target.closest?.(
+                ".exo-routeMap, .cc-embedded-map, " +
+                "iframe, input[type=range], [data-no-sheet-swipe]"
+            )) {
+                return;
+            }
+
+            // Если содержимое уже прокручено,
+            // сначала даём прокрутить его обратно.
+
+            let node = target;
+
+            while (node && node !== panel) {
+                if (node.scrollTop > 2) {
+                    return;
+                }
+
+                node = node.parentElement;
+            }
+
+            swipeAnimationRef.current?.stop();
+
+            swipeStateRef.current = {
+                identifier,
+                x,
+                y,
+                offset: sheetOffsetY.get(),
+                lastY: y,
+                lastTime: performance.now(),
+                velocity: 0,
+                dragging: false,
+            };
+        };
+
+        const move = (event, x, y) => {
+            const gesture = swipeStateRef.current;
+
+            if (!gesture) return;
+
+            if (
+                !swipeConfigRef.current.canDismiss ||
+                !swipeConfigRef.current.closeOnSwipe
+            ) {
+                swipeStateRef.current = null;
+                resetSheet();
+                return;
+            }
+
+            const dy = y - gesture.y;
+            const dx = Math.abs(x - gesture.x);
+
+            if (!gesture.dragging) {
+                if (
+                    dy < -4 ||
+                    (dx > 6 && dx > Math.abs(dy))
+                ) {
+                    swipeStateRef.current = null;
+                    resetSheet();
+                    return;
+                }
+
+                if (dy < 3 || dy < dx) {
+                    return;
+                }
+
+                if (!event.cancelable) {
+                    swipeStateRef.current = null;
+                    resetSheet();
+                    return;
+                }
+
+                gesture.dragging = true;
+            }
+
+            if (event.cancelable) {
+                event.preventDefault();
+            }
+
+            const now = performance.now();
+
+            gesture.velocity =
+                (y - gesture.lastY) /
+                Math.max(1, now - gesture.lastTime) *
+                1000;
+
+            gesture.lastY = y;
+            gesture.lastTime = now;
+
+            sheetOffsetY.set(
+                Math.max(0, gesture.offset + dy)
+            );
+        };
+
+        const finish = (event, cancelled = false) => {
+            const gesture = swipeStateRef.current;
+
+            swipeStateRef.current = null;
+
+            if (!gesture?.dragging) {
+                if (gesture) resetSheet();
+                return;
+            }
+
+            if (event?.cancelable) {
+                event.preventDefault();
+            }
+
+            // Не активируем кнопку после перетаскивания.
+
+            suppressClickRef.current =
+                performance.now() + 400;
+
+            const config = swipeConfigRef.current;
+
+            const distance = sheetOffsetY.get();
+
+            const height =
+                panelRef.current
+                    ?.getBoundingClientRect().height ||
+                window.innerHeight;
+
+            const velocity =
+                performance.now() - gesture.lastTime < 100
+                    ? gesture.velocity
+                    : 0;
+
+            const shouldClose =
+                !cancelled &&
+                config.canDismiss &&
+                config.closeOnSwipe &&
+                velocity > -250 &&
+                (
+                    distance >= Math.min(
+                        150,
+                        height * 0.25
+                    ) ||
+                    (
+                        distance >= 30 &&
+                        velocity >= 600
+                    )
+                );
+
+            if (!shouldClose) {
+                resetSheet();
+                return;
+            }
+
+            // Используем существующую анимацию
+            // закрытия React Modal.
+            //
+            // Возврат offset нужен также для мастеров,
+            // где onClose может открыть подтверждение,
+            // не закрывая саму шторку.
+
+            config.requestClose();
+
+            swipeAnimationRef.current?.stop();
+
+            swipeAnimationRef.current = animate(
+                sheetOffsetY,
+                0,
+                {
+                    duration: config.reducedMotion
+                        ? 0
+                        : 0.28,
+                    ease: [0.22, 0.61, 0.36, 1],
+                }
+            );
+        };
+
+        const touchStart = event => {
+            if (event.touches.length !== 1) {
+                finish(event, true);
+                return;
+            }
+
+            const touch = event.touches[0];
+
+            begin(
+                event.target,
+                touch.clientX,
+                touch.clientY,
+                touch.identifier
+            );
+        };
+
+        const touchMove = event => {
+            const gesture = swipeStateRef.current;
+
+            if (!gesture) return;
+
+            if (event.touches.length !== 1) {
+                finish(event, true);
+                return;
+            }
+
+            const touch = Array.from(event.touches)
+                .find(item =>
+                    item.identifier === gesture.identifier
+                );
+
+            if (touch) {
+                move(
+                    event,
+                    touch.clientX,
+                    touch.clientY
+                );
+            }
+        };
+
+        const touchEnd = event => {
+            const gesture = swipeStateRef.current;
+
+            if (!gesture) return;
+
+            const ended = Array.from(event.changedTouches)
+                .some(item =>
+                    item.identifier === gesture.identifier
+                );
+
+            if (ended) finish(event);
+        };
+
+        const touchCancel = event => {
+            finish(event, true);
+        };
+
+        // Поддержка мыши в веб-версии.
+
+        const mouseDown = event => {
+            if (
+                event.button !== 0 ||
+                event.sourceCapabilities?.firesTouchEvents
+            ) {
+                return;
+            }
+
+            if (
+                performance.now() <
+                suppressClickRef.current
+            ) {
+                return;
+            }
+
+            begin(
+                event.target,
+                event.clientX,
+                event.clientY,
+                "mouse"
+            );
+        };
+
+        const mouseMove = event => {
+            if (
+                swipeStateRef.current?.identifier
+                !== "mouse"
+            ) {
+                return;
+            }
+
+            move(
+                event,
+                event.clientX,
+                event.clientY
+            );
+        };
+
+        const mouseUp = event => {
+            if (
+                swipeStateRef.current?.identifier
+                === "mouse"
+            ) {
+                finish(event);
+            }
+        };
+
+        const cancelGesture = () => {
+            finish(null, true);
+        };
+
+        const preventDragClick = event => {
+            if (
+                panelRef.current?.contains(event.target) &&
+                performance.now() <
+                    suppressClickRef.current
+            ) {
+                event.preventDefault();
+                event.stopPropagation();
+                suppressClickRef.current = 0;
+            }
+        };
+
+        const listeners = [
+            ["touchstart", touchStart, true],
+            ["touchmove", touchMove, false],
+            ["touchend", touchEnd, false],
+            ["touchcancel", touchCancel, false],
+            ["mousedown", mouseDown, true],
+            ["mousemove", mouseMove, false],
+            ["mouseup", mouseUp, false],
+            ["click", preventDragClick, false],
+        ];
+
+        listeners.forEach(
+            ([type, handler, passive]) => {
+                document.addEventListener(
+                    type,
+                    handler,
+                    {
+                        capture: true,
+                        passive,
+                    }
+                );
+            }
+        );
+
+        window.addEventListener(
+            "blur",
+            cancelGesture
+        );
+
+        return () => {
+            listeners.forEach(([type, handler]) => {
+                document.removeEventListener(
+                    type,
+                    handler,
+                    true
+                );
+            });
+
+            window.removeEventListener(
+                "blur",
+                cancelGesture
+            );
+
+            swipeAnimationRef.current?.stop();
+            swipeStateRef.current = null;
+        };
+
+    }, [open, sheetOffsetY]);
 
     const handleAfterOpen = () => {
         panelRef.current?.focus({
@@ -140,7 +679,7 @@ const BottomSheet = ({
         });
     };
 
-    const overlayStyle = viewport
+    const overlayStyle = !useNativeKeyboardLayout && viewport
         ? {
             height: `${viewport.height}px`,
             bottom: `${viewport.bottom}px`,
@@ -199,6 +738,7 @@ const BottomSheet = ({
         >
             <motion.div
                 ref={panelRef}
+                style={{ y: sheetOffsetY }}
                 tabIndex={-1}
                 className={[
                     "cc-sheet",
@@ -207,36 +747,12 @@ const BottomSheet = ({
                 ]
                     .filter(Boolean)
                     .join(" ")}
-                drag={
-                    canDismiss && closeOnSwipe
-                        ? "y"
-                        : false
-                }
-                dragListener={false}
-                dragControls={dragControls}
-                dragConstraints={{
-                    top: 0,
-                    bottom: 0,
-                }}
-                dragElastic={{
-                    top: 0,
-                    bottom: 0.45,
-                }}
-                dragMomentum={false}
-                onDragEnd={handleDragEnd}
+
             >
                 <div
                     className="cc-sheet__grab-area"
                     aria-hidden="true"
-                    onPointerDown={(event) => {
-                        if (
-                            canDismiss &&
-                            closeOnSwipe &&
-                            event.isPrimary
-                        ) {
-                            dragControls.start(event);
-                        }
-                    }}
+
                 >
                     <span className="cc-sheet__handle" />
                 </div>
@@ -281,6 +797,12 @@ const BottomSheet = ({
                                 </button>
                             )}
                     </header>
+                )}
+
+                {fixedContent && (
+                    <div className="cc-sheet__fixed-content">
+                        {fixedContent}
+                    </div>
                 )}
 
                 <div

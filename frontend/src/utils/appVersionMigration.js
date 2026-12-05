@@ -1,4 +1,6 @@
-const APP_VERSION = process.env.REACT_APP_VERSION || "dev";
+import packageInfo from "../../package.json";
+
+const APP_VERSION = packageInfo.version;
 
 const VERSION_KEY = "cargocamp_app_version";
 

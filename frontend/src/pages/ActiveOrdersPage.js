@@ -1,7 +1,14 @@
+import useActiveOrderNotifications
+    from "../hooks/useActiveOrderNotifications";
+
+import ActiveOrderDocuments, {
+    ElectronicDocument,
+} from "../components/ActiveOrderDocuments";
+import { compactExpressAddress } from "../utils/compactExpressAddress";
 import React, { useContext, useEffect, useMemo, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import axios from "axios";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import OrderServiceDetails from "../components/OrderServiceDetails";
 import "../styles/ActiveOrdersPage.css";
 import { useAuth } from "../utils/authContext";
@@ -18,15 +25,13 @@ import {
     getDisplayedPriceKopecks,
     formatOrderDisplayPrice,
 } from "../utils/orderDisplayPrice";
-import { FaUniversity, FaMoneyBillWave, FaCreditCard, FaQuestionCircle } from "react-icons/fa";
 import ExpressOrderCard from "../components/ExpressOrderCard";
 import RegularReservedOrderCard from "../components/RegularReservedOrderCard";
 import { ModalContext } from "../components/modalContext";
 import { openOrderRoute } from "../utils/orderNavigation";
 import OrderWorkTimer from "../components/OrderWorkTimer";
-import {downloadLegacyContract,} from "../utils/downloadLegacyContract";
+
 import useVerifiedAssignments from "../hooks/useVerifiedAssignments";
-import VerifiedAssignmentCard from "../components/VerifiedAssignmentCard";
 import OrderWorkPhotos from "../components/OrderWorkPhotos";
 import DisputeEvidenceInput from "../components/DisputeEvidenceInput";
 import OrderChangePanel from "../components/OrderChangePanel";
@@ -38,6 +43,8 @@ import SignatureAgreementPanel
     from "../components/SignatureAgreementPanel";
 import {
     FileText,
+    ClipboardList,
+    FilePenLine,
     X,
     ChevronLeft,
     ChevronRight,
@@ -47,6 +54,25 @@ import {
 } from "../utils/downloadVerifiedContract";
 
 const apiUrl = process.env.REACT_APP_API_URL;
+
+const DISPUTE_STATUS_LABELS = {
+    open: "Спор открыт",
+    in_review: "На рассмотрении",
+    waiting_creator: "Ждём ответ заказчика",
+    waiting_executor: "Ждём ответ исполнителя",
+    resolved: "Спор решён",
+    closed: "Спор закрыт",
+};
+
+const isFinishedDispute = dispute =>
+    ["resolved", "closed"].includes(dispute?.status);
+
+const getDisputeStatusLabel = dispute =>
+    dispute
+        ? DISPUTE_STATUS_LABELS[dispute.status] ||
+            "Статус уточняется"
+        : "Открыть спор";
+
 
 const hasDescription = (value) =>
     typeof value === "string" && value.trim().length > 0;
@@ -280,106 +306,37 @@ const calculateHourlyCompletionPrice = ({
     };
 };
 
-const REGULAR_DISPUTE_REASONS = [
-    {
-        value: "work_not_done",
-        label: "Работа не выполнена",
-    },
-    {
-        value: "poor_quality",
-        label: "Низкое качество работы",
-    },
-    {
-        value: "missed_deadline",
-        label: "Нарушены сроки",
-    },
-    {
-        value: "wrong_price",
-        label: "Спор по стоимости",
-    },
-    {
-        value: "rude_behavior",
-        label: "Некорректное поведение",
-    },
-    {
-        value: "other",
-        label: "Другое",
-    },
-];
 
-const EXPRESS_CREATOR_DISPUTE_REASONS = [
-    {
-        value: "executor_no_show",
-        label: "Исполнитель не приехал",
-    },
-    {
-        value: "executor_late",
-        label: "Исполнитель сильно опоздал",
-    },
-    {
-        value: "poor_quality",
-        label: "Низкое качество услуги",
-    },
-    {
-        value: "wrong_price",
-        label: "Проблема со стоимостью",
-    },
-    {
-        value: "rude_behavior",
-        label: "Некорректное поведение исполнителя",
-    },
-    {
-        value: "damaged_property",
-        label: "Повреждение имущества или груза",
-    },
-    {
-        value: "service_problem",
-        label: "Проблема с поездкой или доставкой",
-    },
-    {
-        value: "other",
-        label: "Другое",
-    },
-];
 
-const EXPRESS_EXECUTOR_DISPUTE_REASONS = [
-    {
-        value: "customer_no_show",
-        label: "Заказчик не появился",
-    },
-    {
-        value: "customer_unreachable",
-        label: "Не удаётся связаться с заказчиком",
-    },
-    {
-        value: "wrong_address",
-        label: "Неверный адрес или маршрут",
-    },
-    {
-        value: "order_mismatch",
-        label: "Условия заказа не соответствуют описанию",
-    },
-    {
-        value: "payment_problem",
-        label: "Проблема с оплатой",
-    },
-    {
-        value: "unsafe_situation",
-        label: "Небезопасная ситуация",
-    },
-    {
-        value: "rude_behavior",
-        label: "Некорректное поведение заказчика",
-    },
-    {
-        value: "other",
-        label: "Другое",
-    },
-];
 
 const ActiveOrdersPage = () => {
     const navigate = useNavigate();
     const { user } = useAuth();
+
+    const {
+        count: countOrderNotifications,
+        markRead: markOrderNotificationsRead,
+        getSectionItems,
+    } = useActiveOrderNotifications(user?.id);
+
+    const renderOrderNotificationBadge = (
+        orderId,
+        section
+    ) => {
+        const count =
+            countOrderNotifications(orderId, section);
+
+        if (!count) return null;
+
+        return (
+            <span
+                className="cc-active-event-badge"
+                aria-label={`Непрочитанных событий: ${count}`}
+            >
+                {count > 9 ? "9+" : count}
+            </span>
+        );
+    };
 
     const platform = useMemo(() => {
         const params = new URLSearchParams(window.location.search);
@@ -404,7 +361,17 @@ const ActiveOrdersPage = () => {
     const [orders, setOrders] = useState([]);
     const [expressOrders, setExpressOrders] = useState([]);
 
-    const [collapsedRegular, setCollapsedRegular] = useState({});
+    const [regularOrdersLoaded, setRegularOrdersLoaded] =
+        useState(false);
+
+    const [expressOrdersLoaded, setExpressOrdersLoaded] =
+        useState(false);
+
+    const [autoViewSelected, setAutoViewSelected] =
+        useState(false);
+
+
+    const [regularOrderSheet, setRegularOrderSheet] = useState(null);
     const [activeConfirmation, setActiveConfirmation] = useState(null);
     const [confirmationBusy, setConfirmationBusy] = useState(false);
 
@@ -416,7 +383,7 @@ const ActiveOrdersPage = () => {
         if (view === "created") return "created";
         if (view === "performing") return "performing";
 
-        return "performing";
+        return "created";
     });
 
     useEffect(() => {
@@ -432,6 +399,69 @@ const ActiveOrdersPage = () => {
         }
     }, []);
 
+    useEffect(() => {
+        const container = document.querySelector(
+            ".cc-active-orders-scroll"
+        );
+
+        if (container) {
+            container.scrollTop = 0;
+        }
+    }, [activeView]);
+
+    // Active order notification deep link
+
+    const activeLocation = useLocation();
+
+    useEffect(() => {
+        const params = new URLSearchParams(
+            activeLocation.search
+        );
+
+        const sheet = params.get("sheet");
+        const orderId = params.get("orderId");
+
+        if (
+            !orderId ||
+            !["changes", "documents"].includes(sheet)
+        ) {
+            return;
+        }
+
+        const target = orders.find(item =>
+            Number(item.id) === Number(orderId)
+        );
+
+        if (!target || !user?.id) return;
+
+        setActiveView(
+            Number(target.creatorId) === Number(user.id)
+                ? "created"
+                : "performing"
+        );
+
+        setRegularOrderSheet({
+            orderId: target.id,
+            type: sheet,
+        });
+
+        params.delete("sheet");
+
+        navigate({
+            pathname: activeLocation.pathname,
+            search: params.toString(),
+        }, {
+            replace: true,
+        });
+
+    }, [
+        orders,
+        user?.id,
+        activeLocation.pathname,
+        activeLocation.search,
+        navigate,
+    ]);
+
     const [error, setError] = useState(null);
 
     // модалка картинок обычных заказов
@@ -446,12 +476,16 @@ const ActiveOrdersPage = () => {
     //споры
     const [isDisputeModalOpen, setIsDisputeModalOpen] = useState(false);
     const [selectedOrderForDispute, setSelectedOrderForDispute] = useState(null);
-    const [disputeReasonCode, setDisputeReasonCode] = useState("poor_quality");
-    const [disputeReason, setDisputeReason] = useState("");
+
+
     const [disputeDescription, setDisputeDescription] = useState("");
     const [disputeEvidenceFiles, setDisputeEvidenceFiles] = useState([]);
     const [disputeLoading, setDisputeLoading] = useState(false);
     const [orderDisputes, setOrderDisputes] = useState({});
+
+    const [disputeDetails, setDisputeDetails] =
+        useState(null);
+
 
     const [selectedDisputeOrderType, setSelectedDisputeOrderType] =
         useState("regular");
@@ -483,7 +517,66 @@ const ActiveOrdersPage = () => {
     const [correctionSubmitting, setCorrectionSubmitting] =
         useState(false);
 
+    const [
+        completionSigningDocument,
+        setCompletionSigningDocument,
+    ] = useState(null);
+
     const [signingAct, setSigningAct] = useState(null);
+
+    const [completionElectronic, setCompletionElectronic] =
+        useState(false);
+
+    const [completionDocumentLoading, setCompletionDocumentLoading] =
+        useState(false);
+
+    const [completionDocumentError, setCompletionDocumentError] =
+        useState("");
+
+    useEffect(() => {
+        const orderId = completionModalOrder?.id;
+
+        setCompletionElectronic(false);
+        setCompletionDocumentError("");
+
+        if (!orderId) {
+            setCompletionDocumentLoading(false);
+            return;
+        }
+
+        let cancelled = false;
+
+        setCompletionDocumentLoading(true);
+
+        axiosInstance.get(
+            `/contracts/orders/${orderId}/documents`
+        ).then(response => {
+            if (cancelled) return;
+
+            const assignment = response.data?.assignment;
+
+            setCompletionElectronic(Boolean(
+                assignment?.status === "fully_signed" &&
+                assignment?.fullySignedAt &&
+                assignment?.documentHash
+            ));
+        }).catch(() => {
+            if (!cancelled) {
+                setCompletionDocumentError(
+                    "Не удалось проверить документы. " +
+                    "Доступно завершение без подписи."
+                );
+            }
+        }).finally(() => {
+            if (!cancelled) {
+                setCompletionDocumentLoading(false);
+            }
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [completionModalOrder?.id]);
 
 
     const [photoUploading, setPhotoUploading] = useState({});
@@ -500,37 +593,9 @@ const ActiveOrdersPage = () => {
     const token = useMemo(() => localStorage.getItem("authToken"), []);
 
     // --- helpers ---
-    const getPaymentIcon = (type) => {
-        switch (type) {
-            case "guarantee":
-                return <FaUniversity title="Tinkoff" />;
-            case "cash":
-                return <FaMoneyBillWave title="Наличные" />;
-            case "installments":
-                return <FaCreditCard title="Карта" />;
-            default:
-                return <FaQuestionCircle title="Неизвестно" />;
-        }
-    };
-
     const disputeIsCreator =
         Number(selectedOrderForDispute?.creatorId) ===
         Number(user?.id);
-
-    const disputeReasonOptions = useMemo(() => {
-        if (selectedDisputeOrderType === "regular") {
-            return REGULAR_DISPUTE_REASONS;
-        }
-
-        if (disputeIsCreator) {
-            return EXPRESS_CREATOR_DISPUTE_REASONS;
-        }
-
-        return EXPRESS_EXECUTOR_DISPUTE_REASONS;
-    }, [
-        selectedDisputeOrderType,
-        disputeIsCreator,
-    ]);
 
     const normalizePhoneForTel = (rawPhone) => {
         let digits = String(rawPhone || "").replace(/\D/g, "");
@@ -628,33 +693,15 @@ const ActiveOrdersPage = () => {
         };
     };
 
-    const openDisputeModal = (order, orderType = "regular") => {
-        if (!order?.id) {
-            return;
-        }
-
-        const isCreator =
-            Number(order.creatorId) ===
-            Number(user?.id);
-
-        let reasons;
-
-        if (orderType === "express") {
-            reasons = isCreator
-                ? EXPRESS_CREATOR_DISPUTE_REASONS
-                : EXPRESS_EXECUTOR_DISPUTE_REASONS;
-        } else {
-            reasons = REGULAR_DISPUTE_REASONS;
-        }
+    const openDisputeModal = (
+        order,
+        orderType = "regular"
+    ) => {
+        if (!order?.id) return;
 
         setSelectedOrderForDispute(order);
         setSelectedDisputeOrderType(orderType);
 
-        setDisputeReasonCode(
-            reasons[0]?.value || "other"
-        );
-
-        setDisputeReason("");
         setDisputeDescription("");
         setDisputeEvidenceFiles([]);
 
@@ -667,15 +714,11 @@ const ActiveOrdersPage = () => {
         setSelectedOrderForDispute(null);
         setSelectedDisputeOrderType("regular");
 
-        setDisputeReasonCode("work_not_done");
-        setDisputeReason("");
         setDisputeDescription("");
         setDisputeEvidenceFiles([]);
 
         setDisputeLoading(false);
     };
-
-
 
     const fetchOrderDispute = async (
         orderId,
@@ -742,13 +785,11 @@ const ActiveOrdersPage = () => {
                 return;
             }
 
-            if (!disputeReason.trim()) {
-                alert("Укажите краткую причину проблемы");
-                return;
-            }
+            const complaint =
+                disputeDescription.trim();
 
-            if (!disputeReasonCode) {
-                alert("Выберите причину");
+            if (!complaint) {
+                alert("Расскажите, что случилось");
                 return;
             }
 
@@ -758,9 +799,12 @@ const ActiveOrdersPage = () => {
 
             formData.append("orderId", String(selectedOrderForDispute.id));
             formData.append("orderType", selectedDisputeOrderType);
-            formData.append("reasonCode", disputeReasonCode);
-            formData.append("reason", disputeReason.trim());
-            formData.append("description", disputeDescription.trim());
+            formData.append("reasonCode", "other");
+            formData.append(
+                "reason",
+                Array.from(complaint).slice(0, 255).join("")
+            );
+            formData.append("description", complaint);
 
             disputeEvidenceFiles.forEach((file) => {
                 formData.append("evidence", file);
@@ -799,16 +843,6 @@ const ActiveOrdersPage = () => {
         } finally {
             setDisputeLoading(false);
         }
-    };
-
-    const buildServiceLine = (o) => {
-        const parts = [
-            o?.category?.name,
-            o?.subcategory?.name,
-            o?.service?.name,
-        ].filter(Boolean);
-
-        return parts.length ? parts.join(" • ") : "Не указано";
     };
 
     const getPaymentLabel = (type) => {
@@ -1187,7 +1221,7 @@ const ActiveOrdersPage = () => {
 
 
     const completeOrderRequest =
-        async () => {
+        async (withSignature = false) => {
             const order =
                 completionModalOrder;
 
@@ -1303,6 +1337,20 @@ const ActiveOrdersPage = () => {
                 }
 
 
+                if (withSignature === true) {
+                    const response = await axiosInstance.post(
+                        `/orders/${orderId}/completion-confirmation`,
+                        { completion }
+                    );
+
+                    setCompletionSigningDocument(
+                        response.data.document
+                    );
+
+                    setCompletionModalOrder(null);
+                    return;
+                }
+
                 const res =
                     await axiosInstance.post(
                         `/orders/complete/${orderId}`,
@@ -1332,7 +1380,10 @@ const ActiveOrdersPage = () => {
                 await fetchActiveOrders();
 
                 if (updatedOrder?.status === "completed") {
-                    if (updatedOrder.completionAct) {
+                    if (
+                        withSignature === true &&
+                        updatedOrder.completionAct
+                    ) {
                         setSigningAct(updatedOrder.completionAct);
                     } else if (updatedOrder.documentPending) {
                         alert(
@@ -1414,12 +1465,7 @@ const ActiveOrdersPage = () => {
 
             await fetchActiveOrders();
 
-            if (
-                response.data?.status === "completed" &&
-                response.data?.completionAct
-            ) {
-                setSigningAct(response.data.completionAct);
-            } else if (response.data?.documentPending) {
+            if (response.data?.documentPending) {
                 alert(
                     "Работы приняты, но PDF пока не сформирован. " +
                     "Повторите формирование документа."
@@ -1506,6 +1552,7 @@ const ActiveOrdersPage = () => {
             }
 
             setExpressOrders(Array.isArray(r.data.orders) ? r.data.orders : []);
+            setExpressOrdersLoaded(true);
         } catch (e) {
             console.error("Ошибка при загрузке express orders:", e?.response?.data || e.message);
         }
@@ -1577,6 +1624,7 @@ const ActiveOrdersPage = () => {
             });
 
             setOrders(filteredOrders);
+            setRegularOrdersLoaded(true);
 
 
             // подгрузим данные по спорам
@@ -1834,6 +1882,52 @@ const ActiveOrdersPage = () => {
         return isCreator && hasExecutor && isActive && isVisible;
     });
 
+    const hasPerformingOrders =
+        performingOrders.length > 0 ||
+        performingExpressOrders.length > 0;
+
+    useEffect(() => {
+        if (
+            autoViewSelected ||
+            !regularOrdersLoaded ||
+            !expressOrdersLoaded
+        ) {
+            return;
+        }
+
+        const params = new URLSearchParams(
+            activeLocation.search
+        );
+
+        const requestedView = params.get("view");
+
+        // Прямые переходы и уведомления имеют приоритет.
+        if (
+            requestedView === "created" ||
+            requestedView === "performing" ||
+            params.has("orderId") ||
+            params.has("sheet")
+        ) {
+            setAutoViewSelected(true);
+            return;
+        }
+
+        setActiveView(
+            hasPerformingOrders
+                ? "performing"
+                : "created"
+        );
+
+        setAutoViewSelected(true);
+
+    }, [
+        autoViewSelected,
+        regularOrdersLoaded,
+        expressOrdersLoaded,
+        hasPerformingOrders,
+        activeLocation.search,
+    ]);
+
     const targetOrderId = new URLSearchParams(window.location.search).get("orderId");
 
     const sortTargetOrderFirst = (list) => {
@@ -1858,10 +1952,8 @@ const ActiveOrdersPage = () => {
             : sortTargetOrderFirst(createdOrders);
 
     const {
-        byOrderId: verifiedAssignments,
         error: assignmentsError,
         refresh: refreshAssignments,
-        loading: assignmentsLoading,
     } = useVerifiedAssignments(
         visibleRegularOrders.filter(
             (order) => order.status === "active"
@@ -1936,20 +2028,14 @@ const ActiveOrdersPage = () => {
 
 
 <div className="active-orders-topbar">
-                                <div className="active-orders-title-wrap">
-                                    <h1 className="active-orders-title">Активные заказы</h1>
-                                    <div className="active-orders-subtitle">
-                                        {activeView === "performing"
-                                            ? "Заказы, которые вы сейчас выполняете"
-                                            : "Ваши заказы, которые сейчас выполняются"}
-                                    </div>
-                                </div>
-
                                 <div className="active-orders-switch">
                                     <button
                                         className={`active-switch-btn ${activeView === "performing" ? "active" : ""}`}
                                         aria-pressed={activeView === "performing"}
-                                        onClick={() => setActiveView("performing")}
+                                        onClick={() => {
+                                            setAutoViewSelected(true);
+                                            setActiveView("performing");
+                                        }}
                                     >
                                         Я выполняю
                                     </button>
@@ -1957,14 +2043,18 @@ const ActiveOrdersPage = () => {
                                     <button
                                         className={`active-switch-btn ${activeView === "created" ? "active" : ""}`}
                                         aria-pressed={activeView === "created"}
-                                        onClick={() => setActiveView("created")}
+                                        onClick={() => {
+                                            setAutoViewSelected(true);
+                                            setActiveView("created");
+                                        }}
                                     >
                                         Мои заказы выполняют
                                     </button>
                                 </div>
                             </div>
 
-                            {hasAny ? (
+                            <div className="cc-active-orders-scroll">
+{hasAny ? (
                                 <ul className="orders-list">
                                     {/* обычные активные заказы */}
                                     {visibleRegularOrders
@@ -2008,57 +2098,39 @@ const ActiveOrdersPage = () => {
                                         const workEndedAt =
                                             getWorkEndTime(order);
 
-                                        const creator = creatorsInfo[order.creatorId] || {};
-                                        const executor = executorsInfo[order.executorId] || {};
 
-                                        const hasContract =
-                                            Boolean(order.contractPath);
-
-                                        const verifiedAssignment =
-                                            verifiedAssignments[
-                                                String(order.id)
-                                                ] || null;
 
                                             return (
-                                                <li key={order.id} className="order-card cc-active-regular-card">
-                                                    <button
-                                                        type="button"
-                                                        className="cc-collapse-toggle"
-                                                        onClick={() =>
-                                                            setCollapsedRegular((prev) => ({
-                                                                ...prev,
-                                                                [order.id]: !prev[order.id],
-                                                            }))
-                                                        }
-                                                    >
-                                                        <span>Заказ №{order.id} · В работе</span>
-                                                        <span>
-                {collapsedRegular[order.id]
-                    ? "Развернуть"
-                    : "Свернуть"}
-            </span>
-                                                    </button>
-
-                                                    {!collapsedRegular[order.id] && (
-                                                        <>
-                                                        <div className="order-header">
+                                                <li key={order.id} className="order-card cc-active-regular-card cc-active-sheet-card">
+<div className="order-header">
                                                     <div className="order-top">
                                                         <div className="order-title-wrap">
                                                             <div className="order-title">
-                                                                <strong>Заказ №{order.id}</strong>
-                                                            </div>
+                                                                <div className="cc-active-order-heading">
+<strong>Заказ №{order.id}</strong>
 
-                                                            <div className="role-badge-row">
-    <span className={`role-badge ${isCreator ? "creator-role" : "executor-role"}`}>
-        {isCreator ? "Вы заказчик" : "Вы исполнитель"}
+    <span className="cc-active-heading-dot">·</span>
+
+    <span className="cc-active-counterparty">
+
+        {isCreator
+            ? "Исполнитель: "
+            : "Заказчик: "}
+
+        {(
+            isCreator
+                ? executorsInfo[order.executorId]?.username
+                : creatorsInfo[order.creatorId]?.username
+        ) || "—"}
+
     </span>
-
-                                                                {dispute && (
-                                                                    <div className={`dispute-status-badge dispute-status-${dispute.status}`}>
-                                                                        Спор: {dispute.status}
-                                                                    </div>
-                                                                )}
+</div>
+       <small className="cc-active-order-status">
+           В работе
+       </small>
                                                             </div>
+
+
 
                                                             {awaitingExecutorCompletion && (
                                                                 <div className="cc-completion-awaiting-executor">
@@ -2094,18 +2166,10 @@ const ActiveOrdersPage = () => {
 
                                                         </div>
 
-                                                        <div className="pay-box">
-                                                            <span className="pay-icon">{getPaymentIcon(order.paymentType)}</span>
 
-                                                            <div className="pay-right">
-                                                                <div className="pay-price">
-                                                                    {formatOrderDisplayPrice(order)}                                                                </div>
-                                                                <div className="pay-type">{getPaymentLabel(order.paymentType)}</div>
-                                                            </div>
-                                                        </div>
                                                     </div>
 
-                                                    <div className="order-subline">Создан {new Date(order.createdAt).toLocaleString()}</div>
+
 
                                                     {hourly && order.workStartedAt && (
                                                         <OrderWorkTimer
@@ -2114,34 +2178,6 @@ const ActiveOrdersPage = () => {
                                                             }
                                                             endedAt={workEndedAt}
                                                         />
-                                                    )}
-
-                                                    {isExecutor ? (
-                                                        <>
-                                                            <p>
-                                                                <strong>ID заказчика:</strong> {order.creatorId || "Неизвестно"}
-                                                            </p>
-                                                            <p>
-                                                                <strong>Имя заказчика:</strong> {creator.username || "Неизвестно"}
-                                                            </p>
-                                                            <p>
-                                                                <strong>Рейтинг заказчика:</strong>{" "}
-                                                                {creator.rating ? creator.rating.toFixed(1) : "Нет данных"}
-                                                            </p>
-                                                        </>
-                                                    ) : (
-                                                        <>
-                                                            <p>
-                                                                <strong>ID исполнителя:</strong> {order.executorId || "Неизвестно"}
-                                                            </p>
-                                                            <p>
-                                                                <strong>Имя исполнителя:</strong> {executor?.username || "Неизвестно"}
-                                                            </p>
-                                                            <p>
-                                                                <strong>Рейтинг исполнителя:</strong>{" "}
-                                                                {executor?.rating ? executor.rating.toFixed(1) : "Нет данных"}
-                                                            </p>
-                                                        </>
                                                     )}
 
                                                     <div className="active-buttons">
@@ -2190,47 +2226,40 @@ const ActiveOrdersPage = () => {
                                                             </button>
                                                         )}
 
-                                                        {dispute ? (
-                                                            <button
-                                                                className="dispute-opened-button"
-                                                                onClick={async (e) => {
-                                                                    e.stopPropagation();
-                                                                    const currentDispute =
-                                                                        dispute ||
-                                                                        (
-                                                                            await fetchOrderDispute(
-                                                                                order.id,
-                                                                                "regular"
-                                                                            )
-                                                                        );
-                                                                    if (!currentDispute) {
-                                                                        return alert("Спор не найден");
-                                                                    }
+                                                        <button
+        type="button"
+        className={`dispute-button cc-dispute-state-${
+            dispute?.status || "none"
+        }`}
+        onClick={async (event) => {
+            event.stopPropagation();
 
-                                                                    alert(
-                                                                        `Спор уже открыт.\n\nСтатус: ${currentDispute.status}\nПричина: ${currentDispute.reason}${
-                                                                            currentDispute.description
-                                                                                ? `\nОписание: ${currentDispute.description}`
-                                                                                : ""
-                                                                        }`
-                                                                    );
-                                                                }}
-                                                            >
-                                                                <FaExclamationTriangle aria-hidden="true" />
-        <span>Спор открыт</span>
-                                                            </button>
-                                                        ) : (
-                                                            <button
-                                                                className="dispute-button"
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    openDisputeModal(order, "regular");
-                                                                }}
-                                                            >
-                                                                <FaExclamationTriangle aria-hidden="true" />
-        <span>Открыть спор</span>
-                                                            </button>
-                                                        )}
+            const currentDispute =
+                await fetchOrderDispute(
+                    order.id,
+                    "regular"
+                );
+
+            if (currentDispute || dispute) {
+                setDisputeDetails({
+                    order,
+                    dispute: currentDispute || dispute,
+                });
+            } else {
+                openDisputeModal(order, "regular");
+            }
+        }}
+    >
+        {isFinishedDispute(dispute) ? (
+            <FaCheck aria-hidden="true" />
+        ) : (
+            <FaExclamationTriangle aria-hidden="true" />
+        )}
+
+        <span>
+            {getDisputeStatusLabel(dispute)}
+        </span>
+    </button>
 
                                                         {isWaitingForOther ? (
                                                             <>
@@ -2339,15 +2368,106 @@ const ActiveOrdersPage = () => {
                                                 </div>
 
                                                 {/* details */}
-                                                    <div className="order-details">
-                                                        <div className="order-left">
-                                                            <p>
-                                                                <strong>Категория / услуга:</strong>{" "}
-                                                                <span className="v-line">{buildServiceLine(order)}</span>
-                                                            </p>
-                                                        </div>
 
-                                                        {Array.isArray(order.images) && order.images.length > 0 && (
+    <div className="cc-active-sheet-actions">
+
+        <button
+            type="button"
+            className="cc-active-sheet-action"
+            onClick={() =>
+                setRegularOrderSheet({
+                    orderId: order.id,
+                    type: "details",
+                })
+            }
+        >
+            <ClipboardList size={20} />
+
+            <span>Детали и стоимость</span>
+
+            <ChevronRight size={17} />
+        </button>
+
+
+
+        <button
+            type="button"
+            className="cc-active-sheet-action"
+            onClick={() =>
+                setRegularOrderSheet({
+                    orderId: order.id,
+                    type: "changes",
+                })
+            }
+        >
+            <FilePenLine size={20} />
+
+            <span>Изменение условий заказа</span>
+
+            {renderOrderNotificationBadge(
+                order.id,
+                "changes"
+            )}
+
+            <ChevronRight size={17} />
+        </button>
+
+
+<button
+                type="button"
+                className="cc-active-sheet-action"
+                onClick={() =>
+                    setRegularOrderSheet({
+                        orderId: order.id,
+                        type: "documents",
+                    })
+                }
+            >
+                <FileText size={20} />
+
+                <span>Договоры и документы</span>
+
+            {renderOrderNotificationBadge(
+                order.id,
+                "documents"
+            )}
+
+                <ChevronRight size={17} />
+            </button>
+</div>
+
+    <OrderWorkPhotos
+                                                            order={order}
+                                                            userId={user.id}
+                                                            uploading={photoUploading}
+                                                            onUpload={uploadOrderPhotos}
+                                                            renderPhotos={renderPhotoList}
+                                                        />
+
+
+    <BottomSheet
+        open={
+            regularOrderSheet?.orderId === order.id
+        }
+        onClose={() => setRegularOrderSheet(null)}
+        title={
+            regularOrderSheet?.type === "documents"
+                ? "Договоры и документы"
+                : regularOrderSheet?.type === "changes"
+                    ? "Изменение условий заказа"
+                    : "Детали и стоимость"
+        }
+        fullHeight
+        nativeKeyboardLayout
+        className="cc-active-order-detail-sheet"
+    >
+
+        <div className="cc-active-sheet-content">
+
+            {regularOrderSheet?.type === "details" && (
+                <div className="order-details cc-active-sheet-details">
+
+                    {Array.isArray(order.images) && order.images.length > 0 && (
                                                             <div className="image-stack-container">
                                                                 <div
                                                                     className="image-stack"
@@ -2369,75 +2489,125 @@ const ActiveOrdersPage = () => {
                                                             </div>
                                                         )}
 
-                                                        <p>
-                                                            <strong>Адрес:</strong> {order.address}
-                                                        </p>
-                                                        {hasDescription(order.description) && (
-                                                            <p>
-                                                                <strong>Описание:</strong> {order.description.trim()}
-                                                            </p>
-                                                        )}
 
-                                                        <OrderServiceDetails
-                                                            order={order}
-                                                        />
+    <div className="cc-active-task-address">
 
-                                                        {hasContract && !verifiedAssignment && !assignmentsLoading && (
-                                                            <div className="contract-download-row">
-                                                                <button
-                                                                    type="button"
-                                                                    className="contract-download-button"
-                                                                    onClick={async (event) => {
-                                                                        event.stopPropagation();
+        <small>Адрес выполнения</small>
 
-                                                                        try {
-                                                                            await downloadLegacyContract(
-                                                                                order.id
-                                                                            );
-                                                                        } catch (error) {
-                                                                            window.alert(
-                                                                                error.message ||
-                                                                                "Не удалось скачать договор"
-                                                                            );
-                                                                        }
-                                                                    }}
-                                                                >
-            <span className="contract-download-icon" aria-hidden="true">
-    <FileText size={17} strokeWidth={1.9} />
-</span>
+        <strong>
+            {compactExpressAddress(order.address)
+                || "Адрес не указан"}
+        </strong>
 
-                                                                    <span className="contract-download-text">
-    Скачать договор
-</span>
+    </div>
 
-                                                                    <span className="contract-download-format">
-                PDF
+    {hasDescription(order.description) && (
+        <div className="cc-active-task-description">
+
+            <small>Задача</small>
+
+            <div>
+                {order.description.trim()}
+            </div>
+
+        </div>
+    )}
+
+
+    <div className="cc-active-agreed-price">
+
+        <div>
+            <small>Стоимость работы</small>
+
+            <span>
+                {getPaymentLabel(order.paymentType)}
             </span>
-                                                                </button>
-                                                            </div>
-                                                        )}
+        </div>
 
-                                                        <VerifiedAssignmentCard
-                                                            assignment={verifiedAssignment}
-                                                            onSigned={refreshAssignments}
-                                                        />
+        <strong>
+            {formatOrderDisplayPrice(order)}
+        </strong>
 
-                                                        <OrderChangePanel
+    </div>
+
+<OrderServiceDetails
                                                             order={order}
-                                                            userId={user.id}
                                                         />
 
-                                                        <OrderWorkPhotos
-                                                            order={order}
-                                                            userId={user.id}
-                                                            uploading={photoUploading}
-                                                            onUpload={uploadOrderPhotos}
-                                                            renderPhotos={renderPhotoList}
-                                                        />
-                                                    </div>
-                                                        </>
-                                                    )}
-                                                </li>
+                </div>
+            )}
+
+            {regularOrderSheet?.type === "documents" && (
+                <div className="cc-active-sheet-documents">
+                    <ActiveOrderDocuments
+                        order={order}
+                        onChanged={refreshAssignments}
+                        onViewed={(contractId) => {
+                            const ids = getSectionItems(
+                                order.id,
+                                "documents"
+                            )
+                                .filter(item => {
+                                    let data = item.data || {};
+
+                                    if (typeof data === "string") {
+                                        try {
+                                            data = JSON.parse(data);
+                                        } catch {
+                                            return false;
+                                        }
+                                    }
+
+                                    return String(data?.contractId) ===
+                                        String(contractId);
+                                })
+                                .map(item =>
+                                    item.id ??
+                                    item.notificationId ??
+                                    item.data?.notificationId
+                                )
+                                .filter(Boolean);
+
+                            markOrderNotificationsRead(
+                                order.id,
+                                "documents",
+                                ids
+                            );
+                        }}
+                    />
+
+
+                </div>
+            )}
+
+            {regularOrderSheet?.type === "changes" && (
+                <div className="cc-active-sheet-changes">
+
+                    <OrderChangePanel
+    order={order}
+    userId={user.id}
+    onViewed={() =>
+        markOrderNotificationsRead(
+            order.id,
+            "changes"
+        )
+    }
+    onOpenDocuments={() =>
+        setRegularOrderSheet({
+            orderId: order.id,
+            type: "documents",
+        })
+    }
+/>
+
+                </div>
+            )}
+
+        </div>
+
+    </BottomSheet>
+
+</li>
                                             );
                                         })}
 
@@ -2596,115 +2766,134 @@ const ActiveOrdersPage = () => {
                             ) : (
                                 <p className="no-orders">Нет активных заказов.</p>
                             )}
+</div>
                         </div>
                     </div>
+
+                    <BottomSheet
+                        open={Boolean(disputeDetails)}
+                        onClose={() => setDisputeDetails(null)}
+                        title={getDisputeStatusLabel(
+                            disputeDetails?.dispute
+                        )}
+                        className="cc-active-dispute-details-sheet"
+                    >
+                        {disputeDetails && (
+                            <div className="cc-dispute-details-content">
+                                <strong>
+                                    Заказ №{disputeDetails.order.id}
+                                </strong>
+
+                                {disputeDetails.dispute.reason && (
+                                    <div>
+                                        <small>Причина</small>
+                                        <p>{disputeDetails.dispute.reason}</p>
+                                    </div>
+                                )}
+
+                                {disputeDetails.dispute.description && (
+                                    <div>
+                                        <small>Описание</small>
+                                        <p>{disputeDetails.dispute.description}</p>
+                                    </div>
+                                )}
+
+                                {disputeDetails.dispute.resolution && (
+                                    <div className="cc-dispute-resolution">
+                                        <small>Решение администрации</small>
+                                        <p>{disputeDetails.dispute.resolution}</p>
+                                    </div>
+                                )}
+
+                                {isFinishedDispute(
+                                    disputeDetails.dispute
+                                ) && (
+                                    <Button
+                                        fullWidth
+                                        onClick={() => {
+                                            const order =
+                                                disputeDetails.order;
+
+                                            setDisputeDetails(null);
+                                            openDisputeModal(order, "regular");
+                                        }}
+                                    >
+                                        Открыть новый спор
+                                    </Button>
+                                )}
+                            </div>
+                        )}
+                    </BottomSheet>
 
                     <BottomSheet
                         open={isDisputeModalOpen}
                         busy={disputeLoading}
                         fullHeight
+                        nativeKeyboardLayout
                         closeOnBackdrop={false}
                         onClose={closeDisputeModal}
-                        title={selectedDisputeOrderType === "express"
-            ? disputeIsCreator
-                ? "Проблема с экспресс-заказом"
-                : "Проблема при выполнении заказа"
-            : "Открыть спор"}
+                        title={
+                            selectedDisputeOrderType === "express"
+                                ? disputeIsCreator
+                                    ? "Проблема с экспресс-заказом"
+                                    : "Проблема при выполнении заказа"
+                                : "Открыть спор"
+                        }
                         className="cc-active-dispute-sheet"
-
+                        footer={
+                            <button
+                                type="button"
+                                className="dispute-submit-button cc-dispute-submit"
+                                onClick={submitDispute}
+                                disabled={
+                                    disputeLoading ||
+                                    !disputeDescription.trim()
+                                }
+                            >
+                                {disputeLoading
+                                    ? "Отправляем..."
+                                    : selectedDisputeOrderType === "express"
+                                        ? "Сообщить о проблеме"
+                                        : "Открыть спор"}
+                            </button>
+                        }
                     >
-                        <div className="custom-modal-content dispute-modal-content">
 
-
-                            <h2 className="dispute-modal-title">
-                                {selectedDisputeOrderType === "express"
-                                    ? disputeIsCreator
-                                        ? "Проблема с экспресс-заказом"
-                                        : "Проблема при выполнении заказа"
-                                    : "Открыть спор"}
-                            </h2>
+                        <div className="cc-dispute-form">
 
                             {selectedOrderForDispute && (
-                                <p className="dispute-order-info">
+                                <div className="cc-dispute-order-number">
                                     {selectedDisputeOrderType === "express"
                                         ? "Экспресс-заказ"
-                                        : "Заказ"}{" "}
-                                    №{selectedOrderForDispute.id}
-                                </p>
+                                        : "Заказ"}
+                                    {" "}№{selectedOrderForDispute.id}
+                                </div>
                             )}
 
-                            <div className="dispute-form-group">
-                                <label>Что произошло?</label>
-                                <select
-                                    value={disputeReasonCode}
-                                    onChange={(e) => setDisputeReasonCode(e.target.value)}
-                                    className="dispute-input"
-                                >
-                                    {disputeReasonOptions.map((option) => (
-                                        <option key={option.value} value={option.value}>
-                                            {option.label}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            <div className="dispute-form-group">
-                                <label>Краткая причина</label>
-                                <input
-                                    type="text"
-                                    value={disputeReason}
-                                    onChange={(e) => setDisputeReason(e.target.value)}
-                                    className="dispute-input"
-                                    placeholder={
-                                        selectedDisputeOrderType === "express"
-                                            ? disputeIsCreator
-                                                ? "Например: исполнитель приехал с большим опозданием"
-                                                : "Например: заказчик не отвечает на звонки"
-                                            : "Например: работа выполнена не полностью"
-                                    }
-                                    maxLength={255}
-                                />
-                            </div>
-
-                            <div className="dispute-form-group">
-                                <label>Подробное описание</label>
-                                <textarea
-                                    value={disputeDescription}
-                                    onChange={(e) => setDisputeDescription(e.target.value)}
-                                    className="dispute-textarea"
-                                    placeholder="Опишите подробно, в чём проблема, что произошло, что именно не устраивает"
-                                    rows={6}
-                                />
-                            </div>
+                            <textarea
+                                id="dispute-description"
+                                className="cc-dispute-message"
+                                aria-label="Что случилось?"
+                                placeholder="Что случилось? Расскажите, чем вы недовольны..."
+                                value={disputeDescription}
+                                onChange={event =>
+                                    setDisputeDescription(
+                                        event.target.value
+                                    )
+                                }
+                                disabled={disputeLoading}
+                                rows={7}
+                            />
 
                             <DisputeEvidenceInput
                                 files={disputeEvidenceFiles}
                                 onChange={setDisputeEvidenceFiles}
                                 disabled={disputeLoading}
+                                compact
                             />
 
-                            <div className="dispute-modal-actions">
-                                <button
-                                    className="dispute-cancel-button"
-                                    onClick={closeDisputeModal}
-                                    disabled={disputeLoading}
-                                >
-                                    Отмена
-                                </button>
-
-                                <button
-                                    className="dispute-submit-button"
-                                    onClick={submitDispute}
-                                    disabled={disputeLoading}
-                                >
-                                    {disputeLoading
-                                        ? "Отправляем..."
-                                        : selectedDisputeOrderType === "express"
-                                            ? "Сообщить о проблеме"
-                                            : "Открыть спор"}
-                                </button>
-                            </div>
                         </div>
+
                     </BottomSheet>
 
                     <BottomSheet
@@ -2725,6 +2914,108 @@ const ActiveOrdersPage = () => {
                                 : "Завершение работы"
                         }
                         className="cc-active-completion-sheet"
+                        footer={completionModalOrder && (() => {
+
+                            const isCreator =
+                                Number(completionModalOrder.creatorId) ===
+                                Number(user?.id);
+
+                            const agreedHourly =
+                                hasHourlyAgreement(completionModalOrder);
+
+                            const frozenHourly =
+                                hasFrozenHourlySettlement(
+                                    completionModalOrder
+                                );
+
+                            const needsHourlyFreeze =
+                                agreedHourly &&
+                                !frozenHourly &&
+                                !isCreator;
+
+                            return (
+<div className="cc-completion-actions">
+
+                                        <Button
+                                            fullWidth
+                                            loading={completionSubmitting}
+                                            disabled={
+                                                completionSubmitting ||
+                                                completionDocumentLoading ||
+                                                (agreedHourly && !frozenHourly &&
+                                                    (
+                                                        isCreator ||
+                                                        !completionModalOrder.workStartedAt
+                                                    )) ||
+                                                (!needsHourlyFreeze && isCreator &&
+                                                    !completionQuality) ||
+                                                (isCreator &&
+                                                    completionQuality === "remarks" &&
+                                                    completionRemarks.trim().length < 10) ||
+                                                (!needsHourlyFreeze &&
+                                                    completionModalOrder.paymentType === "cash" &&
+                                                    !completionCashStatus) ||
+                                                (!needsHourlyFreeze &&
+                                                    completionCashStatus === "partial" &&
+                                                    !completionCashAmount.trim())
+                                            }
+                                            onClick={() => {
+                                                if (needsHourlyFreeze) {
+                                                    return freezeCompletionPrice();
+                                                }
+
+                                                return completeOrderRequest(
+                                                    completionElectronic &&
+                                                    (
+                                                        !isCreator ||
+                                                        completionQuality === "accepted"
+                                                    )
+                                                );
+                                            }}
+                                        >
+                                            {needsHourlyFreeze
+                                                ? "Завершить работу"
+                                                : isCreator
+                                                    ? completionQuality === "remarks"
+                                                        ? "Отправить замечания"
+                                                        : completionElectronic
+                                                            ? "Подписать и принять"
+                                                            : "Принять и завершить"
+                                                    : completionElectronic
+                                                        ? "Подписать и завершить"
+                                                        : "Завершить работу"}
+                                        </Button>
+
+                                        {completionElectronic &&
+                                            !needsHourlyFreeze &&
+                                            (
+                                                !isCreator ||
+                                                completionQuality === "accepted"
+                                            ) && (
+                                            <Button
+                                                fullWidth
+                                                variant="secondary"
+                                                disabled={
+                                                    completionSubmitting ||
+                                                    (completionModalOrder.paymentType === "cash" &&
+                                                        !completionCashStatus) ||
+                                                    (completionCashStatus === "partial" &&
+                                                        !completionCashAmount.trim())
+                                                }
+                                                onClick={() =>
+                                                    completeOrderRequest(false)
+                                                }
+                                            >
+                                                Завершить без подписи
+                                            </Button>
+                                        )}
+
+
+
+                                    </div>
+                            );
+                        })()}
+
 
                     >
 
@@ -3221,59 +3512,46 @@ const ActiveOrdersPage = () => {
                                         </p>
                                     )}
 
-                                    <div className="cc-completion-actions">
+                                    <div
+        className="cc-completion-document-notice"
+        role="note"
+    >
+        <strong>Условия завершения</strong>
+        <span>
+            Несогласованные изменения стоимости не применяются.
+            Неподписанные документы и открытые споры сохраняются.
+        </span>
+    </div>
 
-                                        <Button
-                                            fullWidth
-                                            loading={completionSubmitting}
-                                            disabled={
-                                                completionSubmitting ||
-                                                (agreedHourly && !frozenHourly &&
-                                                    (
-                                                        isCreator ||
-                                                        !completionModalOrder.workStartedAt
-                                                    )) ||
-                                                (!needsHourlyFreeze && isCreator &&
-                                                    !completionQuality) ||
-                                                (isCreator &&
-                                                    completionQuality === "remarks" &&
-                                                    completionRemarks.trim().length < 10) ||
-                                                (!needsHourlyFreeze &&
-                                                    completionModalOrder.paymentType === "cash" &&
-                                                    !completionCashStatus) ||
-                                                (!needsHourlyFreeze &&
-                                                    completionCashStatus === "partial" &&
-                                                    !completionCashAmount.trim())
-                                            }
-                                            onClick={
-                                                needsHourlyFreeze
-                                                    ? freezeCompletionPrice
-                                                    : completeOrderRequest
-                                            }
+    {completionDocumentLoading && (
+                                        <div
+                                            className="cc-completion-document-notice"
+                                            role="status"
                                         >
-                                            {needsHourlyFreeze
-                                                ? "Завершить работу"
-                                                : isCreator
-                                                    ? completionQuality === "remarks"
-                                                        ? "Отправить замечания"
-                                                        : "Подтвердить приёмку"
-                                                    : frozenHourly
-                                                        ? "Подтвердить оплату"
-                                                        : "Работа выполнена"}
-                                        </Button>
+                                            Проверяем электронные документы…
+                                        </div>
+                                    )}
 
-                                        <Button
-                                            fullWidth
-                                            variant="secondary"
-                                            disabled={completionSubmitting}
-                                            onClick={() =>
-                                                setCompletionModalOrder(null)
-                                            }
+                                    {completionDocumentError && (
+                                        <div
+                                            className="cc-completion-document-notice cc-completion-document-error"
+                                            role="alert"
                                         >
-                                            Отмена
-                                        </Button>
+                                            <strong>Электронные документы</strong>
+                                            <span>{completionDocumentError}</span>
+                                        </div>
+                                    )}
 
-                                    </div>
+                                    {completionElectronic &&
+                                        !needsHourlyFreeze && (
+                                        <div className="cc-completion-document-notice">
+                                            {isCreator
+                                                ? "Ознакомьтесь с подтверждением приёмки и подпишите его."
+                                                : "После вашей подписи заказчик получит запрос на приёмку."}
+                                        </div>
+                                    )}
+
+
                                 </div>
                             );
                         })()}
@@ -3401,6 +3679,39 @@ const ActiveOrdersPage = () => {
                     </BottomSheet>
 
 
+
+                    <BottomSheet
+                        open={Boolean(completionSigningDocument)}
+                        fullHeight
+                        title="Электронное подтверждение"
+                        onClose={() =>
+                            setCompletionSigningDocument(null)
+                        }
+                    >
+                        {completionSigningDocument && (
+                            <ElectronicDocument
+                                key={completionSigningDocument.id}
+                                orderId={completionSigningDocument.orderId}
+                                document={completionSigningDocument}
+                                signingLabel="Подписать и подтвердить"
+                                onChanged={async () => {
+                                    try {
+                                        const response =
+                                            await axiosInstance.get(
+                                                `/contracts/signing/${completionSigningDocument.id}/status`
+                                            );
+
+                                        if (response.data?.mySigned) {
+                                            setCompletionSigningDocument(null);
+                                            await fetchActiveOrders();
+                                        }
+                                    } catch {
+                                        await fetchActiveOrders();
+                                    }
+                                }}
+                            />
+                        )}
+                    </BottomSheet>
 
                     <BottomSheet
                         open={Boolean(signingAct)}
@@ -3545,8 +3856,14 @@ const ActiveOrdersPage = () => {
                         isOpen={isModalOpen}
                         onRequestClose={closeModal}
                         contentLabel="Full Image Modal"
+                        portalClassName="cc-active-image-portal"
                         className="custom-modal"
-                        overlayClassName="custom-modal-overlay"
+                        overlayClassName="custom-modal-overlay cc-active-image-overlay"
+                        style={{
+                            overlay: {
+                                zIndex: 2147483000,
+                            },
+                        }}
                     >
                         <div className="custom-modal-content">
                             <button onClick={closeModal} aria-label="Закрыть" className="custom-close-button">

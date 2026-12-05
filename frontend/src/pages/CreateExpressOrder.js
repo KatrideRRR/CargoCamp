@@ -1,3 +1,4 @@
+import { compactExpressAddress } from "../utils/compactExpressAddress";
 import React, { useEffect, useMemo, useState, useCallback } from "react";
 import { Capacitor } from "@capacitor/core";
 import "../styles/CreateExpressOrder.css";
@@ -549,6 +550,8 @@ const CreateExpressOrder = () => {
 
     const onPickSuggest = (kind, suggestion) => {
         selectAddress(kind, suggestion);
+
+        document.activeElement?.blur?.();
     };
 
     const recommended = useMemo(() => {
@@ -1608,7 +1611,16 @@ const CreateExpressOrder = () => {
                                 className="exo-control"
                                 id="express-from"
 
-                                value={form.fromAddress}
+                                value={
+                                    validCoordinates(
+                                        form.fromLat,
+                                        form.fromLng
+                                    )
+                                        ? compactExpressAddress(
+                                            form.fromAddress
+                                        )
+                                        : form.fromAddress
+                                }
 
                                 onChange={(event) =>
                                     onAddressInput(
@@ -1725,7 +1737,16 @@ const CreateExpressOrder = () => {
                                 className="exo-control"
                                 id="express-to"
 
-                                value={form.toAddress}
+                                value={
+                                    validCoordinates(
+                                        form.toLat,
+                                        form.toLng
+                                    )
+                                        ? compactExpressAddress(
+                                            form.toAddress
+                                        )
+                                        : form.toAddress
+                                }
 
                                 onChange={(event) =>
                                     onAddressInput(

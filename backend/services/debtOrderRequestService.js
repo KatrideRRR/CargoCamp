@@ -14,10 +14,6 @@ const {
     createRegularOrderRequest,
 } = require("./regularOrderRequestService");
 
-const {
-    getCurrentVerifiedIdentity,
-} = require("./identityStatusService");
-
 async function finalizeDebtOrderRequest({
                                             intentId,
                                             userId,
@@ -283,16 +279,6 @@ async function finalizeDebtOrderRequest({
                     );
                 }
 
-                if (
-                    process.env.HOURLY_REQUESTS_ENABLED !==
-                    "true"
-                ) {
-                    return finishWithoutRequest(
-                        "failed",
-                        "Задолженность погашена. " +
-                        "Почасовые отклики временно недоступны."
-                    );
-                }
 
                 const hourlyOrder =
                     await Order.findByPk(orderId, {
@@ -309,29 +295,7 @@ async function finalizeDebtOrderRequest({
                     );
                 }
 
-                const executorVerified =
-                    await getCurrentVerifiedIdentity(
-                        uid,
-                        { transaction }
-                    );
 
-                const creatorVerified =
-                    await getCurrentVerifiedIdentity(
-                        Number(hourlyOrder.creatorId),
-                        { transaction }
-                    );
-
-                if (
-                    !executorVerified ||
-                    !creatorVerified
-                ) {
-                    return finishWithoutRequest(
-                        "failed",
-                        "Задолженность погашена, но требуется " +
-                        "актуальная верификация обеих сторон. " +
-                        "Отклик не отправлен."
-                    );
-                }
             }
 
             let result;

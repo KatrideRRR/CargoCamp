@@ -56,6 +56,21 @@ async function setupProfile(page) {
         benefits: true,
     });
 
+    await page.route(
+        "**/api/orders/active-orders",
+        async (route) => {
+            expect(route.request().method()).toBe("GET");
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    orders: [],
+                    notifications: [],
+                },
+            });
+        }
+    );
+
     const token = createMockJwt(profile);
 
     await page.addInitScript(
@@ -177,10 +192,15 @@ async function setupProfile(page) {
     );
 
     await expect(
-        page.getByRole("heading", {
-            name: "Профиль",
-            exact: true,
-        })
+        page.locator(".profile-page")
+    ).toBeVisible();
+
+    await expect(
+        page.locator(".cc-profile-account")
+            .getByRole("heading", {
+                name: profile.username,
+                exact: true,
+            })
     ).toBeVisible();
 
     return state;

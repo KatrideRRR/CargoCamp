@@ -1811,8 +1811,64 @@ export function calculateRecommendedPrice({
             pricingConfig.calculator || ""
         );
 
-    const details =
+    const originalDetails =
         serviceDetails || {};
+
+    const materialsFee =
+        originalDetails.materialsRequired === true
+            ? 200
+            : 0;
+
+    const details = {
+        ...originalDetails,
+        materialsRequired: false,
+    };
+
+    if (
+        originalDetails.simplifiedRepair === true
+    ) {
+        const basePrice = Math.max(
+            0,
+            toFiniteNumber(pricingConfig.minimumPrice)
+        );
+
+        if (basePrice <= 0) {
+            return null;
+        }
+
+        const range = Math.max(
+            0,
+            toFiniteNumber(pricingConfig.rangePercent)
+        );
+
+        return {
+            recommendedPrice: basePrice + materialsFee,
+            minPrice: basePrice + materialsFee,
+            maxPrice:
+                Math.round(
+                    basePrice * (1 + range / 100) / 100
+                ) * 100 + materialsFee,
+
+            calculator,
+            pricingModel: "fixed",
+
+            configVersion:
+                toFiniteNumber(pricingConfig.version, 1),
+
+            breakdown: [
+                {
+                    key: "base",
+                    label: "Базовая стоимость работы",
+                    amount: basePrice,
+                },
+                ...(materialsFee > 0 ? [{
+                    key: "materials",
+                    label: "Доплата за покупку материалов",
+                    amount: materialsFee,
+                }] : []),
+            ],
+        };
+    }
 
     if (
         !hasValidRequiredDetails(
@@ -1998,22 +2054,29 @@ export function calculateRecommendedPrice({
         ) * 100;
 
     return {
-        recommendedPrice,
+        recommendedPrice: recommendedPrice + materialsFee,
 
         minPrice: clamp(
             calculatedMinPrice,
             minimumPrice,
             maximumPrice
-        ),
+        ) + materialsFee,
 
         maxPrice: clamp(
             calculatedMaxPrice,
             minimumPrice,
             maximumPrice
-        ),
+        ) + materialsFee,
 
         calculator,
-        breakdown,
+        breakdown: [
+            ...breakdown,
+            ...(materialsFee > 0 ? [{
+                key: "materials",
+                label: "Доплата за покупку материалов",
+                amount: materialsFee,
+            }] : []),
+        ],
 
         pricingModel:
             calculation?.pricingModel ||
@@ -2050,7 +2113,7 @@ export function calculateRecommendedPrice({
                     Number(
                         calculation.firstHourPrice
                     )
-                )
+                ) + materialsFee
                 : null,
 
         nextHourPrice:

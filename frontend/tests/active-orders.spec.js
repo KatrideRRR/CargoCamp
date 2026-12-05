@@ -55,6 +55,28 @@ async function setFakeAuthToken(page) {
 
 async function setupFrontendMocks(page) {
 
+    await page.route(
+        "**/api/contracts/orders/*/documents",
+        async (route) => {
+            if (route.request().method() !== "GET") {
+                return route.fallback();
+            }
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    success: true,
+                    eligible: false,
+                    canCreate: false,
+                    assignment: null,
+                    addenda: [],
+                    confirmations: [],
+                },
+            });
+        }
+    );
+
+
     await mockOrderAssets(page);
 
     page.on("pageerror", (error) => {
@@ -290,27 +312,25 @@ async function openActiveOrdersPage(page) {
         );
     }
 
-    await expect(page.getByText("Активные заказы")).toBeVisible({
+    await expect(page.getByRole("button", {
+        name: "Я выполняю",
+        exact: true,
+    })).toBeVisible({
         timeout: 15000,
     });
 }
 
 function disputeModal(page) {
-    return page.locator(".dispute-modal-content");
+    return page.getByRole("dialog", {
+        name: "Открыть спор",
+        exact: true,
+    });
 }
 
 async function clickDisputeSubmit(page) {
-    await page.evaluate(() => {
-        const button = document.querySelector(
-            ".dispute-modal-content .dispute-submit-button"
-        );
-
-        if (!button) {
-            throw new Error("Кнопка отправки спора не найдена");
-        }
-
-        button.click();
-    });
+    await disputeModal(page)
+        .locator(".dispute-submit-button")
+        .click();
 }
 
 test.describe("ActiveOrdersPage", () => {
@@ -319,9 +339,28 @@ test.describe("ActiveOrdersPage", () => {
     });
 
     test("отображает активный заказ исполнителя", async ({ page }) => {
-        await expect(page.getByText("Активные заказы")).toBeVisible();
+        const performing = page.getByRole("button", {
+            name: "Я выполняю",
+            exact: true,
+        });
 
-        const card = page.locator(".order-card").first();
+        await expect(performing).toBeVisible();
+
+        await expect(performing).toHaveAttribute(
+            "aria-pressed",
+            "true"
+        );
+
+        await expect(
+            page.getByRole("button", {
+                name: "Мои заказы выполняют",
+                exact: true,
+            })
+        ).toBeVisible();
+
+        const card = page.locator(
+            ".cc-active-regular-card"
+        ).first();
 
         await expect(card).toBeVisible();
 
@@ -330,43 +369,107 @@ test.describe("ActiveOrdersPage", () => {
                 exact: true,
             })
         ).toBeVisible();
-        await expect(card.getByText("Вы исполнитель")).toBeVisible();
 
-        await expect(card.getByText(/ID заказчика:\s*2/)).toBeVisible();
-        await expect(card.getByText(/Имя заказчика:\s*Заказчик/)).toBeVisible();
-        await expect(card.getByText(/Рейтинг заказчика:\s*4\.5/)).toBeVisible();
+        await expect(
+            card.locator(".cc-active-counterparty")
+        ).toContainText(/Заказчик:\s*Заказчик/);
 
-        await expect(card.getByText(/Грузы/)).toBeVisible();
-        await expect(card.getByText(/Мебель/)).toBeVisible();
-        await expect(card.getByText(/Перевозка мебели/)).toBeVisible();
+        await expect(
+            card.locator(".cc-active-order-status")
+        ).toHaveText("В работе");
 
-        await expect(card.getByText(/Улица Пушкина/)).toBeVisible();
-        await expect(card.getByText(/Привезти груз/)).toBeVisible();
+        await expect(
+            card.getByRole("button", {
+                name: "Позвонить",
+                exact: true,
+            })
+        ).toBeVisible();
 
-        await expect(card.locator(".pay-price")).toContainText("500 ₽");
-        await expect(card.locator(".pay-type")).toHaveText("Наличные");
+        await expect(
+            card.getByRole("button", {
+                name: /Сообщение/i,
+            })
+        ).toBeVisible();
 
-        const photoSection = card.locator(".work-photo-section");
+        await expect(
+            card.getByRole("button", {
+                name: "Изменение условий заказа",
+                exact: true,
+            })
+        ).toBeVisible();
+
+        await expect(
+            card.getByRole("button", {
+                name: "Договоры и документы",
+                exact: true,
+            })
+        ).toBeVisible();
+
+        // Детали и цена перенесены в отдельную шторку.
+
+        await expect(
+            page.locator(".cc-active-sheet-details")
+        ).not.toBeVisible();
+
+        await card.getByRole("button", {
+            name: "Детали и стоимость",
+            exact: true,
+        }).click();
+
+        const details = page.locator(
+            ".cc-active-sheet-details"
+        );
+
+        await expect(details).toBeVisible();
+
+        await expect(
+            details.locator(".cc-active-task-address")
+        ).toContainText("Улица Пушкина");
+
+        await expect(
+            details.locator(".cc-active-task-description")
+        ).toContainText("Привезти груз");
+
+        const price = details.locator(
+            ".cc-active-agreed-price"
+        );
+
+        await expect(price).toContainText("500 ₽");
+        await expect(price).toContainText("Наличные");
+
+        await expect(
+            details.locator(".image-stack img")
+        ).toHaveCount(2);
+
+        await expect(details).toContainText("Адрес выполнения");
+        await expect(details).toContainText("Задача");
+        await expect(details).toContainText("Стоимость работы");
+
+        await page.getByRole("dialog", {
+            name: "Детали и стоимость",
+            exact: true,
+        }).getByRole("button", {
+            name: "Закрыть",
+            exact: true,
+        }).click();
+
+        const photoSection = card.locator(
+            ".cc-active-after-photos"
+        );
 
         await expect(photoSection).toBeVisible();
 
-        await expect(
-            photoSection.getByRole("heading", {
-                name: "Мои фотографии",
-            })
-        ).toBeVisible();
+        await expect(photoSection).toContainText(
+            "Прикрепить фото после работы"
+        );
 
         await expect(
-            photoSection.getByRole("heading", {
-                name: "До работы",
-            })
-        ).toBeVisible();
+            photoSection.locator('input[type="file"]')
+        ).toHaveCount(1);
 
         await expect(
-            photoSection.getByRole("heading", {
-                name: "После работы",
-            })
-        ).toBeVisible();
+            card.locator(".work-photo-section")
+        ).toHaveCount(0);
     });
 
     test("показывает бейдж непрочитанного сообщения", async ({ page }) => {
@@ -381,7 +484,17 @@ test.describe("ActiveOrdersPage", () => {
     });
 
     test("открывает модальное окно с изображением заказа", async ({ page }) => {
-        await page.locator(".image-stack").click();
+        await page.locator(".cc-active-regular-card")
+            .first()
+            .getByRole("button", {
+                name: "Детали и стоимость",
+                exact: true,
+            })
+            .click();
+
+        await page.locator(".cc-active-sheet-details")
+            .locator(".image-stack")
+            .click();
 
         await expect(page.locator(".custom-modal-image")).toBeVisible();
 
@@ -392,21 +505,39 @@ test.describe("ActiveOrdersPage", () => {
     });
 
     test("переключает изображения в модальном окне", async ({ page }) => {
-        await page.locator(".image-stack").click();
+        await page.locator(".cc-active-regular-card")
+            .first()
+            .getByRole("button", {
+                name: "Детали и стоимость",
+                exact: true,
+            })
+            .click();
+
+        await page.locator(".cc-active-sheet-details")
+            .locator(".image-stack")
+            .click();
 
         await expect(page.locator(".custom-modal-image")).toHaveAttribute(
             "src",
             /test-image\.jpg/
         );
 
-        await page.getByRole("button", { name: "Следующее изображение" }).click();
+        await page.locator(".cc-active-image-overlay")
+            .getByRole("button", {
+                name: "Следующее изображение",
+                exact: true,
+            }).click();
 
         await expect(page.locator(".custom-modal-image")).toHaveAttribute(
             "src",
             /test-image-2\.jpg/
         );
 
-        await page.getByRole("button", { name: "Предыдущее изображение" }).click();
+        await page.locator(".cc-active-image-overlay")
+            .getByRole("button", {
+                name: "Предыдущее изображение",
+                exact: true,
+            }).click();
 
         await expect(page.locator(".custom-modal-image")).toHaveAttribute(
             "src",
@@ -415,11 +546,22 @@ test.describe("ActiveOrdersPage", () => {
     });
 
     test("закрывает модальное окно изображения", async ({ page }) => {
-        await page.locator(".image-stack").click();
+        await page.locator(".cc-active-regular-card")
+            .first()
+            .getByRole("button", {
+                name: "Детали и стоимость",
+                exact: true,
+            })
+            .click();
+
+        await page.locator(".cc-active-sheet-details")
+            .locator(".image-stack")
+            .click();
 
         await expect(page.locator(".custom-modal-image")).toBeVisible();
 
-        await page.locator(".custom-close-button").click();
+        await page.locator(".cc-active-image-overlay")
+            .locator(".custom-close-button").click();
 
         await expect(page.locator(".custom-modal-image")).not.toBeVisible();
     });
@@ -570,16 +712,18 @@ test.describe("ActiveOrdersPage", () => {
 
         const modal = disputeModal(page);
 
-        await expect(modal.getByRole("heading", { name: "Открыть спор" })).toBeVisible();
+        await expect(modal).toBeVisible();
         await expect(modal.getByText("Заказ №101")).toBeVisible();
 
         await expect(
-            modal.getByPlaceholder("Например: работа выполнена не полностью")
+            modal.getByRole("textbox", {
+                name: "Что случилось?",
+            })
         ).toBeVisible();
 
         await expect(
-            modal.getByPlaceholder("Опишите подробно, в чём проблема, что произошло, что именно не устраивает")
-        ).toBeVisible();
+            modal.locator(".dispute-submit-button")
+        ).toBeDisabled();
     });
 
     test("закрывает модалку спора", async ({ page }) => {
@@ -587,7 +731,7 @@ test.describe("ActiveOrdersPage", () => {
 
         const modal = disputeModal(page);
 
-        await expect(modal.getByRole("heading", { name: "Открыть спор" })).toBeVisible();
+        await expect(modal).toBeVisible();
 
         await page.getByRole("dialog", {
             name: "Открыть спор",
@@ -597,10 +741,10 @@ test.describe("ActiveOrdersPage", () => {
             exact: true,
         }).click();
 
-        await expect(modal.getByRole("heading", { name: "Открыть спор" })).not.toBeVisible();
+        await expect(modal).not.toBeVisible();
     });
 
-    test("не отправляет спор без краткой причины", async ({ page }) => {
+    test("не отправляет спор без описания", async ({ page }) => {
         let disputeOpenCalled = false;
 
         await page.route("**/api/disputes/open", async (route) => {
@@ -619,19 +763,23 @@ test.describe("ActiveOrdersPage", () => {
 
         const modal = disputeModal(page);
 
-        await expect(modal.getByRole("heading", { name: "Открыть спор" })).toBeVisible();
+        await expect(modal).toBeVisible();
 
-        page.once("dialog", async (dialog) => {
-            await dialog.accept();
-        });
+        const submit = modal.locator(
+            ".dispute-submit-button"
+        );
 
-        await clickDisputeSubmit(page);
+        await expect(submit).toBeDisabled();
 
-        await page.waitForTimeout(500);
+        await modal.getByRole("textbox", {
+            name: "Что случилось?",
+        }).fill("   ");
+
+        await expect(submit).toBeDisabled();
 
         expect(disputeOpenCalled).toBe(false);
 
-        await expect(modal.getByRole("heading", { name: "Открыть спор" })).toBeVisible();
+        await expect(modal).toBeVisible();
     });
 
     test("отправляет спор", async ({ page }) => {
@@ -693,22 +841,13 @@ test.describe("ActiveOrdersPage", () => {
 
         await expect(modal).toBeVisible();
 
-        // Выбираем конкретную причину.
-        await modal
-            .locator("select.dispute-input")
-            .selectOption("poor_quality");
+        await modal.getByRole("textbox", {
+            name: "Что случилось?",
+        }).fill("Исполнитель повредил груз");
 
-        await modal
-            .getByPlaceholder(
-                "Например: работа выполнена не полностью"
-            )
-            .fill("Работа выполнена плохо");
-
-        await modal
-            .getByPlaceholder(
-                "Опишите подробно, в чём проблема, что произошло, что именно не устраивает"
-            )
-            .fill("Исполнитель повредил груз");
+        await expect(
+            modal.locator(".dispute-submit-button")
+        ).toBeEnabled();
 
         await clickDisputeSubmit(page);
 
@@ -735,11 +874,11 @@ test.describe("ActiveOrdersPage", () => {
         );
 
         expect(disputeRequestBody).toMatch(
-            /name="reasonCode"\r?\n\r?\npoor_quality/
+            /name="reasonCode"\r?\n\r?\nother/
         );
 
         expect(disputeRequestBody).toMatch(
-            /name="reason"\r?\n\r?\nРабота выполнена плохо/
+            /name="reason"\r?\n\r?\nИсполнитель повредил груз/
         );
 
         expect(disputeRequestBody).toMatch(
@@ -757,13 +896,21 @@ test.describe("ActiveOrdersPage", () => {
             .toBe(true);
 
         await expect(
-            page.locator(".dispute-modal-content")
+            disputeModal(page)
         ).not.toBeVisible();
 
         // Проверяем исправленное отображение спора.
         await expect(
             page.locator(".dispute-status-badge")
-        ).toContainText("Спор: open");
+        ).toHaveCount(0);
+
+        await expect(
+            page.locator(".dispute-button")
+        ).toHaveText("Спор открыт");
+
+        await expect(
+            page.locator(".dispute-button")
+        ).toHaveClass(/cc-dispute-state-open/);
     });
 
     test(
@@ -856,8 +1003,12 @@ test.describe("ActiveOrdersPage", () => {
             ).click();
 
             const modal = page.locator(
-                ".completion-work-modal__content"
-            );
+                ".cc-active-completion-sheet"
+            ).filter({
+                has: page.locator(
+                    ".completion-work-modal__content"
+                ),
+            });
 
             await expect(modal).toBeVisible();
 
@@ -879,13 +1030,34 @@ test.describe("ActiveOrdersPage", () => {
                 )
             ).toBeChecked();
 
-            // Подтверждаем завершение.
-            await modal.getByRole(
+            // Подтверждение находится в фиксированном
+            // footer, а не в прокручиваемом содержимом.
+
+            const footer = modal.locator(
+                ".cc-sheet__footer"
+            );
+
+            const complete = footer.getByRole(
                 "button",
                 {
-                    name: "Работа выполнена",
+                    name: "Завершить работу",
+                    exact: true,
                 }
-            ).click();
+            );
+
+            await expect(complete).toBeVisible();
+            await expect(complete).toBeInViewport();
+            await expect(complete).toBeEnabled();
+
+            await expect(
+                modal.locator(".cc-sheet__body")
+                    .getByRole("button", {
+                        name: "Завершить работу",
+                        exact: true,
+                    })
+            ).toHaveCount(0);
+
+            await complete.click();
 
             // Проверяем отправку.
             await expect
@@ -1004,42 +1176,36 @@ test.describe("ActiveOrdersPage", () => {
             ).first();
 
             const photoSection = card.locator(
-                ".work-photo-section"
+                ".cc-active-after-photos"
             );
 
             await expect(photoSection).toBeVisible();
 
-            const beforeCard = photoSection
-                .locator(".work-photo-card")
-                .filter({
-                    has: page.getByRole("heading", {
-                        name: "До работы",
-                    }),
-                });
-
-            await expect(beforeCard).toBeVisible();
-
-            await expect(beforeCard).toContainText(
-                "Заказчик прикрепил фотографии"
-            );
-
-            await expect(beforeCard).toContainText(
-                "2 шт."
-            );
-
-            await expect(
-                beforeCard.locator('input[type="file"]')
-            ).toHaveCount(0);
-
-            // Исходные фотографии остались в карточке.
-            await expect(
-                card.locator(".image-stack img")
-            ).toHaveCount(2);
-
-            // Загрузка разрешена только после работы.
             await expect(
                 photoSection.locator('input[type="file"]')
             ).toHaveCount(1);
+
+            await expect(
+                photoSection.locator('input[type="file"]')
+            ).toHaveAttribute(
+                "aria-label",
+                "Загрузить фото после работы"
+            );
+
+            await expect(
+                card.locator(".work-photo-section")
+            ).toHaveCount(0);
+
+            await card.getByRole("button", {
+                name: "Детали и стоимость",
+                exact: true,
+            }).click();
+
+            await expect(
+                page.locator(
+                    ".cc-active-sheet-details .image-stack img"
+                )
+            ).toHaveCount(2);
         }
     );
 
@@ -1075,7 +1241,7 @@ test.describe("ActiveOrdersPage", () => {
             });
 
             const input = page.locator(
-                '.work-photo-section input[type="file"]'
+                '.cc-active-after-photos input[type="file"]'
             );
 
             await expect(input).toHaveCount(1);
@@ -1150,7 +1316,18 @@ test.describe("ActiveOrdersPage", () => {
             await expect(card).toBeVisible();
 
             await expect(
-                card.locator(".image-stack img")
+                card.locator(".cc-active-after-photos")
+            ).toHaveCount(0);
+
+            await card.getByRole("button", {
+                name: "Детали и стоимость",
+                exact: true,
+            }).click();
+
+            await expect(
+                page.locator(
+                    ".cc-active-sheet-details .image-stack img"
+                )
             ).toHaveCount(2);
 
             await expect(
@@ -1162,7 +1339,12 @@ test.describe("ActiveOrdersPage", () => {
     test("переключает вкладку на созданные заказы", async ({ page }) => {
         await page.getByRole("button", { name: /Мои заказы выполняют/i }).click();
 
-        await expect(page.getByText("Ваши заказы, которые сейчас выполняются")).toBeVisible();
+        await expect(
+            page.getByRole("button", {
+                name: "Мои заказы выполняют",
+                exact: true,
+            })
+        ).toHaveAttribute("aria-pressed", "true");
 
         await expect(page.getByText("Нет активных заказов.")).toBeVisible();
     });
@@ -1241,8 +1423,12 @@ test.describe("ActiveOrdersPage", () => {
             }).click();
 
             const modal = page.locator(
-                ".completion-work-modal__content"
-            );
+                ".cc-active-completion-sheet"
+            ).filter({
+                has: page.locator(
+                    ".completion-work-modal__content"
+                ),
+            });
 
             await expect(modal).toBeVisible();
 
@@ -1260,7 +1446,7 @@ test.describe("ActiveOrdersPage", () => {
             ).check();
 
             await modal.getByRole("button", {
-                name: "Подтвердить приёмку",
+                name: "Принять и завершить",
                 exact: true,
             }).click();
 
@@ -1345,8 +1531,12 @@ test.describe("ActiveOrdersPage", () => {
             }).first().click();
 
             const modal = page.locator(
-                ".completion-work-modal__content"
-            );
+                ".cc-active-completion-sheet"
+            ).filter({
+                has: page.locator(
+                    ".completion-work-modal__content"
+                ),
+            });
 
             await modal.getByLabel(
                 "Есть замечания к выполненной работе"
@@ -1588,13 +1778,15 @@ test.describe("ActiveOrdersPage", () => {
             }).click();
 
             const modal = page.locator(
-                ".completion-work-modal__content"
-            );
+                ".cc-active-completion-sheet"
+            ).filter({
+                has: page.locator(
+                    ".completion-work-modal__content"
+                ),
+            });
 
             await expect(
-                modal.getByRole("heading", {
-                    name: "Устранение замечаний",
-                })
+                modal.locator(".completion-work-modal__title").filter({ hasText: "Устранение замечаний" })
             ).toBeVisible();
 
             await expect(modal).toContainText(
@@ -1651,13 +1843,15 @@ test.describe("ActiveOrdersPage", () => {
             }).click();
 
             const modal = page.locator(
-                ".completion-work-modal__content"
-            );
+                ".cc-active-completion-sheet"
+            ).filter({
+                has: page.locator(
+                    ".completion-work-modal__content"
+                ),
+            });
 
             await expect(
-                modal.getByRole("heading", {
-                    name: "Проверка исправлений",
-                })
+                modal.locator(".completion-work-modal__title").filter({ hasText: "Проверка исправлений" })
             ).toBeVisible();
 
             await modal.getByLabel(
@@ -1702,7 +1896,7 @@ test.describe("ActiveOrdersPage", () => {
     );
 
     test(
-        "заказчик принимает исправления и открывает акт",
+        "заказчик принимает исправления и скачивает акт из истории",
         async ({ page }) => {
             const state = await openCorrectionScenario(
                 page,
@@ -1717,8 +1911,12 @@ test.describe("ActiveOrdersPage", () => {
             }).click();
 
             const modal = page.locator(
-                ".completion-work-modal__content"
-            );
+                ".cc-active-completion-sheet"
+            ).filter({
+                has: page.locator(
+                    ".completion-work-modal__content"
+                ),
+            });
 
             await modal.getByLabel(
                 "Исправления приняты, замечаний больше нет"
@@ -1745,35 +1943,157 @@ test.describe("ActiveOrdersPage", () => {
                 page.locator(".order-card")
             ).toHaveCount(0);
 
-            // Открывается акт завершения заказа.
-            const signingModal = page.getByRole(
-                "dialog",
-                {
-                    name: "Акт завершения заказа",
+
+            const success = page.getByRole("dialog", {
+                name: "Заказ успешно завершён",
+                exact: true,
+            });
+
+            await expect(success).toBeVisible();
+
+            await expect(success).toContainText(
+                "Заказ №101 выполнен."
+            );
+
+            await expect(success).toContainText(
+                "500 ₽"
+            );
+
+            await success.locator(
+                ".cc-sheet__close"
+            ).click();
+
+            await expect(success).toBeHidden();
+
+            const completedOrder = {
+                ...regularOrder,
+                creatorId: 1,
+                executorId: 2,
+                status: "completed",
+                completionPhase: "completed",
+                completedBy: [1, 2],
+                completedAt: new Date().toISOString(),
+            };
+
+            await page.route(
+                "**/api/orders/completed/1",
+                async route => {
+                    await route.fulfill({
+                        status: 200,
+                        json: [completedOrder],
+                    });
                 }
             );
 
-            await expect(signingModal).toBeVisible();
+            await page.route(
+                "**/api/auth/reviews/my",
+                async route => {
+                    await route.fulfill({
+                        status: 200,
+                        json: {
+                            reviews: [],
+                        },
+                    });
+                }
+            );
 
-            await expect(signingModal).toContainText(
+            await page.route(
+                "**/api/contracts/assignments/summary",
+                async route => {
+                    await route.fulfill({
+                        status: 200,
+                        json: {
+                            success: true,
+                            assignments: [],
+                            acts: [{
+                                id: 601,
+                                orderId: 101,
+                                type: "verified_completion_act",
+                                version: 1,
+                                status: "draft",
+                                documentNumber: "CC-ACT-101-V1",
+                                documentHash: "a".repeat(64),
+                            }],
+                        },
+                    });
+                }
+            );
+
+            const pdf = createTestPdf();
+
+            let actDownloads = 0;
+
+            await page.route(
+                "**/api/contracts/601/file",
+                async route => {
+                    expect(route.request().method()).toBe("GET");
+
+                    actDownloads++;
+
+                    await route.fulfill({
+                        status: 200,
+                        contentType: "application/pdf",
+                        body: pdf,
+                    });
+                }
+            );
+
+            await page.goto(
+                `${FRONT_URL}/orders-history/1?platform=web`,
+                {
+                    waitUntil: "domcontentloaded",
+                }
+            );
+
+            await page.getByRole("button", {
+                name: "Заказ №101, подробности",
+                exact: true,
+            }).click();
+
+            const details = page.getByRole("dialog", {
+                name: "Заказ №101",
+                exact: true,
+            });
+
+            await expect(details).toBeVisible();
+
+            const documents = details.locator(
+                ".cc-history-documents"
+            );
+
+            await expect(documents).toHaveCount(1);
+
+            await documents.locator("summary").click();
+
+            const act = documents.locator(
+                ".cc-completion-act"
+            );
+
+            await expect(act).toBeVisible();
+
+            await expect(act).toContainText(
                 "CC-ACT-101-V1"
             );
 
-            await expect(signingModal).toContainText(
-                "a".repeat(64)
+            await expect(
+                act.locator(".cc-va-status")
+            ).toHaveText("Проект");
+
+            const download = page.waitForEvent("download");
+
+            await act.getByRole("button", {
+                name: "Скачать акт (PDF)",
+                exact: true,
+            }).click();
+
+            const file = await download;
+
+            expect(file.suggestedFilename()).toBe(
+                "verified_act_601_v1.pdf"
             );
 
-            await expect(
-                signingModal.getByRole("button", {
-                    name: "Скачать и прочитать акт PDF",
-                })
-            ).toBeVisible();
-
-            await expect(
-                signingModal.locator(
-                    ".cc-signing-toggle"
-                )
-            ).toBeVisible();
+            expect(await file.failure()).toBeNull();
+            expect(actDownloads).toBe(1);
         }
     );
 
@@ -1947,7 +2267,7 @@ async function openReservationScenario(
     );
 
     await expect(
-        page.getByText("Активные заказы")
+        page.getByRole("button", { name: "Я выполняю", exact: true })
     ).toBeVisible();
 
     await expect(
@@ -1994,10 +2314,19 @@ test.describe(
                 });
 
                 await expect(
-                    page.locator(".cc-collapse-toggle")
-                ).toContainText(
-                    "Заказ №101 · В работе"
-                );
+                    page.locator(".cc-active-regular-card")
+                        .filter({
+                            hasText: "Заказ №101",
+                        })
+                ).toBeVisible();
+
+                await expect(
+                    page.locator(".cc-active-regular-card")
+                        .filter({
+                            hasText: "Заказ №101",
+                        })
+                        .locator(".cc-active-order-status")
+                ).toHaveText("В работе");
 
                 const card =
                     await expandReservation(page);
@@ -2084,10 +2413,19 @@ test.describe(
                 ).toHaveCount(0);
 
                 await expect(
-                    page.locator(".cc-collapse-toggle")
-                ).toContainText(
-                    "Заказ №202 · В работе"
-                );
+                    page.locator(".cc-active-regular-card")
+                        .filter({
+                            hasText: "Заказ №202",
+                        })
+                ).toBeVisible();
+
+                await expect(
+                    page.locator(".cc-active-regular-card")
+                        .filter({
+                            hasText: "Заказ №202",
+                        })
+                        .locator(".cc-active-order-status")
+                ).toHaveText("В работе");
             }
         );
 
@@ -2195,10 +2533,19 @@ test.describe(
                 ).toHaveCount(0);
 
                 await expect(
-                    page.locator(".cc-collapse-toggle")
-                ).toContainText(
-                    "Заказ №101 · В работе"
-                );
+                    page.locator(".cc-active-regular-card")
+                        .filter({
+                            hasText: "Заказ №101",
+                        })
+                ).toBeVisible();
+
+                await expect(
+                    page.locator(".cc-active-regular-card")
+                        .filter({
+                            hasText: "Заказ №101",
+                        })
+                        .locator(".cc-active-order-status")
+                ).toHaveText("В работе");
             }
         );
 
@@ -2271,7 +2618,7 @@ test.describe(
                 ).toHaveCount(1);
 
                 await expect(
-                    page.locator(".cc-collapse-toggle")
+                    page.locator(".cc-active-regular-card")
                 ).toHaveCount(0);
             }
         );
@@ -2331,11 +2678,52 @@ const testVerifiedAssignment = {
     supersededAt: null,
 };
 
+
+const TEST_ACTIVATION_HASH = "c".repeat(64);
+
+function createTestPdf() {
+    const stream =
+        "BT /F1 14 Tf 40 100 Td (CargoCamp test document) Tj ET\n";
+
+    const objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+        `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}endstream`,
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ];
+
+    let pdf = "%PDF-1.4\n";
+    const offsets = [0];
+
+    objects.forEach((object, index) => {
+        offsets.push(Buffer.byteLength(pdf));
+
+        pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    });
+
+    const xref = Buffer.byteLength(pdf);
+
+    pdf += `xref\n0 ${offsets.length}\n`;
+    pdf += "0000000000 65535 f \n";
+
+    for (const offset of offsets.slice(1)) {
+        pdf += `${String(offset).padStart(10, "0")} 00000 n \n`;
+    }
+
+    pdf += `trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\n`;
+    pdf += `startxref\n${xref}\n%%EOF\n`;
+
+    return Buffer.from(pdf);
+}
+
+
 async function openVerifiedSigningScenario(
     page,
     {
-        method = "sms",
         accepted = true,
+        active = true,
+        method = "click",
         blockedReason = null,
     } = {}
 ) {
@@ -2343,53 +2731,88 @@ async function openVerifiedSigningScenario(
 
     const state = {
         accepted,
+        active,
         mySigned: false,
         method,
         blockedReason,
 
         agreementRequest: null,
-        smsRequest: null,
-        smsConfirmation: null,
-        clickRequest: null,
+        activationDocumentCalls: 0,
+        activationPdfCalls: 0,
+        activationRequest: null,
+        activationConfirmation: null,
 
         smsCalls: 0,
+        activationSmsCalls: 0,
         clickCalls: 0,
+        clickRequest: null,
     };
 
-    /*
-     * Возвращаем проект договора.
-     */
+    const pdf = createTestPdf();
+
+    function assignment() {
+        return {
+            ...testVerifiedAssignment,
+            status: state.mySigned
+                ? "partially_signed"
+                : "draft",
+        };
+    }
+
     await page.route(
         "**/api/contracts/assignments/summary",
-        async (route) => {
+        async route => {
             await route.fulfill({
                 status: 200,
                 json: {
                     success: true,
-                    assignments: [
-                        {
-                            ...testVerifiedAssignment,
-
-                            status: state.mySigned
-                                ? "partially_signed"
-                                : "draft",
-                        },
-                    ],
+                    assignments: [assignment()],
                     acts: [],
                 },
             });
         }
     );
 
-    /*
-     * Текущая редакция правил ПЭП.
-     */
+    await page.route(
+        "**/api/contracts/orders/101/documents",
+        async route => {
+            expect(route.request().method()).toBe("GET");
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    success: true,
+                    eligible: true,
+                    canCreate: false,
+                    assignment: assignment(),
+                    addenda: [],
+                    confirmations: [],
+                },
+            });
+        }
+    );
+
+    await page.route(
+        "**/api/contracts/signing/pep-status",
+        async route => {
+            expect(route.request().method()).toBe("GET");
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    success: true,
+                    identityVerified: true,
+                    accepted: state.accepted,
+                    active: state.active,
+                },
+            });
+        }
+    );
+
     await page.route(
         "**/api/contracts/e-sign/agreement",
-        async (route) => {
-            if (
-                route.request().method() === "POST"
-            ) {
+        async route => {
+            if (route.request().method() === "POST") {
                 state.agreementRequest =
                     route.request().postDataJSON();
 
@@ -2401,8 +2824,7 @@ async function openVerifiedSigningScenario(
                         success: true,
                         agreement: {
                             id: 701,
-                            acceptedAt:
-                                "2026-11-09T10:10:00.000Z",
+                            acceptedAt: "2026-11-09T10:10:00.000Z",
                             policyVersion: "1.1",
                         },
                     },
@@ -2411,29 +2833,28 @@ async function openVerifiedSigningScenario(
                 return;
             }
 
+            expect(route.request().method()).toBe("GET");
+
             await route.fulfill({
                 status: 200,
                 json: {
                     success: true,
+                    identityVerified: true,
+                    accepted: state.accepted,
+                    canAccept: !state.accepted,
 
                     policy: {
                         code: "cargocamp_simple_signature",
                         version: "1.1",
                         enabled: true,
                         sha256: TEST_POLICY_HASH,
-                        text:
-                            "Тестовая редакция правил ПЭП CargoCamp.",
+                        text: "Тестовая редакция правил ПЭП CargoCamp.",
                     },
-
-                    identityVerified: true,
-                    accepted: state.accepted,
-                    canAccept: !state.accepted,
 
                     agreement: state.accepted
                         ? {
                             id: 701,
-                            acceptedAt:
-                                "2026-11-09T10:10:00.000Z",
+                            acceptedAt: "2026-11-09T10:10:00.000Z",
                         }
                         : null,
                 },
@@ -2441,23 +2862,13 @@ async function openVerifiedSigningScenario(
         }
     );
 
-    /*
-     * Статус подписания договора.
-     */
     await page.route(
         "**/api/contracts/signing/501/status",
-        async (route) => {
-            const canSign =
-                state.accepted &&
-                !state.mySigned &&
-                !state.blockedReason &&
-                state.method !== "reauth";
-
+        async route => {
             await route.fulfill({
                 status: 200,
                 json: {
                     success: true,
-
                     enabled: true,
                     accepted: state.accepted,
                     identitiesValid: true,
@@ -2467,14 +2878,20 @@ async function openVerifiedSigningScenario(
                     mySigned: state.mySigned,
                     otherSigned: false,
 
-                    blockedReason:
-                    state.blockedReason,
+                    blockedReason: state.blockedReason,
 
-                    contractStatus: "draft",
+                    contractStatus: state.mySigned
+                        ? "partially_signed"
+                        : "draft",
 
                     maskedPhone: "+7 *** ***-11-18",
 
-                    canSign,
+                    canSign:
+                        state.accepted &&
+                        state.active &&
+                        !state.mySigned &&
+                        !state.blockedReason &&
+                        state.method !== "reauth",
 
                     pendingChallenge: null,
                 },
@@ -2482,59 +2899,140 @@ async function openVerifiedSigningScenario(
         }
     );
 
-    /*
-     * Запрос SMS-кода.
-     *
-     * Настоящий SMS.ru не вызывается.
-     */
+    await page.route(
+        "**/api/contracts/501/file",
+        async route => {
+            expect(route.request().method()).toBe("GET");
+
+            await route.fulfill({
+                status: 200,
+                contentType: "application/pdf",
+                body: pdf,
+            });
+        }
+    );
+
+    // Заявление об активации — отдельный документ.
+
+    await page.route(
+        "**/api/contracts/signing/pep-activation/document",
+        async route => {
+            expect(route.request().method()).toBe("POST");
+
+            expect(state.accepted).toBe(true);
+
+            state.activationDocumentCalls++;
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    success: true,
+                    contractId: 502,
+                    documentHash: TEST_ACTIVATION_HASH,
+                },
+            });
+        }
+    );
+
+    await page.route(
+        "**/api/contracts/signing/pep-activation/document/502",
+        async route => {
+            expect(route.request().method()).toBe("GET");
+
+            state.activationPdfCalls++;
+
+            await route.fulfill({
+                status: 200,
+                contentType: "application/pdf",
+                body: pdf,
+            });
+        }
+    );
+
+    await page.route(
+        "**/api/contracts/signing/502/status",
+        async route => {
+            await route.fulfill({
+                status: 200,
+                json: {
+                    success: true,
+                    pendingChallenge: null,
+                },
+            });
+        }
+    );
+
+    await page.route(
+        "**/api/contracts/signing/502/request-code",
+        async route => {
+            expect(route.request().method()).toBe("POST");
+
+            state.activationSmsCalls++;
+            state.activationRequest =
+                route.request().postDataJSON();
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    success: true,
+                    challengeId: 902,
+                    maskedPhone: "+7 *** ***-11-18",
+                    expiresInSec: 300,
+                },
+            });
+        }
+    );
+
+    await page.route(
+        "**/api/contracts/signing/502/confirm-code",
+        async route => {
+            expect(route.request().method()).toBe("POST");
+
+            state.activationConfirmation =
+                route.request().postDataJSON();
+
+            state.active = true;
+            state.method = "click";
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    success: true,
+                    pepActivated: true,
+                },
+            });
+        }
+    );
+
+    // Проверяем, что договор не пытается
+    // повторно запрашивать SMS.
+
     await page.route(
         "**/api/contracts/signing/501/request-code",
-        async (route) => {
+        async route => {
             state.smsCalls++;
 
-            state.smsRequest =
-                route.request().postDataJSON();
-
             await route.fulfill({
-                status: 200,
+                status: 409,
                 json: {
-                    success: true,
-                    challengeId: 901,
-                    maskedPhone: "+7 *** ***-11-18",
+                    success: false,
+                    message: "Требуется подписание действующей ПЭП",
                 },
             });
         }
     );
 
-    /*
-     * Подтверждение шестизначного SMS.
-     */
-    await page.route(
-        "**/api/contracts/signing/501/confirm-code",
-        async (route) => {
-            state.smsConfirmation =
-                route.request().postDataJSON();
-
-            state.mySigned = true;
-
-            await route.fulfill({
-                status: 200,
-                json: {
-                    success: true,
-                    fullySigned: false,
-                },
-            });
-        }
-    );
-
-    /*
-     * Подписание действующей ПЭП кнопкой.
-     */
     await page.route(
         "**/api/contracts/signing/501/click-sign",
-        async (route) => {
-            state.clickCalls++;
+        async route => {
+            expect(route.request().method()).toBe("POST");
 
+            expect(state.accepted).toBe(true);
+            expect(state.active).toBe(true);
+            expect(state.blockedReason).toBeNull();
+            expect(state.method).toBe("click");
+
+            state.clickCalls++;
             state.clickRequest =
                 route.request().postDataJSON();
 
@@ -2550,30 +3048,52 @@ async function openVerifiedSigningScenario(
         }
     );
 
-    /*
-     * Перезагружаем страницу, чтобы
-     * useVerifiedAssignments получил
-     * договор из нового мока.
-     */
     await page.reload();
 
-    await expect(
-        page.locator(".cc-verified-assignment")
-    ).toHaveCount(1);
+    await page.getByRole("button", {
+        name: "Договоры и документы",
+        exact: true,
+    }).click();
 
-    return state;
+    const dialog = page.getByRole("dialog", {
+        name: "Договоры и документы",
+        exact: true,
+    });
+
+    await expect(dialog).toBeVisible();
+
+    const document = dialog.locator(
+        ".cc-electronic-document"
+    );
+
+    await expect(document).toHaveCount(1);
+
+    await expect(document).toBeVisible();
+
+    await expect(
+        document.getByRole("button", {
+            name: "Подписать",
+            exact: true,
+        })
+    ).toBeEnabled();
+
+    return {
+        state,
+        dialog,
+        document,
+    };
 }
 
-async function openSigningPanel(page) {
-    const panel = page.locator(".cc-signing");
 
-    await panel.locator(
-        ".cc-signing-toggle"
-    ).click();
+async function openSigningPanel(document) {
+    await document.getByRole("button", {
+        name: "Подписать",
+        exact: true,
+    }).click();
 
-    await expect(
-        panel.locator(".cc-signing-content")
-    ).toBeVisible();
+    const panel = document.locator(".cc-signing");
+
+    await expect(panel).toBeVisible();
 
     await expect(
         panel.getByRole("button", {
@@ -2584,363 +3104,345 @@ async function openSigningPanel(page) {
     return panel;
 }
 
-test.describe(
-    "ActiveOrdersPage — ПЭП договора-задания",
-    () => {
 
-        test(
-            "показывает проект договора и требует согласие перед SMS",
-            async ({ page }) => {
-                const state =
-                    await openVerifiedSigningScenario(page);
+test.describe("ActiveOrdersPage — ПЭП договора-задания", () => {
 
-                const card = page.locator(
-                    ".cc-verified-assignment"
-                );
+    test("показывает проект договора и требует согласие перед подписанием", async ({ page }) => {
+        const { state, document } =
+            await openVerifiedSigningScenario(page);
 
-                await expect(card).toContainText(
-                    "CC-TEST-101-1"
-                );
-
-                await expect(
-                    card.locator(".cc-va-status")
-                ).toHaveText("Проект");
-
-                await expect(
-                    card.getByRole("button", {
-                        name: /Скачать проект договора/,
-                    })
-                ).toBeVisible();
-
-                const panel =
-                    await openSigningPanel(page);
-
-                const sendButton =
-                    panel.getByRole("button", {
-                        name: "Отправить SMS-код",
-                    });
-
-                await expect(
-                    sendButton
-                ).toBeDisabled();
-
-                await panel.locator(
-                    ".cc-signing-consent input"
-                ).check();
-
-                await expect(
-                    sendButton
-                ).toBeEnabled();
-
-                expect(state.smsCalls).toBe(0);
-            }
+        await expect(document).toContainText(
+            "Договор-задание"
         );
 
-        test(
-            "принимает правила ПЭП с SHA-256 редакции",
-            async ({ page }) => {
-                const state =
-                    await openVerifiedSigningScenario(
-                        page,
-                        {
-                            accepted: false,
-                        }
-                    );
-
-                await page.locator(
-                    ".cc-sa-toggle"
-                ).click();
-
-                const agreement = page.locator(
-                    ".cc-signature-agreement"
-                );
-
-                await expect(agreement).toContainText(
-                    "Редакция 1.1"
-                );
-
-                await expect(agreement).toContainText(
-                    "Тестовая редакция правил ПЭП"
-                );
-
-                const acceptButton =
-                    agreement.getByRole("button", {
-                        name: "Принять соглашение",
-                    });
-
-                await expect(
-                    acceptButton
-                ).toBeDisabled();
-
-                await agreement.locator(
-                    ".cc-sa-accept input"
-                ).check();
-
-                await expect(
-                    acceptButton
-                ).toBeEnabled();
-
-                await acceptButton.click();
-
-                await expect.poll(
-                    () => state.agreementRequest
-                ).not.toBeNull();
-
-                expect(
-                    state.agreementRequest
-                ).toEqual({
-                    accepted: true,
-                    policySha256: TEST_POLICY_HASH,
-                });
-
-                await expect(
-                    agreement.getByText(
-                        "Соглашение принято"
-                    )
-                ).toBeVisible();
-
-                // Принятие правил ещё не
-                // означает подпись договора.
-                expect(state.mySigned).toBe(false);
-                expect(state.smsCalls).toBe(0);
-                expect(state.clickCalls).toBe(0);
-            }
+        await expect(document).toContainText(
+            "Версия 1"
         );
 
-        test(
-            "первично подписывает договор через SMS",
-            async ({ page }) => {
-                const state =
-                    await openVerifiedSigningScenario(
-                        page,
-                        {
-                            method: "sms",
-                        }
-                    );
+        await expect(
+            document.locator(".cc-order-document-open")
+        ).toBeVisible();
 
-                const panel =
-                    await openSigningPanel(page);
+        const panel = await openSigningPanel(document);
 
-                await panel.locator(
-                    ".cc-signing-consent input"
-                ).check();
-
-                await panel.getByRole(
-                    "button",
-                    {
-                        name: "Отправить SMS-код",
-                    }
-                ).click();
-
-                await expect.poll(
-                    () => state.smsRequest
-                ).not.toBeNull();
-
-                expect(state.smsRequest).toEqual({
-                    documentHash: TEST_DOCUMENT_HASH,
-                    intentConfirmed: true,
-                });
-
-                expect(state.smsCalls).toBe(1);
-
-                await expect(
-                    panel.getByText(
-                        "SMS-код отправлен. Он действует 5 минут."
-                    )
-                ).toBeVisible();
-
-                const codeInput =
-                    panel.getByPlaceholder(
-                        "000000"
-                    );
-
-                await expect(
-                    codeInput
-                ).toBeVisible();
-
-                await codeInput.fill("123456");
-
-                await panel.getByRole(
-                    "button",
-                    {
-                        name: "Подписать договор",
-                        exact: true,
-                    }
-                ).click();
-
-                await expect.poll(
-                    () => state.smsConfirmation
-                ).not.toBeNull();
-
-                expect(
-                    state.smsConfirmation
-                ).toEqual({
-                    challengeId: 901,
-                    documentHash: TEST_DOCUMENT_HASH,
-                    code: "123456",
-                });
-
-                // Проверяем обновление статуса договора.
-                await expect(
-                    page.locator(
-                        ".cc-verified-assignment .cc-va-status"
-                    )
-                ).toHaveText("Одна подпись");
-
-// После обновления договора панель могла закрыться.
-// Открываем её повторно.
-                const updatedPanel = await openSigningPanel(page);
-
-// Проверяем подпись текущего пользователя.
-                await expect(
-                    updatedPanel.getByText(
-                        /Вы уже подтвердили этот документ/
-                    )
-                ).toBeVisible();
-
-                expect(state.clickCalls).toBe(0);
-            }
+        await expect(panel).toContainText(
+            "CC-TEST-101-1"
         );
 
-        test(
-            "действующая ПЭП подписывает кнопкой без SMS",
-            async ({ page }) => {
-                const state =
-                    await openVerifiedSigningScenario(
-                        page,
-                        {
-                            method: "click",
-                        }
-                    );
+        const signButton = panel.getByRole("button", {
+            name: "Подписать документ",
+            exact: true,
+        });
 
-                const panel =
-                    await openSigningPanel(page);
+        await expect(signButton).toBeDisabled();
 
-                await expect(panel).toContainText(
-                    "Подписание без повторной SMS"
-                );
+        await panel.locator(
+            ".cc-signing-consent input"
+        ).check();
 
-                await panel.locator(
-                    ".cc-signing-consent input"
-                ).check();
+        await expect(signButton).toBeEnabled();
 
-                await panel.getByRole(
-                    "button",
-                    {
-                        name: "Подписать документ",
-                    }
-                ).click();
+        expect(state.clickCalls).toBe(0);
+        expect(state.smsCalls).toBe(0);
+    });
 
-                await expect.poll(
-                    () => state.clickRequest
-                ).not.toBeNull();
 
-                expect(state.clickRequest).toEqual({
-                    documentHash: TEST_DOCUMENT_HASH,
-                    intentConfirmed: true,
-                });
+    test("принимает правила ПЭП с SHA-256 редакции", async ({ page }) => {
+        const { state, document } =
+            await openVerifiedSigningScenario(page, {
+                accepted: false,
+                active: false,
+            });
 
-                expect(state.clickCalls).toBe(1);
-                expect(state.smsCalls).toBe(0);
-                expect(state.smsConfirmation).toBeNull();
+        await document.getByRole("button", {
+            name: "Подписать",
+            exact: true,
+        }).click();
 
-                // Проверяем обновление статуса договора.
-                await expect(
-                    page.locator(
-                        ".cc-verified-assignment .cc-va-status"
-                    )
-                ).toHaveText("Одна подпись");
-
-// После обновления договора панель могла закрыться.
-// Открываем её повторно.
-                const updatedPanel = await openSigningPanel(page);
-
-// Проверяем подпись текущего пользователя.
-                await expect(
-                    updatedPanel.getByText(
-                        /Вы уже подтвердили этот документ/
-                    )
-                ).toBeVisible();
-            }
+        const agreement = document.locator(
+            ".cc-signature-agreement"
         );
 
-        test(
-            "требует повторный вход при истёкшей сессии",
-            async ({ page }) => {
-                const state =
-                    await openVerifiedSigningScenario(
-                        page,
-                        {
-                            method: "reauth",
-                        }
-                    );
+        await expect(agreement).toBeVisible();
 
-                const panel =
-                    await openSigningPanel(page);
+        await agreement.locator(
+            ".cc-sa-toggle"
+        ).click();
 
-                await expect(panel).toContainText(
-                    "для подписания требуется повторный вход"
-                );
-
-                await expect(
-                    panel.locator(
-                        ".cc-signing-consent input"
-                    )
-                ).toHaveCount(0);
-
-                await expect(
-                    panel.getByRole("button", {
-                        name: "Отправить SMS-код",
-                    })
-                ).toHaveCount(0);
-
-                expect(state.smsCalls).toBe(0);
-                expect(state.clickCalls).toBe(0);
-            }
+        await expect(agreement).toContainText(
+            "Редакция 1.1"
         );
 
-        test(
-            "не позволяет подписать заблокированный документ",
-            async ({ page }) => {
-                const reason =
-                    "Документ изменён. Подписание недоступно.";
-
-                const state =
-                    await openVerifiedSigningScenario(
-                        page,
-                        {
-                            method: "sms",
-                            blockedReason: reason,
-                        }
-                    );
-
-                const panel =
-                    await openSigningPanel(page);
-
-                await expect(
-                    panel.locator(
-                        ".cc-signing-error"
-                    )
-                ).toContainText(reason);
-
-                await expect(
-                    panel.locator(
-                        ".cc-signing-consent input"
-                    )
-                ).toHaveCount(0);
-
-                await expect(
-                    panel.getByRole("button", {
-                        name: "Отправить SMS-код",
-                    })
-                ).toHaveCount(0);
-
-                expect(state.smsCalls).toBe(0);
-                expect(state.clickCalls).toBe(0);
-            }
+        await expect(agreement).toContainText(
+            "Тестовая редакция правил ПЭП"
         );
-    }
-);
+
+        const accept = agreement.getByRole("button", {
+            name: "Принять соглашение",
+        });
+
+        await expect(accept).toBeDisabled();
+
+        await agreement.locator(
+            ".cc-sa-accept input"
+        ).check();
+
+        await expect(accept).toBeEnabled();
+
+        await accept.click();
+
+        await expect.poll(
+            () => state.agreementRequest
+        ).toEqual({
+            accepted: true,
+            policySha256: TEST_POLICY_HASH,
+        });
+
+        await expect(
+            document.getByRole("button", {
+                name: "Активировать электронную подпись",
+                exact: true,
+            })
+        ).toBeVisible();
+
+        expect(state.active).toBe(false);
+        expect(state.mySigned).toBe(false);
+        expect(state.activationSmsCalls).toBe(0);
+        expect(state.clickCalls).toBe(0);
+    });
+
+
+    test("активирует ПЭП через заявление PDF и SMS, затем подписывает договор", async ({ page }) => {
+        const { state, document } =
+            await openVerifiedSigningScenario(page, {
+                active: false,
+            });
+
+        await document.getByRole("button", {
+            name: "Подписать",
+            exact: true,
+        }).click();
+
+        const activation = document.locator(
+            ".cc-pep-activation"
+        );
+
+        await expect(activation).toBeVisible();
+
+        await activation.getByRole("button", {
+            name: "Активировать электронную подпись",
+            exact: true,
+        }).click();
+
+        await expect(activation).toContainText(
+            "Заявление о подключении ПЭП"
+        );
+
+        const consent = activation.locator(
+            ".cc-pep-confirmation input"
+        );
+
+        const send = activation.getByRole("button", {
+            name: "Получить SMS-код",
+            exact: true,
+        });
+
+        await expect(consent).toBeDisabled();
+        await expect(send).toBeDisabled();
+
+        await activation.getByRole("button", {
+            name: "Открыть заявление PDF",
+            exact: true,
+        }).click();
+
+        await expect(
+            activation.locator(".cc-pdf-viewer canvas")
+        ).toBeVisible({
+            timeout: 15000,
+        });
+
+        const reviewed = activation.getByRole("button", {
+            name: "Я ознакомился с заявлением",
+            exact: true,
+        });
+
+        await expect(reviewed).toBeEnabled();
+
+        await reviewed.click();
+
+        await expect(consent).toBeEnabled();
+        await expect(send).toBeDisabled();
+
+        await consent.check();
+
+        await expect(send).toBeEnabled();
+
+        await send.click();
+
+        await expect.poll(
+            () => state.activationRequest
+        ).toEqual({
+            documentHash: TEST_ACTIVATION_HASH,
+            intentConfirmed: true,
+        });
+
+        const code = activation.getByRole("textbox", {
+            name: "SMS-код",
+            exact: true,
+        });
+
+        await code.fill("123456");
+
+        await activation.getByRole("button", {
+            name: "Подписать заявление",
+            exact: true,
+        }).click();
+
+        await expect.poll(
+            () => state.activationConfirmation
+        ).toEqual({
+            challengeId: 902,
+            documentHash: TEST_ACTIVATION_HASH,
+            code: "123456",
+        });
+
+        const panel = document.locator(".cc-signing");
+
+        await expect(panel).toBeVisible();
+
+        expect(state.active).toBe(true);
+        expect(state.mySigned).toBe(false);
+        expect(state.clickCalls).toBe(0);
+
+        await panel.locator(
+            ".cc-signing-consent input"
+        ).check();
+
+        await panel.getByRole("button", {
+            name: "Подписать документ",
+            exact: true,
+        }).click();
+
+        await expect.poll(
+            () => state.clickRequest
+        ).toEqual({
+            documentHash: TEST_DOCUMENT_HASH,
+            intentConfirmed: true,
+        });
+
+        await expect(document).toContainText(
+            "Вы подписали документ"
+        );
+
+        expect(state.activationDocumentCalls).toBe(1);
+        expect(state.activationPdfCalls).toBe(1);
+        expect(state.activationSmsCalls).toBe(1);
+        expect(state.smsCalls).toBe(0);
+        expect(state.clickCalls).toBe(1);
+    });
+
+
+    test("действующая ПЭП подписывает кнопкой без SMS", async ({ page }) => {
+        const { state, document } =
+            await openVerifiedSigningScenario(page);
+
+        const panel = await openSigningPanel(document);
+
+        await expect(panel).toContainText(
+            "Подписание без повторной SMS"
+        );
+
+        await panel.locator(
+            ".cc-signing-consent input"
+        ).check();
+
+        await panel.getByRole("button", {
+            name: "Подписать документ",
+            exact: true,
+        }).click();
+
+        await expect.poll(
+            () => state.clickRequest
+        ).toEqual({
+            documentHash: TEST_DOCUMENT_HASH,
+            intentConfirmed: true,
+        });
+
+        await expect(document).toContainText(
+            "Вы подписали документ"
+        );
+
+        expect(state.clickCalls).toBe(1);
+        expect(state.smsCalls).toBe(0);
+        expect(state.activationSmsCalls).toBe(0);
+        expect(state.activationDocumentCalls).toBe(0);
+    });
+
+
+    test("требует повторный вход при истёкшей сессии", async ({ page }) => {
+        const { state, document } =
+            await openVerifiedSigningScenario(page, {
+                method: "reauth",
+            });
+
+        await document.getByRole("button", {
+            name: "Подписать",
+            exact: true,
+        }).click();
+
+        await expect(
+            document.getByRole("alert")
+        ).toContainText(
+            "Для подписания необходимо повторно войти в аккаунт"
+        );
+
+        await expect(
+            document.locator(".cc-signing-consent input")
+        ).toHaveCount(0);
+
+        expect(state.smsCalls).toBe(0);
+        expect(state.activationSmsCalls).toBe(0);
+        expect(state.clickCalls).toBe(0);
+        expect(state.mySigned).toBe(false);
+    });
+
+
+    test("не позволяет подписать заблокированный документ", async ({ page }) => {
+        const reason =
+            "Документ изменён. Подписание недоступно.";
+
+        const { state, document } =
+            await openVerifiedSigningScenario(page, {
+                blockedReason: reason,
+            });
+
+        await document.getByRole("button", {
+            name: "Подписать",
+            exact: true,
+        }).click();
+
+        await expect(
+            document.getByRole("alert")
+        ).toContainText(reason);
+
+        await expect(
+            document.locator(".cc-signing-consent input")
+        ).toHaveCount(0);
+
+        await expect(
+            document.getByRole("button", {
+                name: "Подписать документ",
+                exact: true,
+            })
+        ).toHaveCount(0);
+
+        expect(state.smsCalls).toBe(0);
+        expect(state.activationSmsCalls).toBe(0);
+        expect(state.clickCalls).toBe(0);
+        expect(state.mySigned).toBe(false);
+    });
+});
+
 
 // ============================================================
 // ЭТАП 7 — РОЛИ И НАЧАЛО РАБОТЫ
@@ -3047,7 +3549,7 @@ test.describe("ActiveOrdersPage — роли и начало работы", () =
                 });
 
             await expect(
-                card.getByText("Вы заказчик")
+                card.locator(".cc-active-counterparty").filter({ hasText: "Исполнитель:" })
             ).toBeVisible();
 
             await expect(
@@ -3204,39 +3706,43 @@ test.describe("ActiveOrdersPage — роли и начало работы", () =
     );
 
     test(
-        "сворачивает и разворачивает активный заказ",
+        "открывает и закрывает шторку деталей активного заказа",
         async ({ page }) => {
             const card = page.locator(
-                ".order-card"
+                ".cc-active-regular-card"
             ).first();
 
-            const toggle = card.locator(
-                ".cc-collapse-toggle"
-            );
+            const details = page.getByRole("dialog", {
+                name: "Детали и стоимость",
+                exact: true,
+            });
+
+            await expect(details).toBeHidden();
+
+            const button = card.getByRole("button", {
+                name: "Детали и стоимость",
+                exact: true,
+            });
+
+            await button.click();
+
+            await expect(details).toBeVisible();
 
             await expect(
-                card.locator(".order-details")
+                details.locator(".cc-active-sheet-details")
             ).toBeVisible();
 
-            await toggle.click();
+            await details.getByRole("button", {
+                name: "Закрыть",
+                exact: true,
+            }).click();
 
-            await expect(
-                card.locator(".order-details")
-            ).toHaveCount(0);
+            await expect(details).toBeHidden();
+            await expect(card).toBeVisible();
 
-            await expect(toggle).toContainText(
-                "Развернуть"
-            );
+            await button.click();
 
-            await toggle.click();
-
-            await expect(
-                card.locator(".order-details")
-            ).toBeVisible();
-
-            await expect(toggle).toContainText(
-                "Свернуть"
-            );
+            await expect(details).toBeVisible();
         }
     );
 
@@ -3248,13 +3754,22 @@ test.describe("ActiveOrdersPage — роли и начало работы", () =
                     finalPriceKopecks: 25050,
                 });
 
-            await expect(
-                card.locator(".pay-price")
-            ).toContainText("250,5 ₽");
+            await card.getByRole("button", {
+                name: "Детали и стоимость",
+                exact: true,
+            }).click();
+
+            const price = page.locator(
+                ".cc-active-agreed-price"
+            );
+
+            await expect(price).toBeVisible();
 
             await expect(
-                card.locator(".pay-type")
-            ).toHaveText("Наличные");
+                price.locator("strong")
+            ).toHaveText("250,5 ₽");
+
+            await expect(price).toContainText("Наличные");
         }
     );
 });
@@ -3500,8 +4015,12 @@ async function prepareHourlyCompletion(
         card,
 
         modal: page.locator(
-            ".completion-work-modal__content"
-        ),
+                ".cc-active-completion-sheet"
+            ).filter({
+                has: page.locator(
+                    ".completion-work-modal__content"
+                ),
+            }),
 
         async openCompletion() {
             await card.getByRole("button", {
@@ -3514,8 +4033,12 @@ async function prepareHourlyCompletion(
 
             await expect(
                 page.locator(
+                ".cc-active-completion-sheet"
+            ).filter({
+                has: page.locator(
                     ".completion-work-modal__content"
-                )
+                ),
+            })
             ).toBeVisible();
         },
     };
@@ -3571,7 +4094,7 @@ test.describe("ActiveOrdersPage — почасовое завершение", ()
             expect(state.completeCalls).toBe(0);
 
             await expect(
-                card.locator(".pay-price")
+                modal.locator(".cc-completion-total strong")
             ).toHaveText(/5\s*000\s*₽/);
 
             await modal.getByLabel(
@@ -3579,7 +4102,7 @@ test.describe("ActiveOrdersPage — почасовое завершение", ()
             ).check();
 
             await modal.getByRole("button", {
-                name: "Подтвердить оплату",
+                name: "Завершить работу",
                 exact: true,
             }).click();
 
@@ -3621,13 +4144,13 @@ test.describe("ActiveOrdersPage — почасовое завершение", ()
 
             await expect(
                 modal.getByRole("button", {
-                    name: "Подтвердить оплату",
+                    name: "Завершить работу",
                     exact: true,
                 })
             ).toBeVisible();
 
             await modal.getByRole("button", {
-                name: "Отмена",
+                name: "Закрыть",
                 exact: true,
             }).click();
 
@@ -3648,15 +4171,19 @@ test.describe("ActiveOrdersPage — почасовое завершение", ()
             await openCompletion();
 
             await expect(
+                modal.getByLabel("Да, полностью")
+            ).toBeVisible();
+
+            await expect(
                 modal.getByRole("button", {
                     name: "Завершить работу",
                     exact: true,
                 })
-            ).toHaveCount(0);
+            ).toBeDisabled();
 
             await expect(
                 modal.getByRole("button", {
-                    name: "Подтвердить оплату",
+                    name: "Завершить работу",
                     exact: true,
                 })
             ).toBeVisible();
@@ -3745,7 +4272,7 @@ test.describe("ActiveOrdersPage — почасовое завершение", ()
             ).check();
 
             await modal.getByRole("button", {
-                name: "Подтвердить приёмку",
+                name: "Принять и завершить",
                 exact: true,
             }).click();
 
@@ -3795,7 +4322,7 @@ test.describe("ActiveOrdersPage — почасовое завершение", ()
             await amount.fill("5000");
 
             await modal.getByRole("button", {
-                name: "Подтвердить оплату",
+                name: "Завершить работу",
                 exact: true,
             }).click();
 
@@ -3812,7 +4339,7 @@ test.describe("ActiveOrdersPage — почасовое завершение", ()
             await amount.fill("4000");
 
             await modal.getByRole("button", {
-                name: "Подтвердить оплату",
+                name: "Завершить работу",
                 exact: true,
             }).click();
 
@@ -3831,4 +4358,115 @@ test.describe("ActiveOrdersPage — почасовое завершение", ()
             expect(state.freezeCalls).toBe(0);
         }
     );
+});
+
+
+test.describe("ActiveOrdersPage — автоматический выбор вкладки", () => {
+
+    const createdOrder = {
+        ...regularOrder,
+        id: 102,
+        creatorId: testUser.id,
+        executorId: customerUser.id,
+        description: "Мой заказ выполняет исполнитель",
+    };
+
+    async function prepareOrders(page, orders, query = "") {
+        await setFakeAuthToken(page);
+        await setupFrontendMocks(page);
+
+        await page.route(
+            "**/api/orders/active-orders",
+            async (route) => {
+                await route.fulfill({
+                    status: 200,
+                    json: {
+                        orders,
+                        notifications: [],
+                    },
+                });
+            }
+        );
+
+        await page.goto(
+            `${FRONT_URL}/active-orders?platform=web${query}`,
+            {
+                waitUntil: "domcontentloaded",
+            }
+        );
+    }
+
+    async function expectTab(page, name) {
+        await expect(
+            page.getByRole("button", {
+                name,
+                exact: true,
+            })
+        ).toHaveAttribute("aria-pressed", "true");
+    }
+
+    test("при наличии выполняемого заказа открывает Я выполняю", async ({ page }) => {
+        await prepareOrders(page, [
+            regularOrder,
+        ]);
+
+        await expectTab(page, "Я выполняю");
+
+        await expect(
+            page.locator(".cc-active-regular-card")
+        ).toContainText("Заказ №101");
+    });
+
+    test("если есть только собственный заказ, открывает вкладку заказчика", async ({ page }) => {
+        await prepareOrders(page, [
+            createdOrder,
+        ]);
+
+        await expectTab(page, "Мои заказы выполняют");
+
+        await expect(
+            page.locator(".cc-active-regular-card")
+        ).toContainText("Заказ №102");
+    });
+
+    test("при наличии обеих ролей приоритет у Я выполняю", async ({ page }) => {
+        await prepareOrders(page, [
+            regularOrder,
+            createdOrder,
+        ]);
+
+        await expectTab(page, "Я выполняю");
+
+        await expect(
+            page.locator(".cc-active-regular-card")
+        ).toContainText("Заказ №101");
+
+        await page.getByRole("button", {
+            name: "Мои заказы выполняют",
+            exact: true,
+        }).click();
+
+        await expectTab(page, "Мои заказы выполняют");
+
+        await expect(
+            page.locator(".cc-active-regular-card")
+        ).toContainText("Заказ №102");
+    });
+
+    test("явно указанная вкладка имеет приоритет над автоматическим выбором", async ({ page }) => {
+        await prepareOrders(
+            page,
+            [
+                regularOrder,
+                createdOrder,
+            ],
+            "&view=created"
+        );
+
+        await expectTab(page, "Мои заказы выполняют");
+
+        await expect(
+            page.locator(".cc-active-regular-card")
+        ).toContainText("Заказ №102");
+    });
 });

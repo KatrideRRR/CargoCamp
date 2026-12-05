@@ -1,3 +1,4 @@
+import { openPaymentPage } from "../utils/openPaymentPage";
 import React, { useState, useEffect, useContext, useMemo, useCallback } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import axiosInstance from "../utils/axiosInstance";
@@ -522,7 +523,7 @@ const MyOrdersPage = () => {
              * сначала отправляем на оплату. Активным заказ станет после оплаты/подтверждения.
              */
             if (res.data?.confirmationUrl) {
-                window.location.href = res.data.confirmationUrl;
+                await openPaymentPage(res.data.confirmationUrl);
                 return true;
             }
 
@@ -846,12 +847,7 @@ const MyOrdersPage = () => {
                 )}
                 {/* Top bar */}
                 <div className={styles.topBar}>
-                    <div className={styles.topLeft}>
-                        <h1 className={styles.pageTitle}>Мои заказы</h1>
-                        <div className={styles.pageSub}>
-                            Всего: <b>{orders.length}</b>
-                        </div>
-                    </div>
+
 
                     <div className={styles.topActions}>
                         <button
@@ -895,6 +891,8 @@ const MyOrdersPage = () => {
                             Экспресс-заказ
                         </button>
                     </div>
+
+
                 </div>
 
                 {loading ? (

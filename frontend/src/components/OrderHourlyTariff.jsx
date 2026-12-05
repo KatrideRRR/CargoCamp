@@ -4,7 +4,6 @@ import {
     getOrderHourlyDisplay,
 } from "../utils/orderHourlyDisplay";
 
-import "../styles/OrderCardSummary.css";
 
 function money(value) {
     return value.toLocaleString("ru-RU", {

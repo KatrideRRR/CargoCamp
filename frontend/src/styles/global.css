@@ -273,9 +273,9 @@ a {
 */
 @supports (padding-top: env(safe-area-inset-top)) {
     .page,
-    .create-page,
+    .create-page:not(.cc-order-composer-content),
     .create-order-page,
-    .exo-page,
+    .exo-page:not(.cc-order-composer-content),
     .orders-page,
     .active-orders,
     .profile-page,
@@ -295,9 +295,9 @@ a {
 */
 @media (max-width: 768px) and (hover: none) {
     .page,
-    .create-page,
+    .create-page:not(.cc-order-composer-content),
     .create-order-page,
-    .exo-page,
+    .exo-page:not(.cc-order-composer-content),
     .orders-page,
     .active-orders,
     .profile-page,
@@ -317,9 +317,9 @@ a {
    ========================================================= */
 
 body:not(.hide-bottom-menu) .page,
-body:not(.hide-bottom-menu) .create-page,
+body:not(.hide-bottom-menu) .create-page:not(.cc-order-composer-content),
 body:not(.hide-bottom-menu) .create-order-page,
-body:not(.hide-bottom-menu) .exo-page,
+body:not(.hide-bottom-menu) .exo-page:not(.cc-order-composer-content),
 body:not(.hide-bottom-menu) .orders-page,
 body:not(.hide-bottom-menu) .orders-page--ios,
 body:not(.hide-bottom-menu) .orders-page--android,
@@ -361,9 +361,9 @@ body.hide-bottom-menu .bottom-menu {
 }
 
 body.hide-bottom-menu .page,
-body.hide-bottom-menu .create-page,
+body.hide-bottom-menu .create-page:not(.cc-order-composer-content),
 body.hide-bottom-menu .create-order-page,
-body.hide-bottom-menu .exo-page,
+body.hide-bottom-menu .exo-page:not(.cc-order-composer-content),
 body.hide-bottom-menu .orders-page,
 body.hide-bottom-menu .active-orders,
 body.hide-bottom-menu .profile-page,

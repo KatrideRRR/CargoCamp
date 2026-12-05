@@ -81,14 +81,8 @@ function setup(overrides = {}) {
     );
 }
 
-const originalFlag =
-    process.env.REACT_APP_HOURLY_REQUESTS_ENABLED;
-
 beforeEach(() => {
     jest.clearAllMocks();
-
-    process.env.REACT_APP_HOURLY_REQUESTS_ENABLED =
-        "true";
 
     axiosInstance.post.mockResolvedValue({
         data: {
@@ -96,17 +90,6 @@ beforeEach(() => {
             quote: makeQuote(),
         },
     });
-});
-
-afterEach(() => {
-    if (originalFlag === undefined) {
-        delete process.env
-            .REACT_APP_HOURLY_REQUESTS_ENABLED;
-    } else {
-        process.env
-            .REACT_APP_HOURLY_REQUESTS_ENABLED =
-            originalFlag;
-    }
 });
 
 test("обычный заказ не требует почасового согласования", () => {
@@ -125,14 +108,15 @@ test("обычный заказ не требует почасового сог�
     expect(result.current.getPayload()).toEqual({});
 });
 
-test("выключенный режим не изменяет обычный отклик", () => {
-    process.env.REACT_APP_HOURLY_REQUESTS_ENABLED =
-        "false";
-
+test("почасовой заказ всегда требует согласования", () => {
     const { result } = setup();
 
-    expect(result.current.enabled).toBe(false);
-    expect(result.current.getPayload()).toEqual({});
+    expect(result.current.enabled).toBe(true);
+    expect(result.current.ready).toBe(false);
+
+    expect(() =>
+        result.current.getPayload()
+    ).toThrow();
 });
 
 test("получает тариф, но не подтверждает его автоматически", async () => {

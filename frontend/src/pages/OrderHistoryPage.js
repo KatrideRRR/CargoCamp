@@ -15,6 +15,7 @@ import "../styles/OrderHistotyPage.css";
 import "../styles/OrderHistoryPageDark.css";
 import "../styles/OrderHistoryModern.css";
 import { BottomSheet, Button } from "../components/ui";
+import { ChevronRight } from "lucide-react";
 
 import {FiCheckCircle, FiFileText, FiNavigation, FiPackage, FiStar,} from "react-icons/fi";
 import {FaCarSide, FaRegMoneyBillAlt,} from "react-icons/fa";
@@ -112,6 +113,9 @@ const OrderHistoryPage = () => {
         return "web";
     }, []);
 
+    const [selectedHistoryKey, setSelectedHistoryKey] =
+        useState(null);
+
     const [regularOrders, setRegularOrders] =
         useState([]);
 
@@ -156,10 +160,7 @@ const OrderHistoryPage = () => {
         setReviewSending,
     ] = useState(false);
 
-    const [
-        expandedDesc,
-        setExpandedDesc,
-    ] = useState(() => ({}));
+
 
     const fetchCompletedOrders =
         useCallback(async () => {
@@ -424,11 +425,7 @@ const OrderHistoryPage = () => {
         regularOrders
     );
 
-    const regularCount =
-        regularOrders.length;
 
-    const expressCount =
-        expressOrders.length;
 
     const canReview = (order) => {
         /*
@@ -451,21 +448,6 @@ const OrderHistoryPage = () => {
             !myReviewedOrderKeys.has(
                 getReviewKey(order)
             )
-        );
-    };
-
-    const toggleDesc = (
-        orderKey
-    ) => {
-        setExpandedDesc(
-            (previousState) => ({
-                ...previousState,
-
-                [orderKey]:
-                    !previousState[
-                        orderKey
-                        ],
-            })
         );
     };
 
@@ -583,26 +565,7 @@ const OrderHistoryPage = () => {
                         </span>
                     </div>
 
-                    <div className="oh-subtitle">
-                        Здесь отображаются завершённые
-                        обычные и экспресс-заказы
-                    </div>
 
-                    <div className="oh-history-summary">
-                        <span className="oh-history-summary__item">
-                            Обычные:{" "}
-                            <strong>
-                                {regularCount}
-                            </strong>
-                        </span>
-
-                        <span className="oh-history-summary__item oh-history-summary__item--express">
-                            Экспресс:{" "}
-                            <strong>
-                                {expressCount}
-                            </strong>
-                        </span>
-                    </div>
                 </div>
 
                 {sortedOrders.length >
@@ -617,13 +580,6 @@ const OrderHistoryPage = () => {
                                 const orderKey =
                                     `${order.orderType}-${order.id}`;
 
-                                const isDescExpanded =
-                                    Boolean(
-                                        expandedDesc[
-                                            orderKey
-                                            ]
-                                    );
-
                                 const description =
                                     typeof order.description ===
                                     "string"
@@ -633,10 +589,6 @@ const OrderHistoryPage = () => {
                                 const hasDescription =
                                     description.length >
                                     0;
-
-                                const shouldClamp =
-                                    description.length >
-                                    140;
 
                                 const hasContract =
                                     Boolean(order.contractPath);
@@ -698,18 +650,105 @@ const OrderHistoryPage = () => {
                                             " "
                                         )}
                                     >
-                                        <div className="oh-card-head">
+                                        <button
+        type="button"
+        className="cc-history-compact-button"
+        aria-label={
+            `${isExpress ? "Экспресс-заказ" : "Заказ"} №${order.id}, подробности`
+        }
+        onClick={() =>
+            setSelectedHistoryKey(orderKey)
+        }
+    >
+        <span className="cc-history-compact-icon">
+            {isExpress
+                ? order.type === "taxi"
+                    ? <FaCarSide />
+                    : <FiPackage />
+                : <FiFileText />}
+        </span>
+
+        <span className="cc-history-compact-main">
+
+            <span className="cc-history-compact-number">
+                {isExpress ? "Экспресс-заказ" : "Заказ"}
+                {" №"}{order.id}
+            </span>
+
+            <span className="cc-history-compact-description">
+                {isExpress
+                    ? expressTitle
+                    : description ||
+                        order.service?.name ||
+                        order.subcategory?.name ||
+                        order.category?.name ||
+                        "Обычный заказ"}
+            </span>
+
+            <span className="cc-history-compact-meta">
+                <span>
+                    {Number(order.executorId) === Number(userId)
+                        ? "Вы выполняли"
+                        : Number(order.creatorId) === Number(userId)
+                            ? "Вы заказывали"
+                            : "Участник заказа"}
+                </span>
+
+                <span className="cc-history-meta-dot">
+                    ·
+                </span>
+
+                <span>
+                    {order.completedAtFormatted}
+                </span>
+            </span>
+
+        </span>
+
+        <span className="cc-history-compact-right">
+
+            <strong>
+                {displayedPrice == null
+                    ? "—"
+                    : `${displayedPrice.toLocaleString("ru-RU")} ₽`}
+            </strong>
+
+            <ChevronRight
+                size={17}
+                aria-hidden="true"
+            />
+
+        </span>
+
+    </button>
+
+    {selectedHistoryKey === orderKey && (
+        <BottomSheet
+            open={selectedHistoryKey === orderKey &&
+                !reviewModalOpen}
+            onClose={() => setSelectedHistoryKey(null)}
+            title={
+                `${isExpress ? "Экспресс-заказ" : "Заказ"} №${order.id}`
+            }
+            fullHeight
+            nativeKeyboardLayout
+            className="cc-history-order-sheet"
+        >
+            <div className="oh-page cc-history-modern cc-history-detail-theme">
+                <div className="cc-history-detail-content">
+
+                    <div className="cc-history-detail-role">
+                        {Number(order.executorId) === Number(userId)
+                            ? "Вы выполняли"
+                            : Number(order.creatorId) === Number(userId)
+                                ? "Вы заказывали"
+                                : "Участник заказа"}
+                    </div>
+
+                    <div className="oh-card-head">
                                             <div className="oh-card-head-left">
                                                 <div className="oh-order-title-line">
-                                                    <div className="oh-order-num">
-                                                        {isExpress
-                                                            ? "Экспресс-заказ"
-                                                            : "Заказ"}{" "}
-                                                        №
-                                                        {
-                                                            order.id
-                                                        }
-                                                    </div>
+
 
                                                     <span
                                                         className={[
@@ -930,42 +969,11 @@ const OrderHistoryPage = () => {
                                                         Описание
                                                     </span>
 
-                                                    {shouldClamp && (
-                                                        <button
-                                                            type="button"
-                                                            className="oh-link-btn"
-                                                            onClick={() =>
-                                                                toggleDesc(
-                                                                    orderKey
-                                                                )
-                                                            }
-                                                        >
-                                                            {isDescExpanded
-                                                                ? "Свернуть"
-                                                                : "Подробнее"}
-                                                        </button>
-                                                    )}
+
                                                 </div>
 
                                                 <span
-                                                    className={[
-                                                        "oh-v",
-                                                        "oh-desc",
-
-                                                        shouldClamp
-                                                            ? "clampable"
-                                                            : "",
-
-                                                        isDescExpanded
-                                                            ? "expanded"
-                                                            : "collapsed",
-                                                    ]
-                                                        .filter(
-                                                            Boolean
-                                                        )
-                                                        .join(
-                                                            " "
-                                                        )}
+                                                    className="oh-v oh-desc"
                                                 >
                                                     {
                                                         description
@@ -974,7 +982,25 @@ const OrderHistoryPage = () => {
                                             </div>
                                         )}
 
-                                        <div className="oh-grid oh-participants-grid">
+                                        {!isExpress && (
+        <div className="oh-kv">
+            <span className="oh-k">
+                Способ оплаты
+            </span>
+
+            <span className="oh-v">
+                {order.paymentType === "cash"
+                    ? "Наличные"
+                    : order.paymentType === "guarantee"
+                        ? "Безопасная оплата"
+                        : order.paymentType === "installments"
+                            ? "Рассрочка"
+                            : "—"}
+            </span>
+        </div>
+    )}
+
+    <div className="oh-grid oh-participants-grid">
                                             <div className="oh-kv">
                                                 <span className="oh-k">
                                                     ID
@@ -1165,7 +1191,11 @@ const OrderHistoryPage = () => {
                                                 </span>
                                             )}
                                         </div>
-                                    </li>
+                                                    </div>
+            </div>
+        </BottomSheet>
+    )}
+</li>
                                 );
                             }
                         )}

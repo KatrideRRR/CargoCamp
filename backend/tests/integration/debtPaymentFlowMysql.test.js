@@ -684,8 +684,6 @@ test(
             await t.test(
                 "Hourly debt payment preserves accepted terms",
                 async (hourlyTests) => {
-                    const previousFlag =
-                        process.env.HOURLY_REQUESTS_ENABLED;
 
                     const {
                         buildHourlyRequestQuote,
@@ -693,8 +691,6 @@ test(
                         "../../services/hourlyRequestQuoteService"
                     );
 
-                    process.env.HOURLY_REQUESTS_ENABLED =
-                        "true";
 
                     async function prepareHourlyScenario() {
                         const s = await createScenario();
@@ -1041,7 +1037,7 @@ test(
                         );
 
                         await hourlyTests.test(
-                            "Потеря верификации не создаёт отклик",
+                            "Потеря верификации не препятствует почасовому отклику",
 
                             async () => {
                                 const s =
@@ -1055,6 +1051,10 @@ test(
 
                                 unverifiedUsers.add(
                                     s.creatorId
+                                );
+
+                                unverifiedUsers.add(
+                                    s.userId
                                 );
 
                                 try {
@@ -1078,7 +1078,23 @@ test(
                                             )
                                         ).length,
 
-                                        0
+                                        1
+                                    );
+
+                                    const requests =
+                                        await getRequests(s.orderId);
+
+                                    assert.equal(
+                                        requests[0].hourlyQuoteHash,
+                                        s.hourlyRequest.acceptedQuoteHash
+                                    );
+
+                                    assert.ok(
+                                        requests[0].hourlyAgreement
+                                    );
+
+                                    assert.ok(
+                                        requests[0].hourlyTermsAcceptedAt
                                     );
 
                                     const finished =
@@ -1099,94 +1115,24 @@ test(
                                     assert.equal(
                                         finished.requestStatus,
 
-                                        "failed"
+                                        "sent"
                                     );
 
                                 } finally {
                                     unverifiedUsers.delete(
                                         s.creatorId
                                     );
+
+                                    unverifiedUsers.delete(
+                                        s.userId
+                                    );
                                 }
                             }
                         );
 
-                        await hourlyTests.test(
-                            "Отключение режима не превращает почасовой отклик в обычный",
 
-                            async () => {
-                                const s =
-                                    await prepareHourlyScenario();
-
-                                const intent =
-                                    await s.claim({
-                                        request:
-                                            s.hourlyRequest,
-                                    });
-
-                                process.env.HOURLY_REQUESTS_ENABLED =
-                                    "false";
-
-                                try {
-                                    await s.settle(intent);
-
-                                    const user =
-                                        await User.findByPk(
-                                            s.userId
-                                        );
-
-                                    assert.equal(
-                                        Number(user.debt),
-
-                                        0
-                                    );
-
-                                    assert.equal(
-                                        (
-                                            await getRequests(
-                                                s.orderId
-                                            )
-                                        ).length,
-
-                                        0
-                                    );
-
-                                    const finished =
-                                        await getDebtPaymentIntent({
-                                            intentId:
-                                                intent.id,
-
-                                            userId:
-                                                s.userId,
-                                        });
-
-                                    assert.equal(
-                                        finished.paymentStatus,
-
-                                        "succeeded"
-                                    );
-
-                                    assert.equal(
-                                        finished.requestStatus,
-
-                                        "failed"
-                                    );
-
-                                } finally {
-                                    process.env.HOURLY_REQUESTS_ENABLED =
-                                        "true";
-                                }
-                            }
-                        );
-
-                    } finally {
-                        if (previousFlag === undefined) {
-                            delete process.env
-                                .HOURLY_REQUESTS_ENABLED;
-                        } else {
-                            process.env
-                                .HOURLY_REQUESTS_ENABLED =
-                                previousFlag;
-                        }
+                    } catch (error) {
+                        throw error;
                     }
                 }
             );

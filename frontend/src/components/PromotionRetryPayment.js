@@ -1,3 +1,4 @@
+import { openPaymentPage } from "../utils/openPaymentPage";
 
 import React, { useRef, useState } from "react";
 import axiosInstance from "../utils/axiosInstance";
@@ -157,7 +158,7 @@ export default function PromotionRetryPayment({
                 return;
             }
 
-            window.location.assign(paymentUrl);
+            await openPaymentPage(paymentUrl);
         } catch (error) {
             setMessage(
                 error.response?.data?.error ||
@@ -271,6 +272,15 @@ export default function PromotionRetryPayment({
                     {previousUrl && (
                         <a
                             href={previousUrl}
+                            onClick={async (event) => {
+                                event.preventDefault();
+
+                                try {
+                                    await openPaymentPage(previousUrl);
+                                } catch (error) {
+                                    setMessage(error.message);
+                                }
+                            }}
                             className="cc-promo-retry-existing"
                         >
                             Продолжить предыдущую оплату

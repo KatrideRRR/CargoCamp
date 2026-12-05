@@ -1,6 +1,5 @@
 import React, {useEffect, useState,
 } from "react";
-import "../styles/ContractSigningPanel.css";
 import axiosInstance from "../utils/axiosInstance";
 import {
     PenLine,
@@ -77,7 +76,11 @@ export default function ContractSigningPanel({
 
                 setMessage(
                     response.data.fullySigned
-                        ? "Документ подписан обеими сторонами."
+                        ? (
+                            assignment.type === "verified_completion_confirmation"
+                                ? "Подтверждение подписано."
+                                : "Документ подписан обеими сторонами."
+                        )
                         : "Подпись сохранена. Ожидается вторая сторона."
                 );
 
@@ -184,12 +187,20 @@ export default function ContractSigningPanel({
                 <span>
 <strong>
     <PenLine size={17} aria-hidden="true" />{" "}
-    {isAct ? "Подписать акт" : "Подписать договор"}
+    {state?.mySigned
+        ? "Ваша подпись сохранена"
+        : isAct
+            ? "Подписание акта"
+            : "Подписание договора"}
 </strong>
                     <small>
-    {state?.signingMethod === "click"
-        ? "Подписание без повторной SMS"
-        : "Первое подтверждение — SMS"}
+    {state?.mySigned
+        ? state.otherSigned
+            ? "Обе стороны подписали документ"
+            : "Ожидается подпись второй стороны"
+        : state?.signingMethod === "click"
+            ? "Подписание без повторной SMS"
+            : "Проверить статус и подписать"}
 </small>
                 </span>
 

@@ -183,8 +183,35 @@ export default function YandexMapModal({
 
             const first = res.geoObjects.get(0);
 
+            const fullAddress =
+                first?.getAddressLine?.() || "";
+
+            const street =
+                first?.getThoroughfare?.() || "";
+
+            const house =
+                first?.getPremiseNumber?.() || "";
+
+            const locality =
+                first?.getLocalities?.()?.[0] || "";
+
+            if (street && house) {
+                if (
+                    fullAddress.includes(street) &&
+                    fullAddress.includes(house)
+                ) {
+                    return fullAddress;
+                }
+
+                return [
+                    locality,
+                    street,
+                    house,
+                ].filter(Boolean).join(", ");
+            }
+
             return (
-                first?.getAddressLine?.() ||
+                fullAddress ||
                 `Координаты: ${lat.toFixed(5)}, ${lng.toFixed(5)}`
             );
         } catch {
@@ -492,9 +519,11 @@ export default function YandexMapModal({
                     expressType === "courier";
 
                 const priceClass = [
-                    promoted
-                        ? "cc-map-price-pin--priority"
-                        : social
+                    order.is_recommended
+                        ? "cc-map-price-pin--recommended"
+                        : order.is_highlighted
+                            ? "cc-map-price-pin--priority"
+                            : social
                             ? "cc-map-price-pin--social"
                             : isTaxi
                                 ? "cc-map-price-pin--taxi"
@@ -954,6 +983,11 @@ export default function YandexMapModal({
                         <span>
                             <i className="cc-map-legend__normal" />
                             Обычные
+                        </span>
+
+                        <span>
+                            <i className="cc-map-legend__highlighted" />
+                            Выделенные
                         </span>
 
                         <span>

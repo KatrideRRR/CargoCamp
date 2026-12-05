@@ -33,24 +33,26 @@ test("Подписанный договор разрешает работу", ()
     );
 });
 
-test("Черновик договора блокирует начало работы", () => {
+test("Черновик договора не блокирует начало работы", () => {
     const assignment = signedAssignment();
 
     assignment.status = "draft";
 
-    assert.ok(
-        getVerifiedWorkStartBlockReason(assignment)
+    assert.equal(
+        getVerifiedWorkStartBlockReason(assignment),
+        null
     );
 });
 
-test("Подпись одной стороны недостаточна", () => {
+test("Частично подписанный договор не блокирует обычную работу", () => {
     const assignment = signedAssignment();
 
     assignment.status = "partially_signed";
     assignment.fullySignedAt = null;
 
-    assert.ok(
-        getVerifiedWorkStartBlockReason(assignment)
+    assert.equal(
+        getVerifiedWorkStartBlockReason(assignment),
+        null
     );
 });
 
@@ -126,11 +128,12 @@ function hourlyFixture() {
     return { order, assignment };
 }
 
-test("Почасовой заказ без договора не запускается", () => {
+test("Почасовой заказ без договора разрешает начало работы", () => {
     const { order } = hourlyFixture();
 
-    assert.ok(
-        getVerifiedWorkStartBlockReason(null, order)
+    assert.equal(
+        getVerifiedWorkStartBlockReason(null, order),
+        null
     );
 });
 
@@ -146,16 +149,17 @@ test("Подписанный почасовой договор разрешае�
     );
 });
 
-test("Неподписанный почасовой договор блокирует работу", () => {
+test("Неподписанный почасовой договор не блокирует работу", () => {
     const { order, assignment } = hourlyFixture();
 
     assignment.status = "draft";
 
-    assert.ok(
+    assert.equal(
         getVerifiedWorkStartBlockReason(
             assignment,
             order
-        )
+        ),
+        null
     );
 });
 

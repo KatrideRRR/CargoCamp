@@ -274,6 +274,270 @@ router.get("/orders/:orderId/assignment", authenticateToken, async (req, res) =>
         }
     });
 
+// Optional verified assignment API
+
+const {
+    User,
+    Category,
+    Subcategory,
+    Service,
+} = require("../models");
+
+const {
+    createVerifiedAssignmentIfEligible,
+    requiresAssignmentReplacement,
+} = require("../services/verifiedContractService");
+
+const {
+    notifyUser,
+} = require("../services/notificationService");
+
+function documentSummary(contract) {
+    if (!contract) return null;
+
+    return {
+        id: String(contract.id),
+        orderId: contract.orderId,
+        type: contract.type,
+        version: contract.version,
+        status: contract.status,
+        documentNumber: contract.documentNumber,
+        documentHash: contract.documentHash,
+        createdAt: contract.createdAt,
+        fullySignedAt: contract.fullySignedAt,
+    };
+}
+
+async function loadDocumentOrder(req) {
+    if (!validId(req.params.orderId)) {
+        return null;
+    }
+
+    const order = await Order.findByPk(
+        req.params.orderId,
+        {
+            include: [
+                { model: User, as: "creator" },
+                { model: User, as: "executor" },
+                { model: Category, as: "category" },
+                { model: Subcategory, as: "subcategory" },
+                { model: Service, as: "service" },
+            ],
+        }
+    );
+
+    if (!order) return null;
+
+    const userId = Number(req.user.id);
+
+    if (
+        Number(order.creatorId) !== userId &&
+        Number(order.executorId) !== userId
+    ) {
+        return null;
+    }
+
+    return order;
+}
+
+function canCreateAssignment(order) {
+    return (
+        order.status === "active" &&
+        order.verifiedAssignmentEligible === true &&
+        Boolean(order.executorId) &&
+        Number(order.creatorId) !== Number(order.executorId) &&
+        !order.workEndedAt &&
+        Array.isArray(order.completedBy) &&
+        order.completedBy.length === 0
+    );
+}
+
+router.get(
+    "/orders/:orderId/documents",
+    authenticateToken,
+    async (req, res) => {
+        try {
+            const order = await loadDocumentOrder(req);
+
+            if (!order) {
+                return res.sendStatus(404);
+            }
+
+            const documents = await Contract.findAll({
+                where: {
+                    orderId: order.id,
+                    type: {
+                        [Op.in]: [
+                            "verified_assignment",
+                            "verified_addendum",
+                                "regular_addendum",
+                        ],
+                    },
+                },
+                order: [
+                    ["version", "DESC"],
+                    ["id", "DESC"],
+                ],
+            });
+
+            const assignment = documents.find(
+                item =>
+                    item.type === "verified_assignment" &&
+                    !item.supersededAt
+            );
+
+            const addenda = documents.filter(
+                item => [
+                    "verified_addendum",
+                    "regular_addendum",
+                ].includes(item.type)
+            );
+
+            return res.json({
+                success: true,
+                eligible: order.verifiedAssignmentEligible,
+                replacementRequired:
+                    requiresAssignmentReplacement(
+                        assignment,
+                        order
+                    ),
+
+                canCreate:
+                    (
+                        !assignment ||
+                        requiresAssignmentReplacement(
+                            assignment,
+                            order
+                        )
+                    ) &&
+                    canCreateAssignment(order),
+                assignment: documentSummary(assignment),
+                addenda: addenda.map(documentSummary),
+            });
+
+        } catch (error) {
+            console.error(
+                "Ошибка списка документов:",
+                error
+            );
+
+            return res.status(500).json({
+                message: "Не удалось загрузить документы",
+            });
+        }
+    }
+);
+
+router.post(
+    "/orders/:orderId/assignment",
+    authenticateToken,
+    async (req, res) => {
+        try {
+            const order = await loadDocumentOrder(req);
+
+            if (!order) {
+                return res.sendStatus(404);
+            }
+
+            const existing = await Contract.findOne({
+                where: {
+                    orderId: order.id,
+                    type: "verified_assignment",
+                },
+                order: [["version", "DESC"]],
+            });
+
+            if (
+                existing &&
+                !requiresAssignmentReplacement(existing, order)
+            ) {
+                return res.json({
+                    success: true,
+                    created: false,
+                    contract: documentSummary(existing),
+                });
+            }
+
+            if (!canCreateAssignment(order)) {
+                return res.status(409).json({
+                    message:
+                        "Создание договора-задания недоступно для этого заказа.",
+                });
+            }
+
+            const result =
+                await createVerifiedAssignmentIfEligible(
+                    order
+                );
+
+            if (!result?.contract) {
+                return res.status(409).json({
+                    message:
+                        "Необходимо действующее подтверждение личности обеих сторон.",
+                });
+            }
+
+            const userId = Number(req.user.id);
+
+            const isCreator =
+                Number(order.creatorId) === userId;
+
+            const otherUserId = isCreator
+                ? order.executorId
+                : order.creatorId;
+
+            if (result.created) {
+                try {
+                    await notifyUser({
+                        userId: otherUserId,
+                        type: "assignment_signing_requested",
+                        title: "Договор-задание",
+                        body:
+                            `${isCreator ? "Заказчик" : "Исполнитель"} ` +
+                            `создал договор-задание по заказу №${order.id}. ` +
+                            "Ознакомьтесь с документом и подпишите, если согласны.",
+                        orderId: order.id,
+                        orderType: "regular",
+                        data: {
+                            contractId: String(result.contract.id),
+                            creatorId: order.creatorId,
+                            executorId: order.executorId,
+                        },
+                    });
+                } catch (notificationError) {
+                    console.error(
+                        "Ошибка уведомления о договоре:",
+                        notificationError
+                    );
+                }
+            }
+
+            return res.json({
+                success: true,
+                created: result.created,
+                contract: documentSummary(result.contract),
+            });
+
+        } catch (error) {
+            if (error.httpStatus === 409) {
+                return res.status(409).json({
+                    success: false,
+                    message: error.message,
+                });
+            }
+
+            console.error(
+                "Ошибка создания договора-задания:",
+                error
+            );
+
+            return res.status(500).json({
+                message: "Не удалось создать договор-задание",
+            });
+        }
+    }
+);
+
 router.get("/:contractId/file", authenticateToken, async (req, res) => {
         try {
             if (!validId(req.params.contractId)) {
@@ -292,7 +556,9 @@ router.get("/:contractId/file", authenticateToken, async (req, res) => {
                             [Op.in]: [
                                 "verified_assignment",
                                 "verified_completion_act",
+                                "verified_completion_confirmation",
                                 "verified_addendum",
+                                "regular_addendum",
                             ],
                         },
                     },

@@ -59,6 +59,36 @@ function summarizeDocumentSignatures({
         );
     };
 
+    if (
+        contract?.type === "verified_completion_confirmation"
+    ) {
+        const snapshot = contract.metadata?.snapshot;
+
+        const ownerId = Number(contract.ownerUserId);
+
+        const creatorSigned =
+            ownerId === creatorId &&
+            snapshot?.partyRole === "creator" &&
+            Number(snapshot?.userId) === ownerId &&
+            rows.length === 1 &&
+            validSignature(rows[0]) &&
+            Number(rows[0].userId) === ownerId;
+
+        const executorSigned =
+            ownerId === executorId &&
+            snapshot?.partyRole === "executor" &&
+            Number(snapshot?.userId) === ownerId &&
+            rows.length === 1 &&
+            validSignature(rows[0]) &&
+            Number(rows[0].userId) === ownerId;
+
+        return {
+            creatorSigned,
+            executorSigned,
+            fullySigned: creatorSigned || executorSigned,
+        };
+    }
+
     const creatorSigned = rows.some(
         (signature) =>
             validSignature(signature) &&

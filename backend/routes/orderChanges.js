@@ -30,6 +30,7 @@ const {
     Dispute,
     Contract,
     ContractEvent,
+    ContractSignature,
 } = require("../models");
 
 const router = express.Router();
@@ -175,7 +176,9 @@ async function assertNoActiveDispute(orderId, transaction) {
     }
 }
 
-function notifyAndRefresh(req, order, recipientId, type, title, body) {
+function notifyAndRefresh(
+    req, order, recipientId, type, title, body, extraData = {}
+) {
     const io = req.app.locals.io;
 
     if (io) {
@@ -200,6 +203,7 @@ function notifyAndRefresh(req, order, recipientId, type, title, body) {
         data: {
             creatorId: order.creatorId,
             executorId: order.executorId,
+            ...extraData,
         },
     }).catch((error) => {
         console.error("Order change notification:", error);
@@ -231,7 +235,12 @@ router.get("/order/:orderId", async (req, res) => {
                 where: {
                     id: { [Op.in]: contractIds },
                     orderId,
-                    type: "verified_addendum",
+                    type: {
+                        [Op.in]: [
+                            "verified_addendum",
+                            "regular_addendum",
+                        ],
+                    },
                 },
                 attributes: [
                     "id",
@@ -252,9 +261,65 @@ router.get("/order/:orderId", async (req, res) => {
             ])
         );
 
+        let blockedReason = "";
+
+        try {
+            assertEditable(order);
+            await assertNoActiveDispute(order.id);
+        } catch (error) {
+            if (!error.httpStatus) throw error;
+            blockedReason = error.message;
+        }
+
+        const signedAssignment = await Contract.findOne({
+            where: {
+                orderId,
+                type: "verified_assignment",
+                status: "fully_signed",
+                supersededAt: null,
+            },
+            order: [["version", "DESC"]],
+        });
+
+        const requiresSignature = Boolean(
+            signedAssignment?.fullySignedAt &&
+            signedAssignment?.documentHash
+        );
+
+        const visibleChanges = [];
+
+        for (const change of changes) {
+            const agreement = contractMap.get(
+                String(change.agreementContractId)
+            );
+
+            if (
+                requiresSignature &&
+                change.status === "pending" &&
+                Number(change.proposedById) !== userId
+            ) {
+                if (!agreement) continue;
+
+                const authorSignature =
+                    await ContractSignature.findOne({
+                        where: {
+                            contractId: agreement.id,
+                            userId: change.proposedById,
+                            documentHash: agreement.documentHash,
+                        },
+                    });
+
+                if (!authorSignature) continue;
+            }
+
+            visibleChanges.push(change);
+        }
+
         return res.json({
             success: true,
-            changes: changes.map((change) => ({
+            requiresSignature,
+            blockedReason,
+            changes: visibleChanges.map((change) => ({
                 ...change.toJSON(),
                 agreement: change.agreementContractId
                     ? contractMap.get(String(change.agreementContractId)) || null
@@ -321,6 +386,16 @@ router.post("/order/:orderId", async (req, res) => {
                 const basePriceKopecks = currentPrice(order);
 
                 if (
+                    order.hourlyAgreement != null &&
+                    proposedPriceKopecks !== basePriceKopecks
+                ) {
+                    throw fail(
+                        409,
+                        "Изменение почасового тарифа пока недоступно"
+                    );
+                }
+
+                if (
                     !Number.isSafeInteger(basePriceKopecks) ||
                     basePriceKopecks <= 0
                 ) {
@@ -339,7 +414,25 @@ router.post("/order/:orderId", async (req, res) => {
                     { transaction }
                 );
 
-                return { order, change };
+                const assignment = await Contract.findOne({
+                    where: {
+                        orderId,
+                        type: "verified_assignment",
+                    },
+                    order: [["version", "DESC"]],
+                    transaction,
+                });
+
+                return {
+                    order,
+                    change,
+                    requiresSignature: Boolean(
+                        assignment?.status === "fully_signed" &&
+                        assignment?.fullySignedAt &&
+                        assignment?.documentHash &&
+                        !assignment?.supersededAt
+                    ),
+                };
             }
         );
 
@@ -348,7 +441,8 @@ router.post("/order/:orderId", async (req, res) => {
                 ? result.order.executorId
                 : result.order.creatorId;
 
-        notifyAndRefresh(
+        if (!result.requiresSignature) {
+            notifyAndRefresh(
             req,
             result.order,
             recipientId,
@@ -357,8 +451,11 @@ router.post("/order/:orderId", async (req, res) => {
             `По заказу №${orderId} предложены дополнительные работы и новая стоимость`
         );
 
+        }
+
         return res.status(201).json({
             success: true,
+            requiresSignature: result.requiresSignature,
             change: result.change,
         });
     } catch (error) {
@@ -452,6 +549,29 @@ router.post("/:changeId/respond", async (req, res) => {
 
                 await change.save({ transaction });
 
+                if (
+                    decision !== "approve" &&
+                    change.agreementContractId
+                ) {
+                    const agreement = await Contract.findByPk(
+                        change.agreementContractId,
+                        { transaction }
+                    );
+
+                    if (
+                        agreement &&
+                        agreement.type === "verified_addendum" &&
+                        ["draft", "partially_signed"].includes(
+                            agreement.status
+                        )
+                    ) {
+                        await agreement.update(
+                            { supersededAt: new Date() },
+                            { transaction }
+                        );
+                    }
+                }
+
                 return { order, change };
             }
         );
@@ -536,10 +656,12 @@ router.post("/:changeId/agreement", async (req, res) => {
                     };
                 }
 
-                if (change.status !== "approved_pending_agreement") {
+                // Electronic addendum before approval
+
+                if (!PENDING_STATUSES.includes(change.status)) {
                     throw fail(
                         409,
-                        "Дополнительные работы ещё не согласованы"
+                        "Предложение уже обработано"
                     );
                 }
 
@@ -564,23 +686,50 @@ router.post("/:changeId/agreement", async (req, res) => {
                     transaction,
                 });
 
+                const electronic = Boolean(
+                    parent &&
+                    parent.status === "fully_signed" &&
+                    parent.fullySignedAt &&
+                    parent.documentHash &&
+                    !parent.supersededAt
+                );
+
+                if (change.status === "pending") {
+                    if (
+                        !electronic ||
+                        Number(change.proposedById) !== userId
+                    ) {
+                        throw fail(
+                            409,
+                            "Сначала необходимо согласовать предложение"
+                        );
+                    }
+                }
+
+                const documentType = electronic
+                    ? "verified_addendum"
+                    : "regular_addendum";
+
                 if (
-                    !parent ||
-                    parent.status !== "fully_signed" ||
-                    !parent.fullySignedAt ||
-                    !parent.documentHash
+                    order.hourlyAgreement != null &&
+                    Number(change.basePriceKopecks) !==
+                    Number(change.proposedPriceKopecks)
                 ) {
                     throw fail(
                         409,
-                        "Для дополнительного соглашения нужен " +
-                        "подписанный обеими сторонами основной договор"
+                        "Изменение почасового тарифа требует отдельного согласования"
                     );
                 }
 
                 const lastAddendum = await Contract.findOne({
                     where: {
                         orderId: order.id,
-                        type: "verified_addendum",
+                        type: {
+                            [Op.in]: [
+                                "verified_addendum",
+                                "regular_addendum",
+                            ],
+                        },
                     },
                     order: [["version", "DESC"]],
                     transaction,
@@ -600,19 +749,40 @@ router.post("/:changeId/agreement", async (req, res) => {
 
                     generatedAt: new Date().toISOString(),
 
-                    parentId: String(parent.id),
-                    parentNumber: parent.documentNumber,
-                    parentHash: parent.documentHash,
+                    electronic,
+
+                    parentId: electronic
+                        ? String(parent.id)
+                        : null,
+
+                    parentNumber: electronic
+                        ? parent.documentNumber
+                        : `Договор по заказу №${order.id}`,
+
+                    parentHash: electronic
+                        ? parent.documentHash
+                        : null,
+
+                    proposedById: change.proposedById,
+                    proposedAt: change.createdAt,
+
+                    respondedById: electronic
+                        ? null
+                        : change.respondedById,
+
+                    respondedAt: electronic
+                        ? null
+                        : change.respondedAt,
 
                     creatorId: order.creatorId,
                     executorId: order.executorId,
 
                     customerName:
-                        parent.metadata?.snapshot?.customer?.profileName ||
+                        parent?.metadata?.snapshot?.customer?.profileName ||
                         `Пользователь ${order.creatorId}`,
 
                     executorName:
-                        parent.metadata?.snapshot?.executor?.profileName ||
+                        parent?.metadata?.snapshot?.executor?.profileName ||
                         `Пользователь ${order.executorId}`,
 
                     additionalWork: change.additionalWork,
@@ -645,7 +815,7 @@ router.post("/:changeId/agreement", async (req, res) => {
                 });
 
                 const fileName =
-                    `verified_addendum_${order.id}_v${version}_` +
+                    `${documentType}_${order.id}_v${version}_` +
                     `${crypto.randomUUID()}.pdf`;
 
                 writtenFile = path.join(directory, fileName);
@@ -658,16 +828,22 @@ router.post("/:changeId/agreement", async (req, res) => {
                 const contract = await Contract.create(
                     {
                         orderId: order.id,
-                        parentContractId: parent.id,
+                        parentContractId:
+                            electronic ? parent.id : null,
 
-                        type: "verified_addendum",
+                        type: documentType,
                         version,
-                        status: "draft",
+                        status: electronic ? "draft" : "agreed",
+
+                        finalizedAt:
+                            electronic ? null : new Date(),
 
                         documentNumber: snapshot.documentNumber,
                         jurisdiction: "RU",
 
-                        templateCode: "verified_addendum_default",
+                        templateCode: electronic
+                            ? "verified_addendum_default"
+                            : "regular_addendum_default",
                         templateVersion: "5",
 
                         storageKey: `verified/${fileName}`,
@@ -683,6 +859,21 @@ router.post("/:changeId/agreement", async (req, res) => {
 
                 change.agreementContractId = contract.id;
 
+                if (!electronic) {
+                    const newPrice =
+                        Number(change.proposedPriceKopecks);
+
+                    order.finalPriceKopecks = newPrice;
+
+                    order.proposedSum =
+                        Math.round(newPrice / 100);
+
+                    await order.save({ transaction });
+
+                    change.status = "applied";
+                    change.appliedAt = new Date();
+                }
+
                 await change.save({ transaction });
 
                 await ContractEvent.create(
@@ -690,12 +881,25 @@ router.post("/:changeId/agreement", async (req, res) => {
                         contractId: contract.id,
                         actorUserId: null,
                         actorRole: "system",
-                        eventType: "draft_created",
+                        eventType: electronic
+                            ? "draft_created"
+                            : "addendum_applied",
                         eventAt: new Date(),
                         metadata: {
                             documentHash,
                             changeId: String(change.id),
-                            parentContractId: String(parent.id),
+                            parentContractId: electronic
+                                ? String(parent.id)
+                                : null,
+
+                            proposedById: change.proposedById,
+                            respondedById: change.respondedById,
+
+                            basePriceKopecks:
+                                change.basePriceKopecks,
+
+                            newPriceKopecks:
+                                change.proposedPriceKopecks,
                         },
                     },
                     { transaction }
@@ -708,6 +912,37 @@ router.post("/:changeId/agreement", async (req, res) => {
                 };
             }
         );
+
+        writtenFile = null;
+
+        if (
+            result.created &&
+            result.contract.type === "regular_addendum"
+        ) {
+            const recipientId =
+                Number(result.order.creatorId) === userId
+                    ? result.order.executorId
+                    : result.order.creatorId;
+
+            const electronic =
+                result.contract.type === "verified_addendum";
+
+            notifyAndRefresh(
+                req,
+                result.order,
+                recipientId,
+                "order_change_agreement_created",
+                electronic
+                    ? "Дополнительное соглашение ожидает подписи"
+                    : "Изменения заказа согласованы",
+                electronic
+                    ? "Откройте документы заказа для подписания."
+                    : "Дополнительное соглашение сформировано. Новые условия применены.",
+                {
+                    contractId: String(result.contract.id),
+                }
+            );
+        }
 
         return res.json({
             success: true,

@@ -94,6 +94,22 @@ async function setupSupportMocks(page, options = {}) {
         }
     );
 
+    // Счётчик активных заказов нижнего меню.
+    await page.route(
+        "**/api/orders/active-orders",
+        async (route) => {
+            expect(route.request().method()).toBe("GET");
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    orders: [],
+                    notifications: [],
+                },
+            });
+        }
+    );
+
     // Проверка задолженности вымышленного пользователя.
     await page.route(
         "**/api/orders/me/status",

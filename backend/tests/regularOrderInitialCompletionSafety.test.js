@@ -141,6 +141,22 @@ function createHarness() {
                     ? { id: 901 }
                     : null;
             },
+
+            async findAll() {
+                if (!pendingChange) return [];
+
+                return [{
+                    id: 901,
+                    status: "pending",
+                    agreementContractId: null,
+
+                    async save() {
+                        if (this.status === "cancelled") {
+                            pendingChange = false;
+                        }
+                    },
+                }];
+            },
         },
 
         OrderCompletionDecision: {
@@ -244,6 +260,14 @@ function createHarness() {
             pendingChange = value;
         },
 
+        hasPendingChange() {
+            return pendingChange;
+        },
+
+        hasActiveDispute() {
+            return activeDispute;
+        },
+
         setFailSave(value) {
             failSave = value;
         },
@@ -337,7 +361,7 @@ test(
 );
 
 test(
-    "Active dispute blocks customer acceptance",
+    "Active dispute does not block voluntary customer acceptance",
     async () => {
         const h = createHarness();
 
@@ -345,42 +369,50 @@ test(
 
         h.setDispute(true);
 
-        await assert.rejects(
-            h.submit(10),
-            { httpStatus: 409 }
-        );
-
-        assert.equal(h.order.status, "active");
-        assert.deepEqual(
-            h.order.completedBy,
-            [20]
-        );
-
-        assert.equal(h.decisions.length, 1);
-
-        h.setDispute(false);
-
         const result = await h.submit(10);
 
         assert.equal(result.completed, true);
+        assert.equal(h.order.status, "completed");
+        assert.deepEqual(h.order.completedBy, [20, 10]);
         assert.equal(h.decisions.length, 2);
+
+        assert.equal(h.hasActiveDispute(), true);
+
+        assert.equal(
+            h.decisions[1].payoutAuthorized,
+            false
+        );
     }
 );
 
 test(
-    "Pending additional work blocks completion",
+    "Pending additional work is cancelled during completion",
     async () => {
         const h = createHarness();
 
+        const agreedPrice =
+            h.order.finalPriceKopecks;
+
         h.setPendingChange(true);
 
-        await assert.rejects(
-            h.submit(20),
-            { httpStatus: 409 }
+        const result = await h.submit(20);
+
+        assert.equal(result.changed, true);
+        assert.equal(result.completed, false);
+        assert.equal(h.hasPendingChange(), false);
+
+        assert.equal(h.decisions.length, 1);
+        assert.equal(h.order.status, "active");
+
+        assert.equal(
+            h.order.finalPriceKopecks,
+            agreedPrice
         );
 
-        assert.equal(h.decisions.length, 0);
-        assert.equal(h.order.status, "active");
+        const accepted = await h.submit(10);
+
+        assert.equal(accepted.completed, true);
+        assert.equal(h.decisions.length, 2);
     }
 );
 
@@ -755,22 +787,58 @@ test(
 );
 
 test(
-    "Hourly completion cannot use an unsigned assignment",
+    "Hourly completion remains available without signed assignment",
     async () => {
         const { h, assignment } =
             createHourlyHarness();
 
         assignment.status = "draft";
 
-        await assert.rejects(
-            h.submit(20),
-            { httpStatus: 409 }
+        const executor = await h.submit(20);
+
+        assert.equal(executor.changed, true);
+        assert.equal(executor.completed, false);
+
+        assert.equal(h.decisions.length, 1);
+        assert.ok(h.order.workEndedAt);
+        assert.ok(h.order.hourlySettlement);
+
+        assert.ok(
+            Number.isSafeInteger(
+                h.order.settledPriceKopecks
+            )
         );
 
-        assert.equal(h.decisions.length, 0);
-        assert.equal(h.order.workEndedAt, null);
-        assert.equal(h.order.hourlySettlement, null);
-        assert.equal(h.order.settledPriceKopecks, null);
+        assert.ok(
+            h.order.settledPriceKopecks > 0
+        );
+
+        const settledPrice =
+            h.order.settledPriceKopecks;
+
+        const customer = await h.submit(10);
+
+        assert.equal(customer.completed, true);
+        assert.equal(h.decisions.length, 2);
+
+        assert.equal(
+            h.order.settledPriceKopecks,
+            settledPrice
+        );
+
+        assert.equal(assignment.status, "draft");
+
+        for (const decision of h.decisions) {
+            assert.equal(
+                decision.payoutAuthorized,
+                false
+            );
+
+            assert.equal(
+                decision.signatureEvidence ?? null,
+                null
+            );
+        }
     }
 );
 
@@ -973,18 +1041,33 @@ test("Customer cannot freeze executor work time", async () => {
     assert.equal(h.order.workEndedAt, null);
 });
 
-test("Pending addendum blocks hourly settlement", async () => {
-    const { h } = createHourlyHarness();
+test(
+    "Pending addendum is cancelled before hourly settlement",
+    async () => {
+        const { h } = createHourlyHarness();
+        const reference = createHourlyHarness();
 
-    h.setPendingChange(true);
+        await reference.h.freeze();
 
-    await assert.rejects(
-        h.freeze(),
-        { httpStatus: 409 }
-    );
+        const expectedPrice =
+            reference.h.order.settledPriceKopecks;
 
-    assert.equal(h.order.hourlySettlement, null);
-});
+        h.setPendingChange(true);
+
+        await h.freeze();
+
+        assert.equal(h.hasPendingChange(), false);
+        assert.ok(h.order.hourlySettlement);
+
+        assert.equal(
+            h.order.settledPriceKopecks,
+            expectedPrice
+        );
+
+        assert.equal(h.order.status, "active");
+        assert.equal(h.decisions.length, 0);
+    }
+);
 
 test("Concurrent freeze requests preserve one settlement", async () => {
     const { h } = createHourlyHarness();

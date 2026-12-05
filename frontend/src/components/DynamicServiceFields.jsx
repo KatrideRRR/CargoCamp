@@ -114,6 +114,8 @@ function DynamicServiceFields({
                                   value,
                                   onChange,
                                   yandexApiKey,
+                                  formatAddress,
+                                  searchCenter,
                               }) {
 
     const fields = useMemo(
@@ -286,6 +288,8 @@ function DynamicServiceFields({
                                     ] || null
                             }
                             apiKey={yandexApiKey}
+                            formatAddress={formatAddress}
+                            searchCenter={searchCenter}
                             onAddressChange={(
                                 nextAddress
                             ) => {

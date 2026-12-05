@@ -1,3 +1,9 @@
+
+import {
+    addressSearchRegion,
+    sortNearbyAddresses,
+} from "../utils/orderAddressSearch";
+
 import React, {useEffect, useRef, useState} from "react";
 
 function parseYandexSuggestions(data) {
@@ -46,12 +52,15 @@ function DynamicAddressField({
                                  value,
                                  coordinates,
                                  apiKey,
+                                 formatAddress,
+                                 searchCenter,
                                  onAddressChange,
                                  onAddressSelect,
                              }) {
     const [suggestions, setSuggestions] = useState([]);
     const [isSearching, setIsSearching] = useState(false);
     const [isOpen, setIsOpen] = useState(false);
+    const [isFocused, setIsFocused] = useState(false);
     const [searchError, setSearchError] = useState("");
 
     const timerRef = useRef(null);
@@ -132,7 +141,8 @@ function DynamicAddressField({
                     `&geocode=${encodeURIComponent(query)}` +
                     "&format=json" +
                     "&results=10" +
-                    "&kind=house";
+                    "&kind=house" +
+                    addressSearchRegion(searchCenter, query);
 
                 const response = await fetch(url, {
                     signal: controller.signal,
@@ -157,7 +167,13 @@ function DynamicAddressField({
                     ).values()
                 );
 
-                setSuggestions(uniqueSuggestions);
+                setSuggestions(
+                    sortNearbyAddresses(
+                        uniqueSuggestions,
+                        searchCenter,
+                        query
+                    )
+                );
                 setIsOpen(true);
             } catch (error) {
                 if (error?.name === "AbortError") {
@@ -195,6 +211,10 @@ function DynamicAddressField({
     };
 
     const handleSelect = (suggestion) => {
+        if (typeof formatAddress === "function") {
+            fieldRef.current?.querySelector("input")?.blur();
+        }
+
         onAddressSelect({
             address: suggestion.address,
             coordinates: {
@@ -209,8 +229,19 @@ function DynamicAddressField({
     };
 
     const hasValidCoordinates =
-        Number.isFinite(Number(coordinates?.lat)) &&
-        Number.isFinite(Number(coordinates?.lng));
+        coordinates?.lat != null &&
+        coordinates?.lng != null &&
+        coordinates.lat !== "" &&
+        coordinates.lng !== "" &&
+        Number.isFinite(Number(coordinates.lat)) &&
+        Number.isFinite(Number(coordinates.lng));
+
+    const displayedAddress =
+        !isFocused &&
+        typeof formatAddress === "function" &&
+        hasValidCoordinates
+            ? formatAddress(value)
+            : value || "";
 
     return (
         <div
@@ -233,11 +264,14 @@ function DynamicAddressField({
                     }`}
                     id={`dynamic-address-${field.key}`}
                     type="text"
-                    value={value || ""}
+                    value={displayedAddress}
                     placeholder={field.placeholder || field.label || "Введите адрес"}
                     autoComplete="off"
                     onChange={handleInputChange}
+                    onBlur={() => setIsFocused(false)}
                     onFocus={() => {
+                        setIsFocused(true);
+
                         if (
                             String(value || "").trim().length >= 3
                         ) {

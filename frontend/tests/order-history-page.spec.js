@@ -119,7 +119,23 @@ async function setupHistoryMocks(page, options = {}) {
         }
     );
 
-// Проверка задолженности.
+// Активные заказы для счётчика нижнего меню.
+    await page.route(
+        "**/api/orders/active-orders",
+        async (route) => {
+            expect(route.request().method()).toBe("GET");
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    orders: [],
+                    notifications: [],
+                },
+            });
+        }
+    );
+
+    // Проверка задолженности.
     await page.route(
         "**/api/orders/me/status",
         async (route) => {
@@ -234,9 +250,43 @@ async function openHistoryPage(page, options = {}) {
 }
 
 function historyCard(page, text) {
-    return page.locator(".oh-card").filter({
-        hasText: text,
+    return page.locator(".oh-list > .oh-card").filter({
+        has: page.getByRole("button", {
+            name: `${text}, подробности`,
+            exact: true,
+        }),
     });
+}
+
+function historyDetails(page, text) {
+    return page.getByRole("dialog", {
+        name: text,
+        exact: true,
+    });
+}
+
+async function openHistoryDetails(page, text) {
+    const card = historyCard(page, text);
+
+    await expect(card).toHaveCount(1);
+
+    await card.locator(
+        ".cc-history-compact-button"
+    ).click();
+
+    const details = historyDetails(page, text);
+
+    await expect(details).toBeVisible();
+
+    return details;
+}
+
+async function closeHistoryDetails(details) {
+    await details.locator(
+        ".cc-sheet__header .cc-sheet__close"
+    ).click();
+
+    await expect(details).toBeHidden();
 }
 
 async function expectLegacyPdfDownload(page, orderId) {
@@ -261,7 +311,7 @@ async function expectLegacyPdfDownload(page, orderId) {
         }
     );
 
-    const card = historyCard(
+    const card = await openHistoryDetails(
         page,
         `Заказ №${orderId}`
     );
@@ -292,9 +342,13 @@ test.describe("OrderHistoryPage", () => {
         await expect(page.locator(".oh-page")).toBeVisible();
 
         await expect(page.locator(".oh-title")).toHaveText("История заказов");
-        await expect(page.locator(".oh-subtitle")).toHaveText(
-            "Здесь отображаются завершённые обычные и экспресс-заказы"
-        );
+        await expect(
+            page.locator(".oh-subtitle")
+        ).toHaveCount(0);
+
+        await expect(
+            page.locator(".oh-history-summary")
+        ).toHaveCount(0);
 
         await expect(page.locator(".oh-count")).toHaveText("3");
     });
@@ -331,7 +385,27 @@ test.describe("OrderHistoryPage", () => {
         await expect(page.getByText("Заказ №124")).toBeVisible();
         await expect(page.getByText("Заказ №125")).toBeVisible();
 
-        await expect(page.locator(".oh-card .oh-pill--done")).toHaveCount(3);
+        const cards = page.locator(
+            ".oh-list > .oh-card"
+        );
+
+        await expect(cards).toHaveCount(3);
+
+        await expect(
+            cards.locator(".cc-history-compact-button")
+        ).toHaveCount(3);
+
+        await expect(
+            cards.locator(".cc-history-compact-meta")
+        ).toHaveCount(3);
+
+        await expect(
+            page.locator(".cc-history-order-sheet")
+        ).toHaveCount(0);
+
+        await expect(
+            cards.locator(".oh-actions")
+        ).toHaveCount(0);
     });
 
     test("показывает заказы в обратном порядке", async ({ page }) => {
@@ -343,11 +417,11 @@ test.describe("OrderHistoryPage", () => {
     });
 
     test("показывает данные заказа", async ({ page }) => {
-        const card = historyCard(page, "Заказ №123");
+        const card = await openHistoryDetails(page, "Заказ №123");
 
         await expect(card).toContainText("Грузоперевозка");
         await expect(card).toContainText("Симферополь, улица Пушкина, 1");
-        await expect(card).toContainText("3000 ₽");
+        await expect(card).toContainText(/3\s*000\s*₽/);
         await expect(card).toContainText("ID заказчика");
         await expect(card).toContainText("1");
         await expect(card).toContainText("ID исполнителя");
@@ -373,25 +447,69 @@ test.describe("OrderHistoryPage", () => {
 
         const card = historyCard(page, "Заказ №200");
 
-        await expect(card).toContainText("Дата: Не указана");
+        await expect(
+            card.locator(".cc-history-compact-meta")
+        ).toContainText("Не указана");
+
+        const details = await openHistoryDetails(
+            page,
+            "Заказ №200"
+        );
+
+        await expect(
+            details.locator(".oh-muted")
+        ).toContainText("Не указана");
     });
 
-    test("разворачивает и сворачивает длинное описание", async ({ page }) => {
+    test("открывает полное описание заказа и закрывает шторку", async ({ page }) => {
         const card = historyCard(page, "Заказ №123");
 
-        const desc = card.locator(".oh-desc");
+        await expect(card).toBeVisible();
 
-        await expect(card.getByRole("button", { name: "Подробнее" })).toBeVisible();
-        await expect(desc).toHaveClass(/collapsed/);
+        await expect(
+            card.locator(".cc-history-compact-description")
+        ).toHaveCSS("text-overflow", "ellipsis");
 
-        await card.getByRole("button", { name: "Подробнее" }).click();
+        await expect(
+            page.locator(".cc-history-order-sheet")
+        ).toHaveCount(0);
 
-        await expect(desc).toHaveClass(/expanded/);
-        await expect(card.getByRole("button", { name: "Свернуть" })).toBeVisible();
+        const details = await openHistoryDetails(
+            page,
+            "Заказ №123"
+        );
 
-        await card.getByRole("button", { name: "Свернуть" }).click();
+        const description = details.locator(".oh-desc");
 
-        await expect(desc).toHaveClass(/collapsed/);
+        await expect(description).toBeVisible();
+
+        await expect(description).toHaveText(
+            longDescription
+        );
+
+        await expect(description).not.toHaveClass(
+            /collapsed/
+        );
+
+        await expect(
+            details.getByRole("button", {
+                name: "Подробнее",
+                exact: true,
+            })
+        ).toHaveCount(0);
+
+        await closeHistoryDetails(details);
+
+        await expect(card).toBeVisible();
+
+        const reopened = await openHistoryDetails(
+            page,
+            "Заказ №123"
+        );
+
+        await expect(
+            reopened.locator(".oh-desc")
+        ).toHaveText(longDescription);
     });
 
     test("для короткого описания не показывает кнопку Подробнее", async ({ page }) => {
@@ -399,6 +517,15 @@ test.describe("OrderHistoryPage", () => {
 
         await expect(card.getByRole("button", { name: "Подробнее" })).not.toBeVisible();
         await expect(card).toContainText("Починить розетку");
+
+        const details = await openHistoryDetails(
+            page,
+            "Заказ №124"
+        );
+
+        await expect(
+            details.locator(".oh-desc")
+        ).toHaveText("Починить розетку");
     });
 
     test(
@@ -416,7 +543,7 @@ test.describe("OrderHistoryPage", () => {
     );
 
     test("если договора нет, ссылку не показывает", async ({ page }) => {
-        const card = historyCard(page, "Заказ №124");
+        const card = await openHistoryDetails(page, "Заказ №124");
 
         await expect(
             card.getByRole("button", {
@@ -426,7 +553,7 @@ test.describe("OrderHistoryPage", () => {
     });
 
     test("показывает кнопку оставить отзыв, если отзыв ещё не сохранён", async ({ page }) => {
-        const card = historyCard(page, "Заказ №123");
+        const card = await openHistoryDetails(page, "Заказ №123");
 
         await expect(card.getByRole("button", { name: /Оставить отзыв/i })).toBeVisible();
     });
@@ -443,7 +570,7 @@ test.describe("OrderHistoryPage", () => {
             ],
         });
 
-        const card = historyCard(page, "Заказ №123");
+        const card = await openHistoryDetails(page, "Заказ №123");
 
         await expect(card.getByText("Отзыв сохранён")).toBeVisible();
         await expect(card.getByRole("button", { name: /Оставить отзыв/i })).not.toBeVisible();
@@ -466,14 +593,14 @@ test.describe("OrderHistoryPage", () => {
             ],
         });
 
-        const card = historyCard(page, "Заказ №300");
+        const card = await openHistoryDetails(page, "Заказ №300");
 
         await expect(card.getByText("Отзыв сохранён")).toBeVisible();
         await expect(card.getByRole("button", { name: /Оставить отзыв/i })).not.toBeVisible();
     });
 
     test("открывает и закрывает модалку отзыва", async ({ page }) => {
-        const card = historyCard(page, "Заказ №123");
+        const card = await openHistoryDetails(page, "Заказ №123");
 
         await card.getByRole("button", { name: /Оставить отзыв/i }).click();
 
@@ -488,7 +615,14 @@ test.describe("OrderHistoryPage", () => {
             })
         ).toBeVisible();
 
-        await page.getByRole("button", { name: "Закрыть" }).click();
+        const review = page.getByRole("dialog", {
+            name: "Отзыв по заказу №123",
+            exact: true,
+        });
+
+        await review.locator(
+            ".cc-sheet__header .cc-sheet__close"
+        ).click();
 
         await expect(page.getByRole("dialog", {
             name: "Отзыв по заказу №123",
@@ -497,7 +631,7 @@ test.describe("OrderHistoryPage", () => {
     });
 
     test("выбирает оценку в модалке", async ({ page }) => {
-        const card = historyCard(page, "Заказ №123");
+        const card = await openHistoryDetails(page, "Заказ №123");
 
         await card.getByRole("button", { name: /Оставить отзыв/i }).click();
 
@@ -508,7 +642,7 @@ test.describe("OrderHistoryPage", () => {
     });
 
     test("очищает текст отзыва", async ({ page }) => {
-        const card = historyCard(page, "Заказ №123");
+        const card = await openHistoryDetails(page, "Заказ №123");
 
         await card.getByRole("button", { name: /Оставить отзыв/i }).click();
 
@@ -523,7 +657,7 @@ test.describe("OrderHistoryPage", () => {
     });
 
     test("кнопка отправки отзыва отключена без оценки", async ({ page }) => {
-        const card = historyCard(page, "Заказ №123");
+        const card = await openHistoryDetails(page, "Заказ №123");
 
         await card.getByRole("button", { name: /Оставить отзыв/i }).click();
 
@@ -550,7 +684,7 @@ test.describe("OrderHistoryPage", () => {
             await dialog.accept();
         });
 
-        const card = historyCard(page, "Заказ №123");
+        const card = await openHistoryDetails(page, "Заказ №123");
 
         await card.getByRole("button", { name: /Оставить отзыв/i }).click();
 
@@ -575,7 +709,9 @@ test.describe("OrderHistoryPage", () => {
             exact: true,
         })).not.toBeVisible();
 
-        const updatedCard = historyCard(page, "Заказ №123");
+        const updatedCard = historyDetails(page, "Заказ №123");
+
+        await expect(updatedCard).toBeVisible();
 
         await expect(updatedCard.getByText("Отзыв сохранён")).toBeVisible();
     });
@@ -598,7 +734,7 @@ test.describe("OrderHistoryPage", () => {
             await dialog.accept();
         });
 
-        const card = historyCard(page, "Заказ №123");
+        const card = await openHistoryDetails(page, "Заказ №123");
 
         await card.getByRole("button", { name: /Оставить отзыв/i }).click();
 
@@ -629,6 +765,14 @@ test.describe("OrderHistoryPage", () => {
             "Завершённых обычных и экспресс-заказов ещё нет."
         );
         await expect(page.locator(".oh-count")).toHaveText("0");
+
+        await expect(
+            page.locator(".oh-list > .oh-card")
+        ).toHaveCount(0);
+
+        await expect(
+            page.locator(".cc-history-order-sheet")
+        ).toHaveCount(0);
     });
 
     test("показывает ошибку при сбое загрузки заказов", async ({ page }) => {
@@ -785,7 +929,12 @@ test.describe("OrderHistoryPage", () => {
 
             await page.reload();
 
-            const documents = page
+            const details = await openHistoryDetails(
+                page,
+                "Заказ №123"
+            );
+
+            const documents = details
                 .locator(".cc-history-documents")
                 .filter({
                     has: page.locator(".cc-completion-act"),
@@ -797,10 +946,9 @@ test.describe("OrderHistoryPage", () => {
 
             await expect(documents).toHaveAttribute("open", "");
 
-            const card = historyCard(
-                page,
-                "Заказ №123"
-            ).locator(".cc-completion-act");
+            const card = details.locator(
+                ".cc-completion-act"
+            );
 
             await expect(card).toBeVisible();
 
@@ -882,19 +1030,29 @@ test.describe("OrderHistoryPage — итоговые сценарии", () => {
             );
 
             await expect(
-                page.locator(".oh-history-summary__item").first()
-            ).toContainText("3");
+                page.locator(".oh-list > .oh-card--regular")
+            ).toHaveCount(3);
 
             await expect(
-                page.locator(".oh-history-summary__item--express")
-            ).toContainText("1");
+                page.locator(".oh-list > .oh-card--express")
+            ).toHaveCount(1);
 
             const taxi = page.locator(".oh-card--express");
 
             await expect(taxi).toContainText("Такси");
             await expect(taxi).toContainText("900 ₽");
-            await expect(taxi).toContainText("Симферополь, вокзал");
-            await expect(taxi).toContainText("Симферополь, центр");
+            const details = await openHistoryDetails(
+                page,
+                "Экспресс-заказ №123"
+            );
+
+            await expect(details).toContainText(
+                "Симферополь, вокзал"
+            );
+
+            await expect(details).toContainText(
+                "Симферополь, центр"
+            );
         }
     );
 
@@ -941,17 +1099,43 @@ test.describe("OrderHistoryPage — итоговые сценарии", () => {
 
             // Отзывы через текущую форму поддерживаются
             // только для обычных заказов.
+            const regularDetails =
+                await openHistoryDetails(
+                    page,
+                    "Заказ №123"
+                );
+
             await expect(
-                regular.getByRole("button", {
+                regularDetails.getByRole("button", {
                     name: /Оставить отзыв/i,
                 })
             ).toBeVisible();
 
             await expect(
-                express.getByRole("button", {
+                regularDetails.locator(".oh-express-route")
+            ).toHaveCount(0);
+
+            await closeHistoryDetails(regularDetails);
+
+            const expressDetails =
+                await openHistoryDetails(
+                    page,
+                    "Экспресс-заказ №123"
+                );
+
+            await expect(
+                expressDetails.locator(".oh-express-route")
+            ).toBeVisible();
+
+            await expect(
+                expressDetails.getByRole("button", {
                     name: /Оставить отзыв/i,
                 })
             ).toHaveCount(0);
+
+            await expect(
+                expressDetails
+            ).not.toContainText(longDescription);
         }
     );
 });
@@ -1009,10 +1193,10 @@ test.describe(
                     .toBeVisible();
 
                 await expect(card)
-                    .toContainText("4200 ₽");
+                    .toContainText(/4\s*200\s*₽/);
 
                 await expect(card)
-                    .not.toContainText("3000 ₽");
+                    .not.toContainText(/3\s*000\s*₽/);
             }
         );
 
@@ -1038,10 +1222,10 @@ test.describe(
                 );
 
                 await expect(card)
-                    .toContainText(/3800[.,]5\s*₽/);
+                    .toContainText(/3\s*800[.,]5\s*₽/);
 
                 await expect(card)
-                    .not.toContainText("3000 ₽");
+                    .not.toContainText(/3\s*000\s*₽/);
             }
         );
 
@@ -1059,7 +1243,7 @@ test.describe(
                         page,
                         "Заказ №123"
                     )
-                ).toContainText("3000 ₽");
+                ).toContainText(/3\s*000\s*₽/);
             }
         );
 
@@ -1101,11 +1285,262 @@ test.describe(
                     .toBeVisible();
 
                 await expect(card)
-                    .not.toContainText("3000 ₽");
+                    .not.toContainText(/3\s*000\s*₽/);
 
                 await expect(card)
-                    .not.toContainText("4200 ₽");
+                    .not.toContainText(/4\s*200\s*₽/);
             }
         );
     }
 );
+
+
+// ============================================================
+// КОМПАКТНЫЙ АРХИВ ЗАКАЗОВ
+// ============================================================
+
+test.describe("OrderHistoryPage — компактный архив", () => {
+
+    test("показывает роль заказчика и исполнителя в истории", async ({ page }) => {
+        await openHistoryPage(page, {
+            orders: [
+                {
+                    ...completedOrders[0],
+                    creatorId: 1,
+                    executorId: 10,
+                },
+                {
+                    ...completedOrders[1],
+                    creatorId: 10,
+                    executorId: 1,
+                },
+            ],
+        });
+
+        const created = historyCard(
+            page,
+            "Заказ №123"
+        );
+
+        const performed = historyCard(
+            page,
+            "Заказ №124"
+        );
+
+        await expect(
+            created.locator(".cc-history-compact-meta")
+        ).toContainText("Вы заказывали");
+
+        await expect(
+            performed.locator(".cc-history-compact-meta")
+        ).toContainText("Вы выполняли");
+
+        const details = await openHistoryDetails(
+            page,
+            "Заказ №124"
+        );
+
+        await expect(
+            details.locator(".cc-history-detail-role")
+        ).toHaveText("Вы выполняли");
+    });
+
+
+    test("не выводит документы и подробные данные в компактном списке", async ({ page }) => {
+        await openHistoryPage(page);
+
+        const cards = page.locator(
+            ".oh-list > .oh-card"
+        );
+
+        await expect(cards).toHaveCount(3);
+
+        await expect(
+            cards.locator(".oh-actions")
+        ).toHaveCount(0);
+
+        await expect(
+            cards.locator(".oh-participants-grid")
+        ).toHaveCount(0);
+
+        await expect(
+            cards.locator(".cc-history-documents")
+        ).toHaveCount(0);
+
+        await expect(
+            cards.locator(".oh-description-box")
+        ).toHaveCount(0);
+
+        const details = await openHistoryDetails(
+            page,
+            "Заказ №123"
+        );
+
+        await expect(
+            details.locator(".oh-participants-grid")
+        ).toBeVisible();
+
+        await expect(
+            details.locator(".oh-description-box")
+        ).toBeVisible();
+
+        await expect(
+            details.getByRole("button", {
+                name: "Скачать договор (PDF)",
+                exact: true,
+            })
+        ).toBeVisible();
+
+        await closeHistoryDetails(details);
+
+        await expect(cards).toHaveCount(3);
+    });
+
+
+    test("показывает такси и курьера в компактной истории", async ({ page }) => {
+        await openHistoryPage(page, {
+            orders: [],
+            expressOrders: [
+                completedTaxiOrder,
+                {
+                    ...completedTaxiOrder,
+                    id: 777,
+                    type: "courier",
+                    totalPrice: 650,
+                    creatorId: 20,
+                    executorId: 1,
+                    description: "Доставить документы",
+                    fromAddress: "Симферополь, склад",
+                    toAddress: "Симферополь, офис",
+                },
+            ],
+        });
+
+        const taxi = historyCard(
+            page,
+            "Экспресс-заказ №123"
+        );
+
+        const courier = historyCard(
+            page,
+            "Экспресс-заказ №777"
+        );
+
+        await expect(taxi).toContainText("Такси");
+        await expect(taxi).toContainText("900 ₽");
+
+        await expect(courier).toContainText("Курьер");
+        await expect(courier).toContainText("650 ₽");
+        await expect(courier).toContainText("Вы выполняли");
+
+        const details = await openHistoryDetails(
+            page,
+            "Экспресс-заказ №777"
+        );
+
+        await expect(details).toContainText(
+            "Симферополь, склад"
+        );
+
+        await expect(details).toContainText(
+            "Симферополь, офис"
+        );
+
+        await expect(details).toContainText(
+            "Доставить документы"
+        );
+
+        await expect(details).not.toContainText(
+            "Симферополь, вокзал"
+        );
+    });
+
+
+    test("компактная карточка показывает итоговую стоимость и оплату в подробностях", async ({ page }) => {
+        await openHistoryPage(page, {
+            orders: [{
+                ...completedOrders[0],
+                proposedSum: 3000,
+                finalPriceKopecks: 380050,
+                paymentType: "cash",
+            }],
+        });
+
+        const card = historyCard(
+            page,
+            "Заказ №123"
+        );
+
+        await expect(
+            card.locator(".cc-history-compact-right strong")
+        ).toHaveText(/3\s*800[.,]5\s*₽/);
+
+        const details = await openHistoryDetails(
+            page,
+            "Заказ №123"
+        );
+
+        await expect(
+            details.locator(".oh-price-val")
+        ).toHaveText(/3\s*800[.,]5\s*₽/);
+
+        await expect(details).toContainText(
+            "Способ оплаты"
+        );
+
+        await expect(details).toContainText(
+            "Наличные"
+        );
+
+        await expect(details).not.toContainText(
+            /3\s*000\s*₽/
+        );
+    });
+
+
+    test("компактная история помещается на мобильном экране", async ({ page }) => {
+        await page.setViewportSize({
+            width: 390,
+            height: 844,
+        });
+
+        await openHistoryPage(page, {
+            query: "platform=ios",
+        });
+
+        const cards = page.locator(
+            ".oh-list > .oh-card"
+        );
+
+        await expect(cards).toHaveCount(3);
+
+        for (const card of await cards.all()) {
+            const dimensions = await card.evaluate(
+                element => ({
+                    width: element.clientWidth,
+                    scrollWidth: element.scrollWidth,
+                    height: element.getBoundingClientRect().height,
+                })
+            );
+
+            expect(dimensions.scrollWidth)
+                .toBeLessThanOrEqual(dimensions.width + 2);
+
+            expect(dimensions.height)
+                .toBeLessThanOrEqual(130);
+        }
+
+        const details = await openHistoryDetails(
+            page,
+            "Заказ №123"
+        );
+
+        await expect(
+            details.locator(".oh-desc")
+        ).toBeVisible();
+
+        await closeHistoryDetails(details);
+
+        await expect(cards).toHaveCount(3);
+    });
+});

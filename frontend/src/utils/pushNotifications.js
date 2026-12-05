@@ -1,3 +1,8 @@
+import { App } from "@capacitor/app";
+import {
+    getActiveNotificationSection,
+} from "./activeOrderNotifications";
+
 import { Capacitor } from "@capacitor/core";
 import { FirebaseMessaging } from "@capacitor-firebase/messaging";
 import { LocalNotifications } from "@capacitor/local-notifications";
@@ -224,6 +229,31 @@ function navigateFromPush(rawData, navigate, options = {}) {
 
             return;
         }
+    }
+
+    const notificationSection =
+        getActiveNotificationSection(data);
+
+    if (
+        orderId &&
+        orderType === "regular" &&
+        ["changes", "documents"].includes(notificationSection)
+    ) {
+        const isExecutor =
+            currentUserId &&
+            Number(data.executorId) === Number(currentUserId);
+
+        navigate(
+            buildActiveOrdersUrl({
+                view: isExecutor ? "performing" : "created",
+                orderId,
+                orderType,
+                reason: type,
+            }) + "&sheet=" + notificationSection,
+            { replace: true }
+        );
+
+        return;
     }
 
     if (type === "new_message" && orderId) {
@@ -619,14 +649,24 @@ async function savePushTokenToBackend(
         return;
     }
 
+    let appVersion = null;
+
+    try {
+        if (Capacitor.isNativePlatform()) {
+            const info = await App.getInfo();
+            appVersion = info.version || null;
+        }
+    } catch {
+        // Отсутствие версии не блокирует регистрацию push.
+    }
+
     const response = await axiosInstance.post(
         "/push/register",
         {
             token: pushToken,
             platform: getPushPlatform(),
             deviceId: getOrCreatePushDeviceId(),
-            appVersion:
-                process.env.REACT_APP_VERSION || null,
+            appVersion,
         }
     );
 

@@ -443,10 +443,15 @@ async function setupOrdersMocks(page, options = {}) {
 }
 
 async function openAvailableOrder(page, orderText) {
+    const cardText = orderText.replace(
+        /^Экспресс №/,
+        "Заказ №"
+    );
+
     const card = page
         .locator(".cc-available-order")
         .filter({
-            hasText: orderText,
+            hasText: cardText,
         });
 
     await expect(card).toBeVisible();
@@ -506,7 +511,7 @@ async function openOrdersPage(page, options = {}) {
 
     if (options.waitForPage === false) return;
 
-    await expect(page.locator(".orders-title")).toHaveText("Все заказы", {
+    await expect(page.locator(".orders-page")).toBeVisible({
         timeout: 15000,
     });
 }
@@ -582,7 +587,16 @@ test.describe("OrdersPage", () => {
 
     test("отображает страницу всех заказов", async ({ page }) => {
         await expect(page.locator(".orders-page")).toBeVisible();
-        await expect(page.locator(".orders-title")).toHaveText("Все заказы");
+        await expect(
+            page.locator(".orders-title")
+        ).toHaveCount(0);
+
+        await expect(
+            page.getByRole("button", {
+                name: "Местоположение",
+                exact: true,
+            })
+        ).toBeVisible();
 
         await expect(page.locator(".orders-subtitle")).toContainText("Радиус:");
         await expect(page.locator(".orders-subtitle")).toContainText("50 км");
@@ -678,7 +692,7 @@ test.describe("OrdersPage", () => {
 
             const card = orderCard(
                 page,
-                "Экспресс №201"
+                "Заказ №201"
             );
 
         await card.locator(
@@ -724,8 +738,8 @@ test.describe("OrdersPage", () => {
     });
 
     test("показывает express-заказы как обычные карточки", async ({ page }) => {
-        const taxiCard = orderCard(page, "Экспресс №201");
-        const courierCard = orderCard(page, "Экспресс №202");
+        const taxiCard = orderCard(page, "Заказ №201");
+        const courierCard = orderCard(page, "Заказ №202");
 
         await expect(taxiCard).toBeVisible();
         await expect(taxiCard).toContainText("Нужно такси");
@@ -751,23 +765,48 @@ test.describe("OrdersPage", () => {
         await expect(card).toContainText("В приоритете");
     });
 
-    test("свой заказ показывает с бейджем Мой заказ и без кнопки запроса", async ({ page }) => {
-        const card = orderCard(page, "Заказ №104");
 
-        await card.locator(
-            ".cc-available-order__button"
-        ).click();
+    test("собственные заказы исключены из списка и счетчика", async ({ page }) => {
+        await openOrdersPage(page, {
+            profileBody: {
+                ...viewer,
+                preferredCategoryIds: [],
+            },
 
-        const details = page.getByRole("dialog", {
-            name: "Подробности заказа",
-            exact: true,
+            orders: regularOrders,
+
+            express: [
+                ...expressOrders,
+                {
+                    ...expressOrders[0],
+                    id: 203,
+                    creatorId: viewer.id,
+                    description: "Мой экспресс-заказ",
+                },
+            ],
         });
 
-        await expect(details).toBeVisible();
+        await expect(
+            orderCard(page, "Заказ №101")
+        ).toBeVisible();
 
+        for (const id of [104, 203, 103]) {
+            await expect(
+                orderCard(page, `Заказ №${id}`)
+            ).toHaveCount(0);
+        }
 
-        await expect(card).toContainText("Мой заказ");
-        await expect(details.getByRole("button", { name: "Запросить выполнение" })).not.toBeVisible();
+        await expect(
+            page.locator(".orders-list > .cc-available-order")
+        ).toHaveCount(4);
+
+        await expect(
+            page.locator(".orders-subtitle")
+        ).toContainText(/Найдено:\s*4/);
+
+        await expect(
+            page.locator(".orders-subtitle")
+        ).not.toContainText("Всего:");
     });
 
     test("чужой обычный pending заказ можно запросить", async ({ page }) => {
@@ -859,15 +898,19 @@ test.describe("OrdersPage", () => {
 
             await expect(
                 card.locator(
-                    ".cc-available-order__commission"
+                    ".cc-order-commission-label"
                 )
             ).toContainText("Комиссия");
 
             await expect(
                 card.locator(
-                    ".cc-available-order__commission"
+                    ".cc-order-commission-label strong"
                 )
-            ).toContainText("100 ₽");
+            ).toHaveText("100 ₽");
+
+            await expect(
+                card.locator(".cc-order-commission-label del")
+            ).toHaveText("200 ₽");
         }
     );
 
@@ -956,7 +999,7 @@ test.describe("OrdersPage", () => {
 
         await expect(page.getByText("Заказ №101")).toBeVisible();
         await expect(page.getByText("Заказ №102")).not.toBeVisible();
-        await expect(page.getByText("Экспресс №201")).not.toBeVisible();
+        await expect(page.getByText("Заказ №201")).not.toBeVisible();
     });
 
     test("переключает вкладку Курьер / Такси", async ({ page }) => {
@@ -964,8 +1007,8 @@ test.describe("OrdersPage", () => {
 
         await expect(page.getByRole("button", { name: "Курьер / Такси" })).toHaveClass(/active/);
 
-        await expect(page.getByText("Экспресс №201")).toBeVisible();
-        await expect(page.getByText("Экспресс №202")).toBeVisible();
+        await expect(page.getByText("Заказ №201")).toBeVisible();
+        await expect(page.getByText("Заказ №202")).toBeVisible();
         await expect(page.getByText("Заказ №101")).not.toBeVisible();
     });
 
@@ -1194,7 +1237,7 @@ test.describe("OrdersPage", () => {
             ).toBeVisible();
 
             await expect(
-                orderCard(page, "Экспресс №201")
+                orderCard(page, "Заказ №201")
             ).toBeVisible();
 
             await openFilters(page);
@@ -1543,7 +1586,7 @@ test.describe("OrdersPage", () => {
             });
         });
 
-        const card = orderCard(page, "Экспресс №201");
+        const card = orderCard(page, "Заказ №201");
 
         await card.locator(
             ".cc-available-order__button"
@@ -1588,7 +1631,7 @@ test.describe("OrdersPage", () => {
             });
         });
 
-        const card = orderCard(page, "Экспресс №201");
+        const card = orderCard(page, "Заказ №201");
 
         await card.locator(
             ".cc-available-order__button"
@@ -1692,7 +1735,7 @@ test.describe("OrdersPage", () => {
             });
 
             await expect(
-                orderCard(page, "Экспресс №201")
+                orderCard(page, "Заказ №201")
             ).toBeVisible();
         }
     );
@@ -1885,6 +1928,21 @@ test.describe("OrdersPage", () => {
                 dialog.locator(".cc-embedded-map")
             ).toBeVisible();
 
+            const legend = dialog.locator(".cc-map-legend");
+
+            await expect(legend).toBeVisible();
+
+            await expect(
+                legend.locator(":scope > span")
+            ).toHaveText([
+                "Обычные",
+                "Выделенные",
+                "Приоритетные",
+                "Льготные",
+                "Такси",
+                "Курьеры",
+            ]);
+
             await expect(
                 page.locator(
                     ".yandex-map-modal-overlay"
@@ -1966,7 +2024,7 @@ test.describe("OrdersPage", () => {
 
         });
 
-        await expect(page.locator(".orders-title")).toHaveText("Все заказы", {
+        await expect(page.locator(".orders-page")).toBeVisible({
             timeout: 15000,
         });
 
@@ -2040,11 +2098,11 @@ test.describe("OrdersPage — фильтры, время и ограничени
             ).toHaveCount(0);
 
             await expect(
-                orderCard(page, "Экспресс №201")
+                orderCard(page, "Заказ №201")
             ).toBeVisible();
 
             await expect(
-                orderCard(page, "Экспресс №202")
+                orderCard(page, "Заказ №202")
             ).toBeVisible();
 
             await openFilters(page);
@@ -2077,7 +2135,7 @@ test.describe("OrdersPage — фильтры, время и ограничени
             ).toBeVisible();
 
             await expect(
-                orderCard(page, "Экспресс №201")
+                orderCard(page, "Заказ №201")
             ).toBeVisible();
 
             await openFilters(page);
@@ -2099,11 +2157,11 @@ test.describe("OrdersPage — фильтры, время и ограничени
             ).toHaveCount(0);
 
             await expect(
-                orderCard(page, "Экспресс №201")
+                orderCard(page, "Заказ №201")
             ).toBeVisible();
 
             await expect(
-                orderCard(page, "Экспресс №202")
+                orderCard(page, "Заказ №202")
             ).toBeVisible();
         }
     );
@@ -2249,17 +2307,27 @@ test.describe("OrdersPage — фильтры, время и ограничени
 
             await expect(
                 recommended.locator(".badge-pensioner-order")
-            ).toHaveAttribute(
-                "title",
-                "Комиссия исполнителя 50 ₽ вместо 100 ₽"
-            );
+            ).toHaveText("Льготная комиссия");
+
+            await expect(
+                recommended.locator(".cc-order-commission-label del")
+            ).toHaveText("200 ₽");
+
+            await expect(
+                recommended.locator(".cc-order-commission-label strong")
+            ).toHaveText("50 ₽");
 
             await expect(
                 standard.locator(".badge-pensioner-order")
-            ).toHaveAttribute(
-                "title",
-                "Комиссия исполнителя 100 ₽ вместо 200 ₽"
-            );
+            ).toHaveText("Льготная комиссия");
+
+            await expect(
+                standard.locator(".cc-order-commission-label del")
+            ).toHaveText("200 ₽");
+
+            await expect(
+                standard.locator(".cc-order-commission-label strong")
+            ).toHaveText("100 ₽");
         }
     );
 
@@ -2280,15 +2348,20 @@ test.describe("OrdersPage — фильтры, время и ограничени
 
         const card = orderCard(
             page,
-            "Экспресс №201"
+            "Заказ №201"
         );
 
         await expect(
-            card.locator(".badge-pensioner-order")
-        ).toHaveAttribute(
-            "title",
-            "Комиссия исполнителя 35 ₽ вместо 70 ₽"
-        );
+                card.locator(".badge-pensioner-order")
+            ).toHaveText("Льготная комиссия");
+
+            await expect(
+                card.locator(".cc-order-commission-label del")
+            ).toHaveText("70 ₽");
+
+            await expect(
+                card.locator(".cc-order-commission-label strong")
+            ).toHaveText("35 ₽");
     });
 
     test("зафиксированное отсутствие льготы важнее текущего статуса", async ({ page }) => {
@@ -2724,7 +2797,7 @@ test.describe(
 
                 await expect(
                     page.locator(
-                        ".orders-title"
+                        ".orders-page"
                     )
                 ).toBeVisible();
             }
@@ -3513,3 +3586,196 @@ test.describe(
         );
     }
 );
+
+
+test.describe("OrdersPage — комиссии и оформление карточек", () => {
+
+    async function expectCommission(card, current, original = null) {
+        await expect(card).toBeVisible();
+
+        const label = card.locator(
+            ".cc-order-commission-label"
+        );
+
+        await expect(label).toBeVisible();
+
+        await expect(
+            label.locator("strong")
+        ).toHaveText(`${current} ₽`);
+
+        if (original === null) {
+            await expect(
+                label.locator("del")
+            ).toHaveCount(0);
+        } else {
+            await expect(
+                label.locator("del")
+            ).toHaveText(`${original} ₽`);
+        }
+    }
+
+    test("показывает фактические комиссии обычных и экспресс-заказов", async ({ page }) => {
+        await openOrdersPage(page, {
+            profileBody: {
+                ...viewer,
+                preferredCategoryIds: [],
+            },
+            orders: [
+                regularOrders[0],
+                {
+                    ...regularOrders[1],
+                    paymentType: "cash",
+                },
+            ],
+            express: expressOrders,
+        });
+
+        await expectCommission(orderCard(page, "Заказ №101"), 100, 200);
+        await expectCommission(orderCard(page, "Заказ №102"), 200);
+        await expectCommission(orderCard(page, "Заказ №201"), 70);
+        await expectCommission(orderCard(page, "Заказ №202"), 50);
+    });
+
+    test("Premium обнуляет комиссии обычных и экспресс-заказов", async ({ page }) => {
+        await openOrdersPage(page, {
+            profileBody: {
+                ...viewer,
+                preferredCategoryIds: [],
+                subscriptionType: "premium",
+                subscriptionExpiresAt: "2099-01-01T00:00:00Z",
+            },
+            orders: [
+                regularOrders[0],
+                {
+                    ...regularOrders[1],
+                    paymentType: "cash",
+                },
+            ],
+            express: expressOrders,
+        });
+
+        for (const [id, original] of [
+            [101, 200],
+            [102, 200],
+            [201, 70],
+            [202, 50],
+        ]) {
+            const card = orderCard(page, `Заказ №${id}`);
+
+            await expectCommission(card, 0, original);
+
+            await expect(
+                card.locator(".cc-order-commission-premium")
+            ).toHaveText("Premium");
+        }
+
+        const details = await openDetailsFromCard(
+            page,
+            orderCard(page, "Заказ №101")
+        );
+
+        await expect(
+            details.locator(".cc-order-commission-label strong")
+        ).toHaveText("0 ₽");
+    });
+
+    test("истекший Premium не обнуляет комиссию", async ({ page }) => {
+        await openOrdersPage(page, {
+            profileBody: {
+                ...viewer,
+                preferredCategoryIds: [],
+                subscriptionType: "premium",
+                subscriptionExpiresAt: "2000-01-01T00:00:00Z",
+            },
+            orders: [regularOrders[0]],
+            express: [],
+        });
+
+        const card = orderCard(page, "Заказ №101");
+
+        await expectCommission(card, 100, 200);
+
+        await expect(
+            card.locator(".cc-order-commission-premium")
+        ).toHaveCount(0);
+    });
+
+    test("выделение не уменьшает комиссию", async ({ page }) => {
+        await openOrdersPage(page, {
+            profileBody: {
+                ...viewer,
+                preferredCategoryIds: [],
+            },
+            orders: [{
+                ...regularOrders[0],
+                is_recommended: false,
+                is_highlighted: true,
+            }],
+            express: [],
+        });
+
+        const card = orderCard(page, "Заказ №101");
+
+        await expect(card).toHaveClass(/highlighted/);
+        await expect(card).toContainText("Выделенный");
+
+        await expectCommission(card, 200);
+
+        await expect(card).toHaveCSS(
+            "border-top-color",
+            "rgb(234, 203, 134)"
+        );
+    });
+
+    test("приоритетная рамка важнее социальной и выделенной", async ({ page }) => {
+        await openOrdersPage(page, {
+            profileBody: {
+                ...viewer,
+                preferredCategoryIds: [],
+            },
+            creatorBody: {
+                ...creator,
+                hasSocialBenefit: true,
+            },
+            orders: [regularOrders[0]],
+            express: [],
+        });
+
+        const card = orderCard(page, "Заказ №101");
+
+        await expect(card).toHaveClass(/recommended/);
+        await expect(card).toHaveClass(/highlighted/);
+        await expect(card).toHaveClass(/cc-order-social/);
+        await expect(card).toContainText("Льготная комиссия");
+
+        await expectCommission(card, 50, 200);
+
+        await expect(card).toHaveCSS(
+            "border-top-color",
+            "rgb(148, 98, 217)"
+        );
+    });
+
+    test("такси и курьер имеют разные рамки", async ({ page }) => {
+        await openOrdersPage(page, {
+            orders: [],
+            express: expressOrders,
+        });
+
+        const taxi = orderCard(page, "Заказ №201");
+        const courier = orderCard(page, "Заказ №202");
+
+        await expect(taxi).toHaveClass(/cc-order-taxi/);
+        await expect(courier).toHaveClass(/cc-order-courier/);
+
+        await expect(taxi).toHaveCSS(
+            "border-top-color",
+            "rgb(157, 188, 233)"
+        );
+
+        await expect(courier).toHaveCSS(
+            "border-top-color",
+            "rgb(197, 181, 229)"
+        );
+    });
+});
