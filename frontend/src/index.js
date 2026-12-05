@@ -23,6 +23,9 @@ import { UserProvider } from './utils/userContext';
 import { ModalProvider } from './components/modalContext';
 import { App as CapacitorApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
+import { Browser } from "@capacitor/browser";
+import { parsePaymentReturn } from "./utils/paymentReturn";
+import PaymentReturnBridge from "./components/PaymentReturnBridge";
 import { ensureUserAccessToken } from "./utils/userSession";
 import {resyncPushRegistration,} from "./utils/pushNotifications";
 import { disconnectSocket } from "./socketClient";
@@ -255,6 +258,105 @@ function SessionLifecycle() {
             nativeListener?.remove();
         };
     }, [user?.id, restore, navigate]);
+
+    return null;
+}
+
+function PaymentReturnLifecycle() {
+    const navigate = useNavigate();
+    const navigateRef = useRef(navigate);
+
+    useEffect(() => {
+        navigateRef.current = navigate;
+    }, [navigate]);
+
+    useEffect(() => {
+        if (!Capacitor.isNativePlatform()) {
+            return;
+        }
+
+        let disposed = false;
+        let listener = null;
+        let lastHandledUrl = null;
+        let lastHandledAt = 0;
+
+        const handleReturn = async (rawUrl) => {
+            if (disposed || !rawUrl) return;
+
+            const target = parsePaymentReturn(rawUrl);
+
+            if (!target) return;
+
+            const now = Date.now();
+
+            if (
+                lastHandledUrl === rawUrl &&
+                now - lastHandledAt < 2000
+            ) {
+                return;
+            }
+
+            lastHandledUrl = rawUrl;
+            lastHandledAt = now;
+
+            try {
+                await Browser.close();
+            } catch {
+                // На Android закрытие окна может
+                // не поддерживаться этим методом.
+            }
+
+            if (disposed) return;
+
+            navigateRef.current(
+                target,
+                { replace: true }
+            );
+
+            window.dispatchEvent(new Event("focus"));
+        };
+
+        const initialize = async () => {
+            try {
+                const handle =
+                    await CapacitorApp.addListener(
+                        "appUrlOpen",
+                        ({ url }) => {
+                            void handleReturn(url);
+                        }
+                    );
+
+                if (disposed) {
+                    await handle.remove();
+                    return;
+                }
+
+                listener = handle;
+
+                const launch =
+                    await CapacitorApp.getLaunchUrl();
+
+                if (launch?.url && !disposed) {
+                    await handleReturn(launch.url);
+                }
+            } catch (error) {
+                console.warn(
+                    "Payment return listener:",
+                    error.message
+                );
+            }
+        };
+
+        void initialize();
+
+        return () => {
+            disposed = true;
+
+            if (listener) {
+                void listener.remove();
+            }
+        };
+    }, []);
 
     return null;
 }
@@ -581,6 +683,8 @@ function App() {
             <AuthBootGate>
             <ModalProvider>
                 <SessionLifecycle />
+                <PaymentReturnLifecycle />
+                <PaymentReturnBridge />
                 <SocketBootstrap />
                 <PushBootstrap />
                 <PullToRefresh />

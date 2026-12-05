@@ -1,3 +1,4 @@
+import { Browser } from "@capacitor/browser";
 import {
     preparePremiumPurchase,
     clearPremiumPurchase,
@@ -1114,6 +1115,7 @@ const ProfilePage = () => {
     useEffect(() => {
         let disposed = false;
         let nativeListener = null;
+        let browserListener = null;
         let running = false;
         let retryTimer = null;
 
@@ -1132,6 +1134,44 @@ const ProfilePage = () => {
             running = true;
 
             try {
+                const pendingBinding =
+                    localStorage.getItem(
+                        "cc_pending_tbank_binding"
+                    );
+
+                if (
+                    profile?.id &&
+                    pendingBinding === String(profile.id)
+                ) {
+                    try {
+                        const { data } =
+                            await axiosInstance.post(
+                                "/payment-cards/tbank/bind/reconcile",
+                                {}
+                            );
+
+                        if (
+                            !disposed &&
+                            localStorage.getItem(
+                                "cc_pending_tbank_binding"
+                            ) === pendingBinding &&
+                            data?.success === true &&
+                            [
+                                "reconciled",
+                                "no_pending_binding",
+                                "superseded",
+                            ].includes(data.status)
+                        ) {
+                            localStorage.removeItem(
+                                "cc_pending_tbank_binding"
+                            );
+                        }
+                    } catch {
+                        // Повторим сверку при следующем
+                        // обновлении финансовых данных.
+                    }
+                }
+
                 const freshProfile =
                     await fetchProfileData();
 
@@ -1271,6 +1311,22 @@ const ProfilePage = () => {
         );
 
         if (Capacitor.isNativePlatform()) {
+            Browser.addListener(
+                "browserFinished",
+                startRefresh
+            ).then((handle) => {
+                if (disposed) {
+                    void handle.remove();
+                } else {
+                    browserListener = handle;
+                }
+            }).catch((error) => {
+                console.warn(
+                    "Payment browser listener:",
+                    error.message
+                );
+            });
+
             CapacitorApp.addListener(
                 "appStateChange",
                 ({ isActive }) => {
@@ -1292,7 +1348,15 @@ const ProfilePage = () => {
             });
         }
 
-        if (hasPaymentReturn) {
+        if (
+            hasPaymentReturn ||
+            (
+                profile?.id &&
+                localStorage.getItem(
+                    "cc_pending_tbank_binding"
+                ) === String(profile.id)
+            )
+        ) {
             startRefresh();
         }
 
@@ -1312,10 +1376,11 @@ const ProfilePage = () => {
             );
 
             nativeListener?.remove();
+            browserListener?.remove();
         };
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [profile?.id]);
 
     useEffect(() => {
         if (!addressQuery || addressQuery.length < 3) {
@@ -1708,7 +1773,7 @@ const ProfilePage = () => {
                 return;
             }
 
-            openPaymentPage(
+            await openPaymentPage(
                 res.data.confirmationUrl
             );
         } catch (error) {
@@ -1940,7 +2005,12 @@ const ProfilePage = () => {
                 return;
             }
 
-            openPaymentPage(
+            localStorage.setItem(
+                "cc_pending_tbank_binding",
+                String(profile.id)
+            );
+
+            await openPaymentPage(
                 response.data.confirmationUrl
             );
         } catch (error) {
@@ -2046,7 +2116,7 @@ const ProfilePage = () => {
                 return;
             }
 
-            openPaymentPage(
+            await openPaymentPage(
                 res.data.confirmationUrl
             );
         } catch (error) {

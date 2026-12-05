@@ -27,10 +27,13 @@ async function createTBankCardBinding(userId) {
     });
 
     const paymentId = String(payment.PaymentId || "");
+    const requestKey = String(payment.RequestKey || "");
 
     if (
         !paymentId ||
         paymentId.length > 128 ||
+        !requestKey ||
+        requestKey.length > 128 ||
         !payment.PaymentURL
     ) {
         throw new Error(
@@ -41,15 +44,16 @@ async function createTBankCardBinding(userId) {
     await sequelize.query(
         `
         INSERT INTO tbank_card_bind_attempts
-            (payment_id, user_id, binding_generation)
+            (payment_id, user_id, binding_generation, request_key)
         VALUES
-            (:paymentId, :userId, :generation)
+            (:paymentId, :userId, :generation, :requestKey)
         `,
         {
             replacements: {
                 paymentId,
                 userId: user.id,
                 generation,
+                requestKey,
             },
         }
     );
@@ -61,7 +65,10 @@ async function createTBankCardBinding(userId) {
     };
 }
 
-async function processTBankCardNotification(body) {
+async function processTBankCardNotification(
+    body,
+    { reportOutcome = false } = {}
+) {
     if (body.NotificationType !== "LINKCARD") {
         return false;
     }
@@ -129,11 +136,21 @@ async function processTBankCardNotification(body) {
                 transaction,
             })
         ) {
-            return true;
+            return reportOutcome ? "superseded" : true;
         }
 
         if (Number(attempt.confirmed) === 1) {
-            return true;
+            const matches =
+                String(user.tbankCardId || "") ===
+                    String(body.CardId || "") &&
+                String(user.tbankRebillId || "") ===
+                    String(body.RebillId || "") &&
+                Boolean(user.tbankCardId) &&
+                Boolean(user.tbankRebillId);
+
+            return reportOutcome
+                ? (matches ? "reconciled" : "superseded")
+                : true;
         }
 
         if (status === "REJECTED") {
@@ -208,12 +225,154 @@ async function processTBankCardNotification(body) {
             }
         );
 
-        return true;
+        return reportOutcome
+            ? (isOlderAttempt ? "superseded" : "reconciled")
+            : true;
     });
+}
+
+
+async function reconcileTBankCardBinding(userId) {
+    const attempts = await sequelize.query(
+        `
+        SELECT
+            a.payment_id,
+            a.request_key,
+            a.binding_generation
+        FROM tbank_card_bind_attempts a
+        JOIN users u ON u.id = a.user_id
+        WHERE a.user_id = :userId
+          AND a.confirmed = 0
+          AND a.request_key IS NOT NULL
+          AND a.binding_generation = u.tbank_binding_generation
+        ORDER BY a.created_at DESC
+        LIMIT 1
+        `,
+        {
+            replacements: { userId },
+            type: QueryTypes.SELECT,
+        }
+    );
+
+    const attempt = attempts[0];
+
+    if (!attempt) {
+        return {
+            success: true,
+            status: "no_pending_binding",
+        };
+    }
+
+    const state = await requestTBank(
+        "GetAddCardState",
+        {
+            RequestKey: attempt.request_key,
+        }
+    );
+
+    if (
+        String(state.RequestKey || "") !==
+        String(attempt.request_key)
+    ) {
+        throw new Error(
+            "TBank binding request identity mismatch"
+        );
+    }
+
+    if (
+        state.CustomerKey != null &&
+        String(state.CustomerKey) !== customerKey(userId)
+    ) {
+        throw new Error(
+            "TBank binding customer identity mismatch"
+        );
+    }
+
+    if (
+        state.PaymentId != null &&
+        String(state.PaymentId) !== String(attempt.payment_id)
+    ) {
+        throw new Error(
+            "TBank binding payment identity mismatch"
+        );
+    }
+
+    if (
+        state.Success !== true ||
+        state.Status !== "COMPLETED"
+    ) {
+        return {
+            success: true,
+            status: "pending",
+        };
+    }
+
+    const cardId = String(state.CardId || "");
+
+    if (!cardId || cardId.length > 128) {
+        throw new Error(
+            "TBank completed binding has no CardId"
+        );
+    }
+
+    const cards = await requestTBank(
+        "GetCardList",
+        {
+            CustomerKey: customerKey(userId),
+        }
+    );
+
+    const matchingCards = cards.filter(card =>
+        String(card.CardId) === cardId &&
+        card.Status === "A"
+    );
+
+    if (matchingCards.length !== 1) {
+        return {
+            success: true,
+            status: "pending",
+        };
+    }
+
+    const card = matchingCards[0];
+
+    if (!card.RebillId) {
+        return {
+            success: true,
+            status: "pending",
+        };
+    }
+
+    if (
+        state.RebillId != null &&
+        String(state.RebillId) !== String(card.RebillId)
+    ) {
+        throw new Error(
+            "TBank binding RebillId mismatch"
+        );
+    }
+
+    const outcome = await processTBankCardNotification({
+        NotificationType: "LINKCARD",
+        PaymentId: attempt.payment_id,
+        CustomerKey: customerKey(userId),
+        RequestKey: attempt.request_key,
+        Success: true,
+        Status: "COMPLETED",
+        CardId: cardId,
+        RebillId: card.RebillId,
+        Pan: card.Pan,
+    }, { reportOutcome: true });
+
+    return {
+        success: true,
+        status: outcome,
+    };
 }
 
 module.exports = {
     createTBankCardBinding,
+    reconcileTBankCardBinding,
     processTBankCardNotification,
     customerKey,
 };

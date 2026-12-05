@@ -1,5 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { Browser } from "@capacitor/browser";
+import { openPaymentPage } from "./openPaymentPage";
 
 const POLL_INTERVAL = 3000;
 const MAX_WAIT = 180000;
@@ -40,7 +41,7 @@ export async function openPromotionPayment({
 
     // В обычном браузере сохраняем прежний сценарий.
     if (!Capacitor.isNativePlatform()) {
-        window.location.assign(paymentUrl.href);
+        await openPaymentPage(paymentUrl.href);
         return "redirected";
     }
 
@@ -137,10 +138,7 @@ export async function openPromotionPayment({
                     }
                 );
 
-                await Browser.open({
-                    url: paymentUrl.href,
-                    presentationStyle: "fullscreen",
-                });
+                await openPaymentPage(paymentUrl.href);
 
                 browserOpened = true;
 

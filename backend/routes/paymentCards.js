@@ -12,6 +12,7 @@ const { requestTBank } =
 
 const {
     createTBankCardBinding,
+    reconcileTBankCardBinding,
     customerKey,
 } = require("../services/tbankCardBindingService");
 
@@ -36,6 +37,36 @@ router.post(
             return res.status(503).json({
                 success: false,
                 error: "Не удалось начать привязку карты",
+            });
+        }
+    }
+);
+
+
+// Проверка результата последней привязки Т-Банка
+router.post(
+    "/tbank/bind/reconcile",
+    authenticateToken,
+    async (req, res) => {
+        try {
+            const result =
+                await reconcileTBankCardBinding(
+                    req.user.id
+                );
+
+            return res.json(result);
+        } catch (error) {
+            console.warn(
+                "TBank binding reconciliation:",
+                {
+                    name: error.name,
+                }
+            );
+
+            return res.status(503).json({
+                success: false,
+                error:
+                    "Не удалось проверить результат привязки",
             });
         }
     }

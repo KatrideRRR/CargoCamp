@@ -1,3 +1,4 @@
+import { openPaymentPage } from "../utils/openPaymentPage";
 import React, { useState, useEffect, useContext, useMemo, useCallback } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import axiosInstance from "../utils/axiosInstance";
@@ -522,7 +523,7 @@ const MyOrdersPage = () => {
              * сначала отправляем на оплату. Активным заказ станет после оплаты/подтверждения.
              */
             if (res.data?.confirmationUrl) {
-                window.location.href = res.data.confirmationUrl;
+                await openPaymentPage(res.data.confirmationUrl);
                 return true;
             }
 
