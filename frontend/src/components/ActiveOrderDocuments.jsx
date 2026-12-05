@@ -379,7 +379,7 @@ export default function ActiveOrderDocuments({
                 available={Boolean(order.contractPath)}
             />
 
-            {data?.assignment ? (
+            {data?.assignment && !data.replacementRequired ? (
                 <ElectronicDocument
                     onViewed={onViewed}
                     key={data.assignment.id}
@@ -416,7 +416,9 @@ export default function ActiveOrderDocuments({
 
                             {busy
                                 ? "Создаём..."
-                                : "Создать договор-задание"}
+                                : data.replacementRequired
+                                    ? "Создать актуальную редакцию"
+                                    : "Создать договор-задание"}
                         </button>
                     ) : (
                         <small className="cc-document-muted">

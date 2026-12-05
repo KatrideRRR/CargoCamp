@@ -285,6 +285,7 @@ const {
 
 const {
     createVerifiedAssignmentIfEligible,
+    requiresAssignmentReplacement,
 } = require("../services/verifiedContractService");
 
 const {
@@ -395,8 +396,20 @@ router.get(
             return res.json({
                 success: true,
                 eligible: order.verifiedAssignmentEligible,
+                replacementRequired:
+                    requiresAssignmentReplacement(
+                        assignment,
+                        order
+                    ),
+
                 canCreate:
-                    !assignment &&
+                    (
+                        !assignment ||
+                        requiresAssignmentReplacement(
+                            assignment,
+                            order
+                        )
+                    ) &&
                     canCreateAssignment(order),
                 assignment: documentSummary(assignment),
                 addenda: addenda.map(documentSummary),
@@ -434,7 +447,10 @@ router.post(
                 order: [["version", "DESC"]],
             });
 
-            if (existing) {
+            if (
+                existing &&
+                !requiresAssignmentReplacement(existing, order)
+            ) {
                 return res.json({
                     success: true,
                     created: false,
@@ -503,6 +519,13 @@ router.post(
             });
 
         } catch (error) {
+            if (error.httpStatus === 409) {
+                return res.status(409).json({
+                    success: false,
+                    message: error.message,
+                });
+            }
+
             console.error(
                 "Ошибка создания договора-задания:",
                 error

@@ -695,6 +695,13 @@ async function assertDocumentReadyForSigning(
             );
         }
 
+        if (contract.supersededAt) {
+            throw fail(
+                409,
+                "Эта редакция договора заменена новой"
+            );
+        }
+
         // Prevent signing outdated assignment terms
 
         const agreedPrice = Number(

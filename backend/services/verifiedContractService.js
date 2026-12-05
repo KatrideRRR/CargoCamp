@@ -17,6 +17,7 @@ const {
 
 const {
     sequelize,
+    Order,
     Contract,
     ContractEvent,
 } = require("../models");
@@ -29,7 +30,36 @@ const generateVerifiedAssignmentPDF =
     require("../utils/generateVerifiedAssignmentPDF");
 
 const CONTRACT_TYPE = "verified_assignment";
-const VERSION = 1;
+function requiresAssignmentReplacement(contract, order) {
+    if (
+        !contract ||
+        !["draft", "partially_signed"].includes(contract.status) ||
+        contract.fullySignedAt
+    ) {
+        return false;
+    }
+
+    const currentPrice = Number(order.finalPriceKopecks);
+
+    return (
+        Number.isSafeInteger(currentPrice) &&
+        currentPrice > 0 &&
+        (
+            Boolean(contract.supersededAt) ||
+            Number(contract.metadata?.snapshot?.terms?.priceKopecks) !==
+                currentPrice
+        )
+    );
+}
+
+function assignmentConflict() {
+    return Object.assign(
+        new Error(
+            "Условия заказа изменились. Повторите создание договора."
+        ),
+        { httpStatus: 409 }
+    );
+}
 
 const verifiedRoot = path.join(
     contractsRoot,
@@ -62,7 +92,8 @@ function createSnapshot(
     order,
     creatorVerification,
     executorVerification,
-    generatedAt
+    generatedAt,
+    version
 ) {
     const orderId = Number(order.id);
 
@@ -108,10 +139,10 @@ function createSnapshot(
 
     return {
         schemaVersion: 1,
-        version: VERSION,
+        version: version,
 
         documentNumber:
-            `CC-VA-${orderId}-V${VERSION}`,
+            `CC-VA-${orderId}-V${version}`,
 
         generatedAt:
             generatedAt.toISOString(),
@@ -210,22 +241,33 @@ async function createVerifiedAssignmentIfEligible(order) {
      * повторный вызов не создаёт вторую
      * первую версию документа.
      */
-    const lookup = {
-        orderId,
-        type: CONTRACT_TYPE,
-        version: VERSION,
-    };
-
     const existing = await Contract.findOne({
-        where: lookup,
+        where: {
+            orderId,
+            type: CONTRACT_TYPE,
+        },
+        order: [["version", "DESC"]],
     });
 
-    if (existing) {
+    if (
+        existing &&
+        !requiresAssignmentReplacement(existing, order)
+    ) {
         return {
             contract: existing,
             created: false,
         };
     }
+
+    const version = existing
+        ? Number(existing.version) + 1
+        : 1;
+
+    const lookup = {
+        orderId,
+        type: CONTRACT_TYPE,
+        version,
+    };
 
     const now = new Date();
 
@@ -252,7 +294,8 @@ async function createVerifiedAssignmentIfEligible(order) {
         order,
         creatorVerification,
         executorVerification,
-        now
+        now,
+        version
     );
 
     const photoAnnex =
@@ -274,7 +317,7 @@ async function createVerifiedAssignmentIfEligible(order) {
      * старой версии даже при повторных запросах.
      */
     const fileName =
-        `verified_assignment_${orderId}_v${VERSION}_` +
+        `verified_assignment_${orderId}_v${version}_` +
         `${crypto.randomUUID()}.pdf`;
 
     const storageKey =
@@ -324,6 +367,64 @@ async function createVerifiedAssignmentIfEligible(order) {
         const contract =
             await sequelize.transaction(
                 async (transaction) => {
+                    const lockedOrder = await Order.findByPk(
+                        orderId,
+                        {
+                            transaction,
+                            lock: transaction.LOCK.UPDATE,
+                        }
+                    );
+
+                    if (
+                        !lockedOrder ||
+                        lockedOrder.status !== "active" ||
+                        lockedOrder.verifiedAssignmentEligible !== true ||
+                        lockedOrder.workEndedAt ||
+                        !Array.isArray(lockedOrder.completedBy) ||
+                        lockedOrder.completedBy.length !== 0 ||
+                        Number(lockedOrder.creatorId) !==
+                            Number(order.creatorId) ||
+                        Number(lockedOrder.executorId) !==
+                            Number(order.executorId) ||
+                        Number(lockedOrder.finalPriceKopecks) !==
+                            snapshot.terms.priceKopecks
+                    ) {
+                        throw assignmentConflict();
+                    }
+
+                    const latest = await Contract.findOne({
+                        where: {
+                            orderId,
+                            type: CONTRACT_TYPE,
+                        },
+                        order: [["version", "DESC"]],
+                        transaction,
+                        lock: transaction.LOCK.UPDATE,
+                    });
+
+                    if (
+                        String(latest?.id || "") !==
+                        String(existing?.id || "")
+                    ) {
+                        throw assignmentConflict();
+                    }
+
+                    if (latest) {
+                        if (
+                            !requiresAssignmentReplacement(
+                                latest,
+                                lockedOrder
+                            )
+                        ) {
+                            throw assignmentConflict();
+                        }
+
+                        await latest.update(
+                            { supersededAt: new Date() },
+                            { transaction }
+                        );
+                    }
+
                     const created =
                         await Contract.create(
                             {
@@ -331,7 +432,7 @@ async function createVerifiedAssignmentIfEligible(order) {
                                 parentContractId: null,
 
                                 type: CONTRACT_TYPE,
-                                version: VERSION,
+                                version: version,
                                 status: "draft",
 
                                 documentNumber:
@@ -440,4 +541,5 @@ async function createVerifiedAssignmentIfEligible(order) {
 
 module.exports = {
     createVerifiedAssignmentIfEligible,
+    requiresAssignmentReplacement,
 };
