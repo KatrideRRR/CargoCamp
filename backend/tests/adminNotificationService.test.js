@@ -42,6 +42,9 @@ test(
 
                 "./operationalErrorMonitor":
                 operationalMonitor,
+
+                "../utils/sensitiveDataRedaction":
+                    require("../utils/sensitiveDataRedaction"),
             }
         );
 
@@ -56,7 +59,16 @@ test(
                 await service.sendAdminNotification({
                     topic: "system",
                     title: "password=TITLESECRET",
-                    message: "password=BODYSECRET",
+                    message: [
+                        "password=BODYSECRET",
+                        "Bank failed: AccountToken=ACCOUNTSECRET",
+                        "RebillId=REBILLSECRET",
+                        "RequestKey=REQUESTSECRET",
+                        '{"Token":"BANKSIGNATURESECRET"}',
+                        "PaymentId=12345",
+                        "OrderId=67890",
+                        "Status=CONFIRMED",
+                    ].join("\\n"),
                     buttonText: "token=BUTTONSECRET",
                     buttonUrl:
                         "https://admin.cargocamp.ru/support",
@@ -73,6 +85,10 @@ test(
                 "TITLESECRET",
                 "BODYSECRET",
                 "BUTTONSECRET",
+                "ACCOUNTSECRET",
+                "REBILLSECRET",
+                "REQUESTSECRET",
+                "BANKSIGNATURESECRET",
             ]) {
                 assert.equal(
                     payload.includes(secret),
@@ -80,6 +96,21 @@ test(
                     `Sensitive value exposed: ${secret}`
                 );
             }
+
+            assert.match(
+                calls[0].body.message,
+                /PaymentId=12345/
+            );
+
+            assert.match(
+                calls[0].body.message,
+                /OrderId=67890/
+            );
+
+            assert.match(
+                calls[0].body.message,
+                /Status=CONFIRMED/
+            );
 
             assert.equal(
                 calls[0].config.headers.Authorization,

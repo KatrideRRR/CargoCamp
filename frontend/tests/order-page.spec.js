@@ -1,3 +1,9 @@
+import {
+    mockUnifiedPaymentMethods,
+    unifiedPaymentDialog,
+    confirmUnifiedPayment,
+} from "./helpers/unifiedPaymentMocks";
+
 import { test, expect } from "./fixtures/safeTest";
 
 import {
@@ -1311,12 +1317,18 @@ test.describe("OrderPage — дополнительные сценарии", () 
 
             await expect(sheet).toBeVisible();
 
+            await mockUnifiedPaymentMethods(page);
+
             await sheet.getByRole("button", {
                 name: "Оплатить и запросить",
             }).click();
 
+            const paymentDialog = unifiedPaymentDialog(page);
+            await expect(paymentDialog).toBeVisible();
+
+
             await expect(
-                sheet.getByText(
+                paymentDialog.getByText(
                     "МИР •••• 7788"
                 )
             ).toBeVisible();
@@ -1325,9 +1337,10 @@ test.describe("OrderPage — дополнительные сценарии", () 
                 payment.calls.create
             ).toBe(0);
 
-            await sheet.getByRole("button", {
-                name: /Оплатить\s+250/,
-            }).click();
+            await confirmUnifiedPayment(page, {
+                    method: "saved_card",
+                    cardMask: /МИР •••• 7788/,
+                });
 
             await expect.poll(
                 () => payment.calls.create
@@ -1656,18 +1669,25 @@ test.describe(
 
                 expect(payment.calls.create).toBe(0);
 
-                await sheet.getByRole("button", {
+                await mockUnifiedPaymentMethods(page);
+
+            await sheet.getByRole("button", {
                     name: "Оплатить и запросить",
                     exact: true,
                 }).click();
 
+            const paymentDialog = unifiedPaymentDialog(page);
+            await expect(paymentDialog).toBeVisible();
+
+
                 await expect(
-                    sheet.getByText("МИР •••• 7788")
+                    paymentDialog.getByText("МИР •••• 7788")
                 ).toBeVisible();
 
-                await sheet.getByRole("button", {
-                    name: /Оплатить\s+250/,
-                }).click();
+                await confirmUnifiedPayment(page, {
+                    method: "saved_card",
+                    cardMask: /МИР •••• 7788/,
+                });
 
                 await expect.poll(
                     () => payment.calls.create
@@ -1675,7 +1695,7 @@ test.describe(
 
                 expect(
                     payment.calls.bodies[0]
-                ).toEqual({
+                ).toMatchObject({
                     paymentMode:
                         "saved_card",
 

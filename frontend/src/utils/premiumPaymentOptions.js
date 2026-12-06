@@ -12,6 +12,9 @@ const PAYMENT_MODES = new Set([
     "saved_card",
     "redirect",
     "redirect_bind",
+    "sbp",
+    "sbp_bind",
+    "saved_sbp",
 ]);
 
 export function validatePremiumPayment({
@@ -32,10 +35,18 @@ export function validatePremiumPayment({
     }
 
     if (
-        paymentMode === "redirect_bind" &&
+        ["redirect_bind", "sbp_bind"].includes(paymentMode) &&
         agreementConfirmed !== true
     ) {
         return "Подтвердите согласие с условиями";
+    }
+
+    if (
+        ["sbp", "sbp_bind", "saved_sbp"]
+            .includes(paymentMode) &&
+        provider !== "tbank"
+    ) {
+        return "Недоступный способ оплаты";
     }
 
     return null;

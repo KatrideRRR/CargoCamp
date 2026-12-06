@@ -1,0 +1,45 @@
+.cc-document-archive,
+.cc-document-archive-content,
+.cc-document-archive-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.cc-document-archive {
+    margin-top: 12px;
+}
+
+.cc-document-archive-item {
+    min-width: 0;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.18);
+}
+
+.cc-document-archive-item:last-child {
+    border-bottom: 0;
+}
+
+.cc-document-archive-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 10px;
+    padding: 5px 8px 0;
+    font-size: 11px;
+    line-height: 1.4;
+    opacity: 0.75;
+    overflow-wrap: anywhere;
+}
+
+.cc-document-archive-meta span {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.cc-document-archive .cc-order-document-heading {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}

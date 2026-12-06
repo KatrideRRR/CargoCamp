@@ -1,0 +1,207 @@
+import axiosInstance from "../utils/axiosInstance";
+
+export function createUnifiedPaymentService(api) {
+    const base = "/tbank-payments";
+    const methods = "/payment-cards";
+
+    function unwrap(response) {
+        return response?.data ?? response;
+    }
+
+    return {
+        async getCapabilities() {
+            return unwrap(
+                await api.get(`${methods}/capabilities`)
+            );
+        },
+
+        async getSavedAccounts() {
+            return unwrap(
+                await api.get(`${methods}/sbp/accounts`)
+            );
+        },
+
+        async removeSavedAccount(paymentMethodId) {
+            return unwrap(
+                await api.delete(
+                    `${methods}/sbp/accounts/` +
+                    encodeURIComponent(paymentMethodId)
+                )
+            );
+        },
+
+        async getBanks({
+            platform = "web",
+            binding = false,
+        } = {}) {
+            return unwrap(
+                await api.get(
+                    `${base}/sbp/banks?platform=` +
+                    encodeURIComponent(platform) +
+                    `&binding=${binding ? "1" : "0"}`
+                )
+            );
+        },
+
+        async createPayment({
+            purpose,
+            ...payload
+        }) {
+            const routes = {
+                premium: "/premium/create",
+                debt: "/debt/intent/create",
+                promotion: "/order/promotion/create",
+            };
+
+            if (!Object.hasOwn(routes, purpose)) {
+                throw new Error(
+                    "Неизвестный тип платежа"
+                );
+            }
+
+            return unwrap(
+                await api.post(
+                    base + routes[purpose],
+                    payload
+                )
+            );
+        },
+
+        async getSbpLink({
+            purpose,
+            ...payload
+        }) {
+            const routes = {
+                premium: "/premium/sbp-link",
+                debt: "/debt/sbp-link",
+                promotion:
+                    "/order/promotion/sbp-link",
+            };
+
+            if (!Object.hasOwn(routes, purpose)) {
+                throw new Error(
+                    "Неизвестный тип платежа"
+                );
+            }
+
+            return unwrap(
+                await api.post(
+                    base + routes[purpose],
+                    payload
+                )
+            );
+        },
+
+        async getAutoCommission() {
+            return unwrap(
+                await api.get(
+                    `${methods}/sbp/auto-commission`
+                )
+            );
+        },
+
+        async setAutoCommission({
+            enabled,
+            paymentMethodId = null,
+            agreementConfirmed = false,
+        }) {
+            return unwrap(
+                await api.post(
+                    `${methods}/sbp/auto-commission`,
+                    {
+                        enabled,
+                        paymentMethodId,
+                        agreementConfirmed,
+                    }
+                )
+            );
+        },
+    };
+}
+
+
+export async function prepareUnifiedPayment({
+    paymentService,
+    purpose,
+    selection,
+    payload = {},
+}) {
+    const {
+        platform = "web",
+        provider,
+        ...paymentSelection
+    } = selection;
+
+    if (provider && provider !== "tbank") {
+        throw new Error(
+            "Недоступный платёжный провайдер"
+        );
+    }
+
+    const result =
+        await paymentService.createPayment({
+            purpose,
+            ...payload,
+            ...paymentSelection,
+        });
+
+    if (result?.success === false) {
+        const error = new Error(
+            result.error ||
+            "Не удалось создать платёж"
+        );
+
+        error.paymentRejected = true;
+
+        throw error;
+    }
+
+    if (!result.requiresSbpLink) {
+        return result;
+    }
+
+    if (result.paid === true) {
+        return result;
+    }
+
+    const identifiers =
+        purpose === "promotion"
+            ? {
+                orderId:
+                    result.promotionOrderId ||
+                    payload.orderId,
+            }
+            : {
+                intentId:
+                    result.intentId ||
+                    result.id,
+            };
+
+    const link =
+        await paymentService.getSbpLink({
+            purpose,
+            platform,
+            ...identifiers,
+        });
+
+    if (
+        link?.success === false ||
+        !link?.paymentUrl
+    ) {
+        throw new Error(
+            link?.error ||
+            "Не удалось получить банковскую ссылку"
+        );
+    }
+
+    return {
+        ...result,
+        confirmationUrl: link.paymentUrl,
+        paymentUrl: link.paymentUrl,
+        bankName: link.bankName,
+    };
+}
+
+
+export const unifiedPaymentService =
+    createUnifiedPaymentService(axiosInstance);

@@ -2954,8 +2954,8 @@ module.exports = (io) => {
                     serviceDetailRows:
                     buildOrderContractDetails(fullOrder).rows,
                     orderId: fullOrder.id,
-                    approvalDate: new Date().toLocaleDateString("ru-RU"),
-                    city: "Москва",
+                    approvalDate: require("../utils/legalDocumentFormatting")
+                        .formatDate(new Date()),
 
                     customerId: fullOrder.creatorId,
                     performerId: fullOrder.executorId,
@@ -2982,9 +2982,15 @@ module.exports = (io) => {
                             : Number(fullOrder.proposedSum || 0),
                     paymentType: fullOrder.paymentType || "не указано",
 
-                    dueDate: new Date(
-                        Date.now() + 3 * 24 * 60 * 60 * 1000
-                    ).toLocaleDateString("ru-RU"),
+                    dueDate: fullOrder.isAsap
+                        ? "Как можно скорее"
+                        : fullOrder.workTime
+                            ? require("../utils/legalDocumentFormatting")
+                                .formatDate(fullOrder.workTime)
+                            : "Не согласовано",
+
+                    hourlyAgreement:
+                        fullOrder.hourlyAgreement || null,
 
                     completeAt: null,
                     completedBy: [],

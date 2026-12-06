@@ -1,3 +1,4 @@
+import OrderContractPreview from "./OrderContractPreview";
 import React, {useState} from "react";
 import {downloadVerifiedContract,} from "../utils/downloadVerifiedContract";
 import { FileText } from "lucide-react";
@@ -160,6 +161,14 @@ export default function VerifiedCompletionActCard({
                     </strong>
                 </div>
             </div>
+
+            <OrderContractPreview
+                orderId={act.orderId}
+                available
+                title="Просмотреть акт"
+                documentPath={`/api/contracts/${act.id}/file`}
+                filename={`act_${act.id}_v${act.version}.pdf`}
+            />
 
             {error && (
                 <div

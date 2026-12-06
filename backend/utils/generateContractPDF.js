@@ -1,35 +1,29 @@
+const {
+    escapeHtml,
+    formatDate,
+    formatMoneyRub,
+    money,
+    paymentLabel,
+    statusLabel,
+} = require("./legalDocumentFormatting");
+
 const fs = require("fs");
 const path = require("path");
 const puppeteer = require("puppeteer");
 const renderPhotoAnnex = require("./renderPhotoAnnex");
 
-function escapeHtml(value) {
-    return String(value ?? "—")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-}
 
 function generateHTML(data) {
 
     return `
 
-${escapeHtml(data.description)}
-${escapeHtml(data.address)}
-${escapeHtml(data.customerName)}
-${escapeHtml(data.performerName)}
-${escapeHtml(data.category)}
-${escapeHtml(data.subcategory)}
-${escapeHtml(data.paymentType)}
-
-    <html lang="ru">
+<!doctype html>
+<html lang="ru">
     <head>
       <meta charset="UTF-8" />
       <style>
         body {
-          font-family: Arial, Helvetica, sans-serif;
+          font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif;
           margin: 40px;
           line-height: 1.6;
           font-size: 14px;
@@ -70,26 +64,37 @@ ${escapeHtml(data.paymentType)}
         .second-page {
           page-break-before: always;
         }
-      </style>
+
+    h1, h2, h3 {
+        break-after: avoid;
+        page-break-after: avoid;
+    }
+
+    p, li {
+        orphans: 3;
+        widows: 3;
+    }
+
+</style>
     </head>
     <body>
-      <h1>ДОГОВОР №${data.orderId}</h1>
+      <h1>ДОГОВОР №${escapeHtml(data.orderId)}</h1>
 
       <div class="section">
-        <strong>Дата заключения:</strong> ${data.approvalDate}<br>
+        <strong>Дата заключения:</strong> ${escapeHtml(data.approvalDate)}<br>
       </div>
 
       <div class="section">
-        <p><strong>Заказчик:</strong> ${data.customerName} (ID: ${data.customerId})</p>
-        <p><strong>Исполнитель:</strong> ${data.performerName} (ID: ${data.performerId})</p>
+        <p><strong>Заказчик:</strong> ${escapeHtml(data.customerName)} (номер пользователя: ${escapeHtml(data.customerId)})</p>
+        <p><strong>Исполнитель:</strong> ${escapeHtml(data.performerName)} (номер пользователя: ${escapeHtml(data.performerId)})</p>
       </div>
 
       <div class="section">
         <p><strong>Стороны договорились о следующем:</strong></p>
         <ul>
-          <li>Исполнитель обязуется выполнить работу по заказу в категории: <strong>${data.category || "—"}</strong>, подкатегории: <strong>${data.subcategory || "—"}</strong>.</li>
-          <li>Адрес выполнения: <strong>${data.address || "—"}</strong>.</li>
-          <li>Описание заказа: ${data.description || "—"}</li>
+          <li>Исполнитель обязуется выполнить работу по заказу в категории: <strong>${escapeHtml(data.category)}</strong>, подкатегории: <strong>${escapeHtml(data.subcategory)}</strong>.</li>
+          <li>Адрес выполнения: <strong>${escapeHtml(data.address)}</strong>.</li>
+          <li>Описание заказа: ${escapeHtml(data.description)}</li>
 
 <li>
     Услуга:
@@ -113,9 +118,43 @@ ${Array.isArray(data.serviceDetailRows) &&
     `
         : ""}
 
-          <li>Стоимость работ: <strong>${data.price ?? 0} ₽</strong>.</li>
-          <li>Форма оплаты: <strong>${data.paymentType || "—"}</strong>.</li>
-          <li>Срок выполнения заказа до: <strong>${data.dueDate || "—"}</strong>.</li>
+          <li>${data.hourlyAgreement
+              ? "Минимальная согласованная стоимость:"
+              : "Стоимость работ:"} <strong>${escapeHtml(formatMoneyRub(data.price))}</strong>.</li>
+          ${data.hourlyAgreement ? `
+          <li>
+              <strong>Почасовые условия оплаты:</strong>
+              <ul>
+                  <li>
+                      Минимальный оплачиваемый период:
+                      ${escapeHtml(
+                          data.hourlyAgreement.minimumHours
+                      )} ч.
+                  </li>
+                  <li>
+                      Согласованная минимальная стоимость:
+                      ${escapeHtml(money(
+                          data.hourlyAgreement.agreedMinimumPriceKopecks
+                      ))}.
+                  </li>
+                  <li>
+                      Стоимость дополнительного часа:
+                      ${escapeHtml(money(
+                          data.hourlyAgreement.nextHourPriceKopecks
+                      ))}/ч.
+                  </li>
+                  <li>
+                      Интервал округления:
+                      ${escapeHtml(
+                          data.hourlyAgreement.roundingMinutes
+                      )} мин.
+                  </li>
+              </ul>
+          </li>
+          ` : ""}
+
+          <li>Форма оплаты: <strong>${escapeHtml(paymentLabel(data.paymentType))}</strong>.</li>
+          <li>Запланированное время выполнения: <strong>${escapeHtml(data.dueDate)}</strong>.</li>
         </ul>
       </div>
 
@@ -138,8 +177,8 @@ ${Array.isArray(data.serviceDetailRows) &&
             <div class="second-page">
 <h2>Информация о завершении заказа</h2>
               <p>
-                Работы по заказу №${data.orderId} были выполнены в срок —
-                <strong>${new Date(data.completeAt).toLocaleDateString("ru-RU")}</strong>.
+                Завершение работ по заказу №${escapeHtml(data.orderId)} зафиксировано:
+                <strong>${escapeHtml(formatDate(data.completeAt))}</strong>.
               </p>
               <p>
 Стороны отметили завершение заказа в информационной

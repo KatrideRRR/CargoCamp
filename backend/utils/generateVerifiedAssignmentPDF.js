@@ -1,29 +1,19 @@
+const {
+    escapeHtml,
+    formatDate,
+    formatMoneyRub,
+    money,
+    paymentLabel,
+    statusLabel,
+} = require("./legalDocumentFormatting");
+
 
 const puppeteer = require("puppeteer");
 
 const renderPhotoAnnex =
     require("./renderPhotoAnnex");
 
-function escapeHtml(value) {
-    return String(value ?? "—")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-}
 
-function formatDate(value) {
-    if (!value) return "Не указана";
-
-    const date = new Date(value);
-
-    return Number.isNaN(date.getTime())
-        ? "Не указана"
-        : date.toLocaleString("ru-RU", {
-            timeZone: "Europe/Moscow",
-        });
-}
 
 function renderHtml(snapshot, photoAnnex) {
     const terms = snapshot.terms;
@@ -34,9 +24,6 @@ function renderHtml(snapshot, photoAnnex) {
         ? terms.serviceDetailRows
         : [];
 
-    const priceRub = (
-        Number(terms.priceKopecks) / 100
-    ).toFixed(2);
 
     const row = (label, value) => `
         <div class="row">
@@ -51,7 +38,7 @@ function renderHtml(snapshot, photoAnnex) {
 <meta charset="UTF-8">
 <style>
     body {
-        font-family: Arial, sans-serif;
+        font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif;
         padding: 16px;
         color: #172033;
         font-size: 12px;
@@ -152,6 +139,17 @@ function renderHtml(snapshot, photoAnnex) {
         display: block;
         font-size: 12px;
     }
+
+    h1, h2, h3 {
+        break-after: avoid;
+        page-break-after: avoid;
+    }
+
+    p, li {
+        orphans: 3;
+        widows: 3;
+    }
+
 </style>
 </head>
 <body>
@@ -176,14 +174,38 @@ ${row("Сформирован", formatDate(snapshot.generatedAt))}
     <section class="party-card">
         <h3>Заказчик</h3>
         ${row("Имя в профиле", customer.profileName)}
-        ${row("ID пользователя", customer.userId)}
+        ${row("Номер пользователя", customer.userId)}
+        ${row(
+            "Номер проверки личности",
+            customer.identity?.verificationId
+        )}
+        ${row(
+            "Дата подтверждения личности",
+            formatDate(customer.identity?.verifiedAt)
+        )}
+        ${row(
+            "Срок действия подтверждения",
+            formatDate(customer.identity?.expiresAt)
+        )}
         ${row("Проверка личности", "Подтверждена на момент формирования")}
     </section>
 
     <section class="party-card">
         <h3>Исполнитель</h3>
         ${row("Имя в профиле", executor.profileName)}
-        ${row("ID пользователя", executor.userId)}
+        ${row("Номер пользователя", executor.userId)}
+        ${row(
+            "Номер проверки личности",
+            executor.identity?.verificationId
+        )}
+        ${row(
+            "Дата подтверждения личности",
+            formatDate(executor.identity?.verifiedAt)
+        )}
+        ${row(
+            "Срок действия подтверждения",
+            formatDate(executor.identity?.expiresAt)
+        )}
         ${row("Проверка личности", "Подтверждена на момент формирования")}
     </section>
 </div>
@@ -209,7 +231,7 @@ ${row(
         terms.hourlyAgreement
             ? "Минимальная согласованная стоимость"
             : "Согласованная стоимость",
-        priceRub + " ₽"
+        money(terms.priceKopecks)
     )}
 
 ${terms.hourlyAgreement ? `
@@ -225,11 +247,7 @@ ${terms.hourlyAgreement ? `
 
     ${row(
         "Тариф сверх минимального периода",
-        (
-            Number(
-                terms.hourlyAgreement.nextHourPriceKopecks
-            ) / 100
-        ).toFixed(2) + " ₽/ч"
+        money(terms.hourlyAgreement.nextHourPriceKopecks) + "/ч"
     )}
 
     ${row(
@@ -243,7 +261,7 @@ ${terms.hourlyAgreement ? `
         оплачиваемого периода.
 
         Фактическое время округляется вверх до
-        30 минут.
+        ${escapeHtml(terms.hourlyAgreement.roundingMinutes)} минут.
 
         Время сверх минимального периода
         оплачивается по согласованному тарифу.
@@ -256,7 +274,7 @@ ${terms.hourlyAgreement ? `
         соглашений.
     </div>
 ` : ""}
-${row("Способ оплаты", terms.paymentType)}
+${row("Способ оплаты", paymentLabel(terms.paymentType))}
 
 ${detailRows.length > 0 ? `
 <h2>3. Дополнительные условия заказа</h2>

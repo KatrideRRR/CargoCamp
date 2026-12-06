@@ -1,12 +1,13 @@
+const {
+    escapeHtml,
+    formatDate,
+    formatMoneyRub,
+    money,
+    paymentLabel,
+    statusLabel,
+} = require("./legalDocumentFormatting");
 
-function escapeHtml(value) {
-    return String(value ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-}
+
 
 function renderPhotoAnnex(annex) {
     if (
@@ -99,7 +100,7 @@ function renderPhotoAnnex(annex) {
         <div style="
             page-break-before: always;
             break-before: page;
-            font-family: Arial, sans-serif;
+            font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif;
             color: #172033;
         ">
             <h2 style="font-size: 19px;">

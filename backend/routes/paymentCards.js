@@ -224,4 +224,160 @@ router.post(
     }
 );
 
+
+router.get(
+    "/sbp/accounts",
+    authenticateToken,
+    async (req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+
+        try {
+            const {
+                listSavedSbpAccounts,
+            } = require(
+                "../services/tbankSbpAccountManagementService"
+            );
+
+            const accounts =
+                await listSavedSbpAccounts(req.user.id);
+
+            return res.json({
+                success: true,
+                accounts,
+            });
+
+        } catch {
+            return res.status(503).json({
+                success: false,
+                error: "Не удалось получить банковские счета",
+            });
+        }
+    }
+);
+
+router.delete(
+    "/sbp/accounts/:paymentMethodId",
+    authenticateToken,
+    async (req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+
+        try {
+            const {
+                revokeSavedSbpAccount,
+            } = require(
+                "../services/tbankSbpAccountManagementService"
+            );
+
+            const result = await revokeSavedSbpAccount({
+                userId: req.user.id,
+                paymentMethodId: req.params.paymentMethodId,
+            });
+
+            return res.json({
+                success: true,
+                ...result,
+            });
+
+        } catch (error) {
+            return res.status(
+                error.httpStatus || 503
+            ).json({
+                success: false,
+                error: "Не удалось удалить банковский счёт",
+            });
+        }
+    }
+);
+
+
+router.get(
+    "/sbp/auto-commission",
+    authenticateToken,
+    async (req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+
+        try {
+            const {
+                getSbpCommissionConsent,
+            } = require(
+                "../services/tbankSbpCommissionConsentService"
+            );
+
+            const result =
+                await getSbpCommissionConsent(req.user.id);
+
+            return res.json({
+                success: true,
+                ...result,
+            });
+        } catch {
+            return res.status(503).json({
+                success: false,
+                error: "Не удалось получить настройки автосписания",
+            });
+        }
+    }
+);
+
+router.post(
+    "/sbp/auto-commission",
+    authenticateToken,
+    async (req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+
+        try {
+            const {
+                setSbpCommissionConsent,
+            } = require(
+                "../services/tbankSbpCommissionConsentService"
+            );
+
+            const result =
+                await setSbpCommissionConsent({
+                    userId: req.user.id,
+                    paymentMethodId:
+                        req.body?.paymentMethodId,
+                    enabled: req.body?.enabled,
+                    agreementConfirmed:
+                        req.body?.agreementConfirmed,
+                });
+
+            return res.json({
+                success: true,
+                ...result,
+            });
+
+        } catch (error) {
+            return res.status(
+                error.httpStatus || 503
+            ).json({
+                success: false,
+                error: error.httpStatus
+                    ? error.message
+                    : "Не удалось сохранить настройки",
+            });
+        }
+    }
+);
+
+
+router.get(
+    "/capabilities",
+    authenticateToken,
+    (req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+
+        const {
+            getPaymentCapabilities,
+        } = require(
+            "../services/paymentCapabilitiesService"
+        );
+
+        return res.json({
+            success: true,
+            ...getPaymentCapabilities(),
+        });
+    }
+);
+
 module.exports = router;

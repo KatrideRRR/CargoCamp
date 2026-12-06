@@ -1,3 +1,12 @@
+const {
+    escapeHtml,
+    formatDate,
+    formatMoneyRub,
+    money,
+    paymentLabel,
+    statusLabel,
+} = require("../utils/legalDocumentFormatting");
+
 const crypto = require("node:crypto");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -11,28 +20,9 @@ const {
 
 const DOCUMENT_TYPE = "verified_completion_confirmation";
 
-function escapeHtml(value) {
-    return String(value ?? "—")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-}
 
-function money(value) {
-    if (value == null) return "Не применяется";
 
-    return (Number(value) / 100).toLocaleString(
-        "ru-RU",
-        {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-        }
-    ) + " ₽";
-}
-
-function renderHtml(snapshot, documentNumber) {
+function renderHtml(snapshot, documentNumber, generatedAt = new Date()) {
     const row = (label, value) => `
         <div class="row">
             <strong>${escapeHtml(label)}</strong>
@@ -48,7 +38,7 @@ function renderHtml(snapshot, documentNumber) {
 <meta charset="UTF-8">
 <style>
 body {
-    font-family: Arial, sans-serif;
+    font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif;
     color: #172033;
     font-size: 13px;
     line-height: 1.6;
@@ -76,6 +66,17 @@ h1 {
     border: 1px solid #dbe3ef;
     border-radius: 8px;
 }
+
+    h1, h2, h3 {
+        break-after: avoid;
+        page-break-after: avoid;
+    }
+
+    p, li {
+        orphans: 3;
+        widows: 3;
+    }
+
 </style>
 </head>
 <body>
@@ -85,8 +86,9 @@ h1 {
     : "ПОДТВЕРЖДЕНИЕ ПРИЁМКИ РАБОТ"}</h1>
 
 ${row("Номер документа", documentNumber)}
+${row("Дата формирования", formatDate(generatedAt))}
 ${row("Номер заказа", snapshot.orderId)}
-${row("Участник", snapshot.userId)}
+${row("Номер пользователя", snapshot.userId)}
 ${row("Роль", executor ? "Исполнитель" : "Заказчик")}
 ${row("Основной договор", snapshot.assignmentNumber)}
 ${row("SHA-256 договора", snapshot.assignmentHash)}

@@ -1,3 +1,9 @@
+import {
+    mockUnifiedPaymentMethods,
+    unifiedPaymentDialog,
+    confirmUnifiedPayment,
+} from "./helpers/unifiedPaymentMocks";
+
 import { test, expect } from "./fixtures/safeTest";
 
 import {
@@ -2397,8 +2403,9 @@ test.describe("OrdersPage — фильтры, время и ограничени
                     ...viewer,
                     debt: 25000,
 
-                    yookassaPaymentMethodId:
-                        "test-saved-card",
+                    yookassaPaymentMethodId: null,
+                    tbankCardBound: true,
+                    tbankCardMask: "МИР •••• 4832",
 
                     cardType: "МИР",
                     cardLastFour: "4832",
@@ -2409,7 +2416,9 @@ test.describe("OrdersPage — фильтры, время и ограничени
             });
 
             const payment =
-                await mockDebtPayment(page);
+                await mockDebtPayment(page, {
+                    provider: "tbank",
+                });
 
             await openRequestModal(
                 page,
@@ -2465,13 +2474,19 @@ test.describe("OrdersPage — фильтры, время и ограничени
                 )
             ).toBeVisible();
 
+            await mockUnifiedPaymentMethods(page);
+
             await sheet.getByRole("button", {
                 name: "Оплатить и запросить",
                 exact: true,
             }).click();
 
+            const paymentDialog = unifiedPaymentDialog(page);
+            await expect(paymentDialog).toBeVisible();
+
+
             await expect(
-                sheet.getByText(
+                paymentDialog.getByText(
                     "Сохранённая карта",
                     {
                         exact: true,
@@ -2480,7 +2495,7 @@ test.describe("OrdersPage — фильтры, время и ограничени
             ).toBeVisible();
 
             await expect(
-                sheet.getByText(
+                paymentDialog.getByText(
                     "МИР •••• 4832"
                 )
             ).toBeVisible();
@@ -2492,9 +2507,10 @@ test.describe("OrdersPage — фильтры, время и ограничени
                 payment.calls.create
             ).toBe(0);
 
-            await sheet.getByRole("button", {
-                name: /Оплатить\s+250/,
-            }).click();
+            await confirmUnifiedPayment(page, {
+                    method: "saved_card",
+                    cardMask: /МИР •••• 4832/,
+                });
 
             await expect.poll(
                 () => payment.calls.create
@@ -2589,7 +2605,9 @@ test.describe("OrdersPage — фильтры, время и ограничени
             });
 
             const payment =
-                await mockDebtPayment(page);
+                await mockDebtPayment(page, {
+                    provider: "tbank",
+                });
 
             await openRequestModal(
                 page,
@@ -2614,22 +2632,21 @@ test.describe("OrdersPage — фильтры, время и ограничени
 
             await expect(sheet).toBeVisible();
 
-            await expect(
-                sheet.getByText(
-                    "Привяжите карту в профиле",
-                    {
-                        exact: false,
-                    }
-                )
-            ).toBeVisible();
+
+
+            await mockUnifiedPaymentMethods(page);
 
             await sheet.getByRole("button", {
                 name: "Оплатить и запросить",
             }).click();
 
+            const paymentDialog = unifiedPaymentDialog(page);
+            await expect(paymentDialog).toBeVisible();
+
+
             await expect(
-                sheet.getByText(
-                    "Разовая оплата",
+                paymentDialog.getByText(
+                    "Оплата на странице банка",
                     {
                         exact: true,
                     }
@@ -2637,7 +2654,7 @@ test.describe("OrdersPage — фильтры, время и ограничени
             ).toBeVisible();
 
             await expect(
-                sheet.getByText(
+                paymentDialog.getByText(
                     "Сохранённая карта",
                     {
                         exact: true,
@@ -2646,7 +2663,7 @@ test.describe("OrdersPage — фильтры, время и ограничени
             ).toHaveCount(0);
 
             await expect(
-                sheet.getByRole("button", {
+                paymentDialog.getByRole("button", {
                     name: /привязать карту/i,
                 })
             ).toHaveCount(0);
@@ -2659,10 +2676,10 @@ test.describe("OrdersPage — фильтры, время и ограничени
                 payment.calls.directRequest
             ).toBe(0);
 
-            await sheet.getByRole("button", {
-                name: "Назад",
-                exact: true,
-            }).click();
+            await paymentDialog.getByRole("button", {
+                    name: "Закрыть",
+                    exact: true,
+                }).click();
 
             await expect(
                 sheet.getByRole("button", {
@@ -3297,8 +3314,8 @@ test.describe(
                     cardLastFour:
                         "4832",
 
-                    tbankCardBound:
-                        false,
+                    tbankCardBound: true,
+                        tbankCardMask: "МИР •••• 4832",
 
                     autoCommissionProvider:
                         "none",
@@ -3321,7 +3338,7 @@ test.describe(
 
                     {
                         provider:
-                            "yookassa",
+                            "tbank",
 
                         requestStatus:
                             options.requestStatus || "sent",
@@ -3348,7 +3365,7 @@ test.describe(
         }
 
         test(
-            "ЮKassa сохраняет согласованный тариф при оплате долга",
+            "Т-Банк сохраняет согласованный тариф при оплате долга",
             async ({ page }) => {
                 const {
                     quote,
@@ -3422,20 +3439,27 @@ test.describe(
 
                 expect(payment.calls.create).toBe(0);
 
-                await sheet.getByRole("button", {
+                await mockUnifiedPaymentMethods(page);
+
+            await sheet.getByRole("button", {
                     name: "Оплатить и запросить",
                     exact: true,
                 }).click();
 
+            const paymentDialog = unifiedPaymentDialog(page);
+            await expect(paymentDialog).toBeVisible();
+
+
                 await expect(
-                    sheet.getByText("МИР •••• 4832")
+                    paymentDialog.getByText("МИР •••• 4832")
                 ).toBeVisible();
 
                 expect(payment.calls.create).toBe(0);
 
-                await sheet.getByRole("button", {
-                    name: /Оплатить\s+250/,
-                }).click();
+                await confirmUnifiedPayment(page, {
+                    method: "saved_card",
+                    cardMask: /МИР •••• 4832/,
+                });
 
                 await expect.poll(
                     () => payment.calls.create
@@ -3443,7 +3467,7 @@ test.describe(
 
                 expect(
                     payment.calls.bodies[0]
-                ).toEqual({
+                ).toMatchObject({
                     paymentMode:
                         "saved_card",
 

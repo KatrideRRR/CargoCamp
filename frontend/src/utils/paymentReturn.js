@@ -31,6 +31,7 @@ export function parsePaymentReturn(rawUrl) {
 
         if (
             target !== "/profile" &&
+            target !== "/orders" &&
             !/^\/my-orders\/[1-9]\d*$/.test(target) &&
             !/^\/order\/[1-9]\d*$/.test(target) &&
             !/^\/express-order\/[1-9]\d*$/.test(target)

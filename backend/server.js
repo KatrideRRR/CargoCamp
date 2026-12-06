@@ -524,6 +524,56 @@ const debtPaymentRecoveryTimer =
 
 debtPaymentRecoveryTimer.unref();
 
+const SBP_BINDING_RECOVERY_INTERVAL =
+    60 * 1000;
+
+async function runSbpBindingRecovery() {
+
+    try {
+        const {
+            recoverPendingSbpBindings,
+        } = require(
+            "./services/tbankSbpBindingRecoveryService"
+        );
+
+        const result =
+            await recoverPendingSbpBindings({
+                limit: 20,
+            });
+
+        if (
+            !result.skipped &&
+            result.selected > 0
+        ) {
+            console.info(
+                "[SbpBindingRecovery]",
+                {
+                    selected: result.selected,
+                    checked: result.checked,
+                    saved: result.saved,
+                    waiting: result.waiting,
+                    failed: result.failed,
+                }
+            );
+        }
+
+    } catch {
+        console.error(
+            "[SbpBindingRecovery] Recovery failed"
+        );
+    }
+}
+
+const sbpBindingRecoveryTimer = setInterval(
+    () => {
+        void runSbpBindingRecovery();
+    },
+    SBP_BINDING_RECOVERY_INTERVAL
+);
+
+sbpBindingRecoveryTimer.unref();
+
+
 const {
     recoverDebtBusinessCashExports,
 } = require("./services/debtBusinessCashExportService");

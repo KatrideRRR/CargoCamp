@@ -22,6 +22,8 @@ async function beginPremiumPurchase({
     paymentMode,
     requestKey,
     agreementConfirmed,
+    nspkBankId = null,
+    savedPaymentMethodId = null,
 }) {
     const result =
         await claimPremiumPaymentIntent({
@@ -31,6 +33,8 @@ async function beginPremiumPurchase({
             paymentMode,
             requestKey,
             agreementConfirmed,
+            nspkBankId,
+            savedPaymentMethodId,
         });
 
     if (result.created) {

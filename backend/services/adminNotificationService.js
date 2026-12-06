@@ -1,6 +1,10 @@
 const axios = require("axios");
 
 const {
+    redactSensitiveText,
+} = require("../utils/sensitiveDataRedaction");
+
+const {
     createErrorMonitor,
 } = require("./operationalErrorMonitor");
 
@@ -27,27 +31,10 @@ function cleanValue(value) {
 }
 
 function sanitizeMessage(value) {
-    let text = cleanValue(value);
-
-    // JWT
-    text = text.replace(
-        /eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+/g,
-        "[JWT HIDDEN]"
+    let text = redactSensitiveText(
+        cleanValue(value)
     );
 
-    // Authorization Bearer
-    text = text.replace(
-        /Bearer\s+[a-zA-Z0-9._\-]+/gi,
-        "Bearer [HIDDEN]"
-    );
-
-    // Возможные пароли/секреты/токены в строках
-    text = text.replace(
-        /(password|secret|token|authorization)\s*[:=]\s*[^\s,\n]+/gi,
-        "$1=[HIDDEN]"
-    );
-
-    // Ограничиваем размер сообщения
     if (text.length > 3500) {
         text =
             text.slice(0, 3500) +

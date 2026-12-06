@@ -1,46 +1,19 @@
+const {
+    formatText,
+    escapeHtml,
+    formatDate,
+    formatMoneyRub,
+    money,
+    paymentLabel,
+    statusLabel,
+} = require("./legalDocumentFormatting");
+
 
 const puppeteer = require("puppeteer");
 const renderPhotoAnnex = require("./renderPhotoAnnex");
 
-function escapeHtml(value) {
-    return String(value ?? "—")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-}
 
-function formatDate(value) {
-    if (!value) return "Не указано";
 
-    const date = new Date(value);
-
-    return Number.isNaN(date.getTime())
-        ? "Не указано"
-        : date.toLocaleString("ru-RU", {
-            timeZone: "Europe/Moscow",
-            year: "numeric",
-            month: "2-digit",
-            day: "2-digit",
-            hour: "2-digit",
-            minute: "2-digit",
-        });
-}
-
-function money(value) {
-    const kopecks = Number(value);
-
-    if (!Number.isFinite(kopecks)) return "—";
-
-    return (kopecks / 100).toLocaleString(
-        "ru-RU",
-        {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-        }
-    ) + " ₽";
-}
 
 function renderHtml(data, photoAnnex) {
     const row = (label, value) => `
@@ -73,16 +46,7 @@ function renderHtml(data, photoAnnex) {
     const finalPrice =
         data.finalPriceKopecks ?? legacyPrice;
 
-    const paymentLabels = {
-        cash: "Наличными",
-        guarantee: "Гарантийная сделка",
-        installment: "Рассрочка",
-    };
-
-    const paymentType =
-        paymentLabels[data.paymentType] ||
-        data.paymentType ||
-        "Не указан";
+    const paymentType = paymentLabel(data.paymentType);
 
     const customerDecision =
         data.paymentEvidence?.customer;
@@ -98,7 +62,7 @@ function renderHtml(data, photoAnnex) {
 <meta charset="UTF-8">
 <style>
     body {
-        font-family: Arial, sans-serif;
+        font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif;
         color: #172033;
         font-size: 12px;
         line-height: 1.55;
@@ -221,6 +185,17 @@ function renderHtml(data, photoAnnex) {
         font-size: 9px;
         overflow-wrap: anywhere;
     }
+
+    h1, h2, h3 {
+        break-after: avoid;
+        page-break-after: avoid;
+    }
+
+    p, li {
+        orphans: 3;
+        widows: 3;
+    }
+
 </style>
 </head>
 <body>
@@ -257,13 +232,13 @@ ${row("Дата формирования", formatDate(data.generatedAt))}
     <div class="party">
         <h3>Заказчик</h3>
         <strong>${escapeHtml(data.customerName)}</strong>
-        <small>ID пользователя: ${escapeHtml(data.customerId)}</small>
+        <small>Номер пользователя: ${escapeHtml(data.customerId)}</small>
     </div>
 
     <div class="party">
         <h3>Исполнитель</h3>
         <strong>${escapeHtml(data.executorName)}</strong>
-        <small>ID пользователя: ${escapeHtml(data.executorId)}</small>
+        <small>Номер пользователя: ${escapeHtml(data.executorId)}</small>
     </div>
 </div>
 
@@ -304,22 +279,22 @@ ${data.hourlySettlement ? `
 
     ${row(
         "Минимальный оплачиваемый период",
-        data.hourlySettlement.minimumHours + " ч"
+        formatText(data.hourlySettlement.minimumHours) + " ч"
     )}
 
     ${row(
         "Фактическая продолжительность",
-        data.hourlySettlement.actualMinutes + " мин"
+        formatText(data.hourlySettlement.actualMinutes) + " мин"
     )}
 
     ${row(
         "Оплачиваемая продолжительность",
-        data.hourlySettlement.billedHours + " ч"
+        formatText(data.hourlySettlement.billedHours) + " ч"
     )}
 
     ${row(
         "Время сверх минимального периода",
-        data.hourlySettlement.excessHours + " ч"
+        formatText(data.hourlySettlement.excessHours) + " ч"
     )}
 
     ${row(
@@ -416,7 +391,7 @@ ${disputes.length === 0 ? `
     )}
         ${row("Причина", dispute.reason)}
         ${row("Описание", dispute.description || "Не указано")}
-        ${row("Статус", dispute.status)}
+        ${row("Статус", statusLabel(dispute.status))}
         ${row(
         "Результат рассмотрения",
         dispute.resolution || "Не зафиксирован"
@@ -552,20 +527,18 @@ ${row(
 ${row(
         "Механизм оплаты",
         data.paymentEvidence.guarantee?.mechanism === "safe_deal"
-            ? "YooKassa Safe Deal"
+            ? "Безопасная сделка через ЮKassa"
             : "Двухстадийный платёж"
     )}
 
 ${row(
         "Учётный статус обеспечения",
-        data.paymentEvidence.guarantee?.recordedProviderStatus ||
-        "Не указан"
+        statusLabel(data.paymentEvidence.guarantee?.recordedProviderStatus)
     )}
 
 ${row(
         "Учётный статус платежа",
-        data.paymentEvidence.guarantee?.recordedPaymentStatus ||
-        "Не указан"
+        statusLabel(data.paymentEvidence.guarantee?.recordedPaymentStatus)
     )}
 
 ${row(

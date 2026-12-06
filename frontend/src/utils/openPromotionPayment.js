@@ -21,6 +21,7 @@ function normalizePaymentStatus(value) {
             "rejected",
             "failed",
             "auth_fail",
+            "deadline_expired",
         ].includes(status)
     ) {
         return "failed";
@@ -35,7 +36,11 @@ export async function openPromotionPayment({
 }) {
     const paymentUrl = new URL(url);
 
-    if (paymentUrl.protocol !== "https:") {
+    if (
+        paymentUrl.protocol !== "https:" ||
+        paymentUrl.username ||
+        paymentUrl.password
+    ) {
         throw new Error("Недопустимый адрес оплаты");
     }
 

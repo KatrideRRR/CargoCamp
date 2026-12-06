@@ -1,24 +1,16 @@
+const {
+    escapeHtml,
+    formatDate,
+    formatMoneyRub,
+    money,
+    paymentLabel,
+    statusLabel,
+} = require("./legalDocumentFormatting");
+
 
 const puppeteer = require("puppeteer");
 
-function escapeHtml(value) {
-    return String(value ?? "—")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-}
 
-function money(kopecks) {
-    return (Number(kopecks) / 100).toLocaleString(
-        "ru-RU",
-        {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-        }
-    ) + " ₽";
-}
 
 async function generateVerifiedAddendumPDF(data) {
     const row = (label, value) => `
@@ -34,7 +26,7 @@ async function generateVerifiedAddendumPDF(data) {
 <meta charset="UTF-8">
 <style>
     body {
-        font-family: Arial, sans-serif;
+        font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif;
         color: #172033;
         font-size: 12px;
         line-height: 1.55;
@@ -108,6 +100,17 @@ async function generateVerifiedAddendumPDF(data) {
         font-size: 10px;
         color: #64748b;
     }
+
+    h1, h2, h3 {
+        break-after: avoid;
+        page-break-after: avoid;
+    }
+
+    p, li {
+        orphans: 3;
+        widows: 3;
+    }
+
 </style>
 </head>
 <body>
@@ -123,7 +126,7 @@ ${row("Основной договор", data.parentNumber)}
 ${data.electronic !== false
     ? row("SHA-256 основного договора", data.parentHash)
     : ""}
-${row("Дата формирования", data.generatedAt)}
+${row("Дата формирования", formatDate(data.generatedAt))}
 
 <h2>1. Участники соглашения</h2>
 
@@ -131,12 +134,12 @@ ${row("Дата формирования", data.generatedAt)}
     <div class="party">
         <h3>Заказчик</h3>
         <strong>${escapeHtml(data.customerName)}</strong>
-        <p>ID: ${escapeHtml(data.creatorId)}</p>
+        <p>Номер пользователя: ${escapeHtml(data.creatorId)}</p>
     </div>
     <div class="party">
         <h3>Исполнитель</h3>
         <strong>${escapeHtml(data.executorName)}</strong>
-        <p>ID: ${escapeHtml(data.executorId)}</p>
+        <p>Номер пользователя: ${escapeHtml(data.executorId)}</p>
     </div>
 </div>
 
@@ -158,10 +161,10 @@ ${row("Дата формирования", data.generatedAt)}
 
 ${data.electronic === false ? `
 <h2>Подтверждения участников</h2>
-${row("Автор предложения, ID", data.proposedById)}
-${row("Дата предложения", new Date(data.proposedAt).toLocaleString("ru-RU"))}
-${row("Подтвердивший участник, ID", data.respondedById)}
-${row("Дата согласования", new Date(data.respondedAt).toLocaleString("ru-RU"))}
+${row("Номер пользователя — автор предложения", data.proposedById)}
+${row("Дата предложения", formatDate(data.proposedAt))}
+${row("Номер пользователя — подтвердивший участник", data.respondedById)}
+${row("Дата согласования", formatDate(data.respondedAt))}
 ` : ""}
 
 <h2>4. Порядок вступления в силу</h2>

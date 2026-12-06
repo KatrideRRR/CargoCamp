@@ -1,3 +1,9 @@
+import {
+    mockUnifiedPaymentMethods,
+    unifiedPaymentDialog,
+    confirmUnifiedPayment,
+} from "./helpers/unifiedPaymentMocks";
+
 import { test, expect } from "./fixtures/safeTest";
 
 import { createMockJwt } from "./utils/mockAuthSession";
@@ -440,48 +446,23 @@ async function goToOrderStep(page, step) {
 
 async function confirmPromotionPayment(
     page,
-    amount,
-    provider = "yookassa"
+    amount
 ) {
+    await mockUnifiedPaymentMethods(page);
+
     await clickCreateOrderButton(page);
 
-    const payment = page.getByRole("dialog", {
-        name: "Оплата продвижения",
-        exact: true,
-    });
+    const dialog = unifiedPaymentDialog(page);
 
-    await expect(payment).toBeVisible();
+    await expect(dialog).toBeVisible();
 
-    const providerButton = payment.getByRole("button", {
-        name: provider === "tbank"
-            ? /Т-Банк/
-            : /ЮKassa/,
-    });
-
-    await expect(providerButton).toBeVisible();
-
-    if (
-        await providerButton.getAttribute("aria-pressed")
-        !== "true"
-    ) {
-        await providerButton.click();
-    }
-
-    await expect(providerButton).toHaveAttribute(
-        "aria-pressed",
-        "true"
+    await expect(
+        dialog.locator(".cc-payment-total")
+    ).toContainText(
+        `${amount.toLocaleString("ru-RU")} ₽`
     );
 
-    const pay = payment.getByRole("button", {
-        name: `Оплатить ${amount} ₽`,
-        exact: true,
-    });
-
-    await expect(pay).toBeEnabled();
-
-    await pay.click({
-        noWaitAfter: true,
-    });
+    await confirmUnifiedPayment(page);
 }
 
 async function clickCreateOrderButton(page) {
@@ -1429,7 +1410,7 @@ test.describe("CreateOrderPage", () => {
         const paymentNavigation = await mockPaymentNavigation(page);
 
         await page.route(
-            "**/api/payments/order/promotion/create",
+            "**/api/tbank-payments/order/promotion/create",
             async (route) => {
                 promotionPaymentRequest = route.request();
 
@@ -1457,7 +1438,7 @@ test.describe("CreateOrderPage", () => {
 
         await fillRequiredOrderFields(page);
 
-        await confirmPromotionPayment(page, 50, "yookassa");
+        await confirmPromotionPayment(page, 50);
 
         await expect
             .poll(() => promotionPaymentRequest, {
@@ -2068,7 +2049,7 @@ test.describe(
 
                 await fillRequiredOrderFields(page);
 
-                await confirmPromotionPayment(page, 50, "tbank");
+                await confirmPromotionPayment(page, 50);
 
                 await expect.poll(
                     () => tbankRequest
@@ -2080,8 +2061,9 @@ test.describe(
 
                 expect(
                     tbankRequest.postDataJSON()
-                ).toEqual({
+                ).toMatchObject({
                     orderId: 777,
+                    paymentMode: "redirect",
                 });
 
                 expect(yooRequests).toBe(0);
@@ -2105,7 +2087,7 @@ test.describe(
         // ------------------------------------------------
 
         test(
-            "после успешной оплаты сохранённой картой открывает заказы",
+            "после успешной оплаты сохранённым счётом СБП открывает заказы",
             async ({ page }) => {
         await openPromotionOptions(page);
 
@@ -2128,22 +2110,23 @@ test.describe(
                 let paymentRequests = 0;
 
                 await page.route(
-                    "**/api/payments/order/promotion/create",
+                    "**/api/tbank-payments/order/promotion/create",
                     async (route) => {
                         paymentRequests++;
 
                         expect(
                             route.request().postDataJSON()
-                        ).toEqual({
-                            orderId: 777,
-                            paymentMode: "saved",
+                        ).toMatchObject({
+                    orderId: 777,
+                            paymentMode: "saved_sbp",
+                             savedPaymentMethodId: "501",
                         });
 
                         await route.fulfill({
                             status: 200,
                             json: {
                                 success: true,
-                                paidBySavedCard: true,
+                                paidBySavedSbp: true,
                                 paid: true,
                             },
                         });
@@ -2172,7 +2155,27 @@ test.describe(
 
                 await fillRequiredOrderFields(page);
 
+                await mockUnifiedPaymentMethods(page, {
+                    savedSbp: true,
+                    accounts: [{
+                        id: "501",
+                        bankName: "Т-Банк",
+                        nspkBankId: "100000000004",
+                    }],
+                });
+
                 await clickCreateOrderButton(page);
+
+                const paymentDialog =
+                    unifiedPaymentDialog(page);
+
+                await paymentDialog.getByRole("button", {
+                    name: /Т-Банк.*Сохранённый счёт СБП/,
+                }).click();
+
+                await paymentDialog.locator(
+                    ".cc-payment-submit"
+                ).click();
 
                 await expect.poll(
                     () =>
@@ -2204,7 +2207,7 @@ test.describe(
                 let paymentBody = null;
 
                 await page.route(
-                    "**/api/payments/order/promotion/create",
+                    "**/api/tbank-payments/order/promotion/create",
                     async (route) => {
                         paymentRequests++;
 
@@ -2253,7 +2256,7 @@ test.describe(
 
                 await fillRequiredOrderFields(page);
 
-                await confirmPromotionPayment(page, 50, "yookassa");
+                await confirmPromotionPayment(page, 50);
 
                 await expect(page).toHaveURL(
                     /\/my-orders\/1(?:\?|$)/
@@ -2270,7 +2273,7 @@ test.describe(
                     () => paymentRequests
                 ).toBe(1);
 
-                expect(paymentBody).toEqual({
+                expect(paymentBody).toMatchObject({
                     orderId: 777,
                     paymentMode: "redirect",
                 });
@@ -2570,7 +2573,7 @@ test.describe(
                 );
 
                 await page.route(
-                    "**/api/payments/order/promotion/create",
+                    "**/api/tbank-payments/order/promotion/create",
                     async (route) => {
                         paymentBody = route.request().postDataJSON();
 
@@ -2591,7 +2594,7 @@ test.describe(
 
                 await fillRequiredOrderFields(page);
 
-                await confirmPromotionPayment(page, 300, "yookassa");
+                await confirmPromotionPayment(page, 300);
 
                 await expect.poll(
                     () => createRequest
@@ -2607,7 +2610,7 @@ test.describe(
 
                 await expect.poll(
                     () => paymentBody
-                ).toEqual({
+                ).toMatchObject({
                     orderId: 777,
                     paymentMode: "redirect",
                 });

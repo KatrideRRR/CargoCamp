@@ -1,8 +1,17 @@
+import {
+    chooseUnifiedPayment,
+} from "./chooseUnifiedPayment";
+
+import {
+    unifiedPaymentService,
+    prepareUnifiedPayment,
+} from "../services/unifiedPaymentService";
+
 import { openPaymentPage } from "../utils/openPaymentPage";
 
 import React, { useRef, useState } from "react";
 import axiosInstance from "../utils/axiosInstance";
-import PaymentProviderSelect from "./PaymentProviderSelect";
+
 import "../styles/PromotionRetryPayment.css";
 
 function safePaymentUrl(value) {
@@ -21,16 +30,12 @@ export default function PromotionRetryPayment({
                                                   onNotice,
                                               }) {
     const [open, setOpen] = useState(false);
-    const [provider, setProvider] = useState("yookassa");
-    const [paymentMode, setPaymentMode] = useState("redirect");
+
+
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState("");
     const [previousUrl, setPreviousUrl] = useState(null);
     const lockRef = useRef(false);
-
-    const hasSavedCard = Boolean(
-        profile?.yookassaPaymentMethodId
-    );
 
     const updateOrders = async () => {
         if (typeof onUpdated === "function") {
@@ -102,25 +107,25 @@ export default function PromotionRetryPayment({
                 return;
             }
 
-            const endpoint =
-                provider === "tbank"
-                    ? "/tbank-payments/order/promotion/create"
-                    : "/payments/order/promotion/create";
+            const selection =
+                await chooseUnifiedPayment({
+                    purpose: "promotion",
+                });
 
-            const payload = {
-                orderId: order.id,
-            };
-
-            if (provider === "yookassa") {
-                payload.paymentMode = paymentMode;
+            if (!selection) {
+                return;
             }
 
-            const response = await axiosInstance.post(
-                endpoint,
-                payload
-            );
-
-            const payment = response.data;
+            const payment =
+                await prepareUnifiedPayment({
+                    paymentService:
+                        unifiedPaymentService,
+                    purpose: "promotion",
+                    selection,
+                    payload: {
+                        orderId: order.id,
+                    },
+                });
 
             if (!payment?.success) {
                 throw new Error(
@@ -129,16 +134,19 @@ export default function PromotionRetryPayment({
                 );
             }
 
-            if (payment.paidBySavedCard) {
+            if (
+                payment.paidBySavedCard ||
+                payment.paidBySavedSbp
+            ) {
                 if (payment.paid) {
                     onNotice?.(
-                        `Продвижение оплачено с привязанной карты. Заказ №${order.id}.`
+                        `Продвижение оплачено. Заказ №${order.id}.`
                     );
 
                     await updateOrders();
                 } else {
                     setMessage(
-                        "Платёж с привязанной карты обрабатывается. " +
+                        "Платёж обрабатывается. " +
                         "Повторное списание не создаётся."
                     );
                 }
@@ -184,61 +192,15 @@ export default function PromotionRetryPayment({
                 <button
                     type="button"
                     className="cc-promo-retry-primary"
-                    onClick={() => setOpen(true)}
+                    onClick={() => {
+                        setOpen(true);
+                        void handlePayment();
+                    }}
                 >
                     Оплатить
                 </button>
             ) : (
                 <div className="cc-promo-retry-panel">
-                    <PaymentProviderSelect
-                        title="Выберите банк"
-                        selectedProvider={provider}
-                        onSelect={(value) => {
-                            setProvider(value);
-                            setMessage("");
-                            setPreviousUrl(null);
-                        }}
-                        disabled={busy}
-                    />
-
-                    {provider === "yookassa" && (
-                        <fieldset
-                            className="cc-promo-retry-modes"
-                            disabled={busy}
-                        >
-                            <legend>Способ оплаты ЮKassa</legend>
-
-                            <label>
-                                <input
-                                    type="radio"
-                                    name={`promo-mode-${order.id}`}
-                                    checked={paymentMode === "redirect"}
-                                    onChange={() =>
-                                        setPaymentMode("redirect")
-                                    }
-                                />
-                                Новая оплата / СБП
-                            </label>
-
-                            {hasSavedCard && (
-                                <label>
-                                    <input
-                                        type="radio"
-                                        name={`promo-mode-${order.id}`}
-                                        checked={paymentMode === "saved"}
-                                        onChange={() =>
-                                            setPaymentMode("saved")
-                                        }
-                                    />
-                                    Привязанная карта
-                                    {profile?.cardLastFour
-                                        ? ` •••• ${profile.cardLastFour}`
-                                        : ""}
-                                </label>
-                            )}
-                        </fieldset>
-                    )}
-
                     <div className="cc-promo-retry-actions">
                         <button
                             type="button"

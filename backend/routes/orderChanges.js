@@ -385,15 +385,6 @@ router.post("/order/:orderId", async (req, res) => {
 
                 const basePriceKopecks = currentPrice(order);
 
-                if (
-                    order.hourlyAgreement != null &&
-                    proposedPriceKopecks !== basePriceKopecks
-                ) {
-                    throw fail(
-                        409,
-                        "Изменение почасового тарифа пока недоступно"
-                    );
-                }
 
                 if (
                     !Number.isSafeInteger(basePriceKopecks) ||
@@ -710,16 +701,6 @@ router.post("/:changeId/agreement", async (req, res) => {
                     ? "verified_addendum"
                     : "regular_addendum";
 
-                if (
-                    order.hourlyAgreement != null &&
-                    Number(change.basePriceKopecks) !==
-                    Number(change.proposedPriceKopecks)
-                ) {
-                    throw fail(
-                        409,
-                        "Изменение почасового тарифа требует отдельного согласования"
-                    );
-                }
 
                 const lastAddendum = await Contract.findOne({
                     where: {

@@ -31,6 +31,8 @@ async function claimPremiumPaymentIntent(input) {
         requestKey,
         agreementConfirmed,
         amountKopecks,
+        nspkBankId,
+        savedPaymentMethodId,
     } = request;
 
     return sequelize.transaction(
@@ -130,6 +132,39 @@ async function claimPremiumPaymentIntent(input) {
                 }
             }
 
+            if (paymentMode === "saved_sbp") {
+                const methods = await sequelize.query(
+                    `
+                    SELECT id
+                    FROM user_payment_methods
+                    WHERE id = :methodId
+                      AND user_id = :userId
+                      AND provider = 'tbank'
+                      AND method_type = 'sbp'
+                      AND status = 'active'
+                      AND revoked_at IS NULL
+                      AND account_token_encrypted IS NOT NULL
+                      AND account_token_encrypted <> ''
+                    LIMIT 1
+                    FOR UPDATE
+                    `,
+                    {
+                        replacements: {
+                            methodId: savedPaymentMethodId,
+                            userId,
+                        },
+                        transaction,
+                        type: QueryTypes.SELECT,
+                    }
+                );
+
+                if (methods.length !== 1) {
+                    throw fail(
+                        "Сохранённый банковский счёт недоступен"
+                    );
+                }
+            }
+
             const idempotencyKey =
                 randomUUID();
 
@@ -146,6 +181,8 @@ async function claimPremiumPaymentIntent(input) {
                     provider,
                     duration,
                     payment_mode,
+                    nspk_bank_id,
+                    saved_payment_method_id,
                     amount_kopecks,
                     agreement_confirmed,
                     request_key,
@@ -158,6 +195,8 @@ async function claimPremiumPaymentIntent(input) {
                     :provider,
                     :duration,
                     :paymentMode,
+                    :nspkBankId,
+                    :savedPaymentMethodId,
                     :amountKopecks,
                     :agreementConfirmed,
                     :requestKey,
@@ -172,6 +211,9 @@ async function claimPremiumPaymentIntent(input) {
                         provider,
                         duration,
                         paymentMode,
+                        nspkBankId: nspkBankId ?? null,
+                        savedPaymentMethodId:
+                            savedPaymentMethodId ?? null,
                         amountKopecks,
 
                         agreementConfirmed:
@@ -413,7 +455,118 @@ async function getActivePremiumPaymentIntent({
     return rows[0] || null;
 }
 
+// Используется исключительно до первой попытки
+// отправить запрос Init в банк.
+async function failPremiumBeforeBankRequest({
+    intentId,
+    userId,
+}) {
+    const id = Number(intentId);
+    const uid = Number(userId);
+
+    if (
+        !Number.isSafeInteger(id) ||
+        id <= 0 ||
+        !Number.isSafeInteger(uid) ||
+        uid <= 0
+    ) {
+        throw fail(
+            "Некорректный идентификатор покупки",
+            400
+        );
+    }
+
+    return sequelize.transaction(async transaction => {
+        const user = await User.findByPk(uid, {
+            transaction,
+            lock: transaction.LOCK.UPDATE,
+        });
+
+        if (!user) {
+            throw fail(
+                "Пользователь не найден",
+                404
+            );
+        }
+
+        const rows = await sequelize.query(
+            `
+            SELECT *
+            FROM premium_payment_intents
+            WHERE id = :intentId
+              AND user_id = :userId
+            LIMIT 1
+            FOR UPDATE
+            `,
+            {
+                replacements: {
+                    intentId: id,
+                    userId: uid,
+                },
+                type: QueryTypes.SELECT,
+                transaction,
+            }
+        );
+
+        const intent = rows[0];
+
+        if (
+            !intent ||
+            intent.provider !== "tbank" ||
+            intent.payment_status !== "creating" ||
+            intent.provider_payment_id
+        ) {
+            return false;
+        }
+
+        if (intent.payment_mode === "sbp_bind") {
+            await sequelize.query(
+                `
+                UPDATE tbank_sbp_binding_intents
+                SET status = 'failed'
+                WHERE purpose = 'premium'
+                  AND payment_intent_id = :intentId
+                  AND user_id = :userId
+                  AND status = 'creating'
+                  AND provider_payment_id IS NULL
+                  AND provider_request_key IS NULL
+                `,
+                {
+                    replacements: {
+                        intentId: id,
+                        userId: uid,
+                    },
+                    transaction,
+                }
+            );
+        }
+
+        await sequelize.query(
+            `
+            UPDATE premium_payment_intents
+            SET
+                payment_status = 'failed',
+                provider_status = 'LOCAL_PRE_INIT_FAILED'
+            WHERE id = :intentId
+              AND user_id = :userId
+              AND payment_status = 'creating'
+              AND provider_payment_id IS NULL
+            `,
+            {
+                replacements: {
+                    intentId: id,
+                    userId: uid,
+                },
+                transaction,
+            }
+        );
+
+        return true;
+    });
+}
+
 module.exports = {
+    failPremiumBeforeBankRequest,
     claimPremiumPaymentIntent,
     recordPremiumProviderPayment,
     markPremiumPaymentUnknown,

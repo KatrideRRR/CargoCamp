@@ -1,3 +1,12 @@
+const {
+    escapeHtml,
+    formatDate,
+    formatMoneyRub,
+    money,
+    paymentLabel,
+    statusLabel,
+} = require("../utils/legalDocumentFormatting");
+
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
@@ -7,14 +16,6 @@ const { contractsRoot } = require("../config/storagePaths");
 
 const DOCUMENT_TYPE = "pep_activation";
 
-function escapeHtml(value) {
-    return String(value ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-}
 
 function renderHtml(snapshot) {
     const e = escapeHtml;
@@ -25,7 +26,7 @@ function renderHtml(snapshot) {
 <meta charset="UTF-8">
 <style>
 body {
-    font-family: Arial, sans-serif;
+    font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif;
     font-size: 13px;
     line-height: 1.65;
     color: #202124;
@@ -58,6 +59,17 @@ td {
     font-size: 11px;
     color: #555;
 }
+
+    h1, h2, h3 {
+        break-after: avoid;
+        page-break-after: avoid;
+    }
+
+    p, li {
+        orphans: 3;
+        widows: 3;
+    }
+
 </style>
 </head>
 <body>
@@ -73,7 +85,7 @@ td {
 
 <table>
 <tr>
-    <td>Пользователь</td>
+    <td>Номер пользователя</td>
     <td>${e(snapshot.userId)}</td>
 </tr>
 <tr>
@@ -82,7 +94,7 @@ td {
 </tr>
 <tr>
     <td>Дата формирования</td>
-    <td>${e(snapshot.generatedAt)}</td>
+    <td>${e(formatDate(snapshot.generatedAt))}</td>
 </tr>
 <tr>
     <td>Редакция правил ПЭП</td>

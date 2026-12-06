@@ -20,6 +20,9 @@ const DB = Object.freeze({
 });
 
 const TABLES = Object.freeze({
+    user_sbp_commission_consents:
+        "cc_stage3_sbp_commission_consents",
+
     users: "cc_stage3_users",
     orders: "cc_stage3_orders",
     express_orders: "cc_stage3_express_orders",
@@ -32,6 +35,14 @@ const TABLES = Object.freeze({
         "cc_stage3_promotion_payment_intents",
     promotion_payment_retry_history:
         "cc_stage3_promotion_payment_retry_history",
+    debt_payment_intents:
+        "cc_stage3_debt_payment_intents",
+    premium_payment_intents:
+        "cc_stage3_premium_payment_intents",
+    user_payment_methods:
+        "cc_stage3_user_payment_methods",
+    tbank_sbp_binding_intents:
+        "cc_stage3_tbank_sbp_binding_intents",
 });
 
 const MIGRATIONS = [
@@ -40,6 +51,16 @@ const MIGRATIONS = [
     ["022_promotion_payment_intents.sql", 1],
     ["023_promotion_payment_retry_history.sql", 1],
     ["025_order_creator_social_benefit.sql", 2],
+    ["030_debt_payment_intents.sql", 1],
+    ["034_debt_hourly_request_consent.sql", 1],
+    ["036_premium_payment_intents.sql", 1],
+    ["041_user_payment_methods.sql", 2],
+    ["042_premium_sbp_payment_modes.sql", 1],
+    ["043_premium_sbp_charge_guard.sql", 1],
+    ["044_debt_sbp_payment_modes.sql", 1],
+    ["045_promotion_sbp_payment_modes.sql", 1],
+    ["046_promotion_payment_attempt_identity.sql", 2],
+    ["047_sbp_commission_consent.sql", 1],
 ];
 
 async function verifyDatabase(db) {
@@ -89,7 +110,7 @@ async function applyIsolatedMigration(db, file, expected) {
     let replacements = 0;
 
     const sql = source.replace(
-        /\b(ALTER TABLE|CREATE TABLE)\s+([A-Za-z_][A-Za-z0-9_]*)\b/g,
+        /\b(ALTER TABLE|CREATE TABLE(?:\s+IF\s+NOT\s+EXISTS)?)\s+([A-Za-z_][A-Za-z0-9_]*)\b/g,
         (match, operation, name) => {
             const isolatedName = TABLES[name];
 
@@ -161,12 +182,162 @@ test("CargoCamp: migrations, MySQL consistency and rollback", async (t) => {
         `);
 
         for (const [file, count] of MIGRATIONS) {
+            if (file === "044_debt_sbp_payment_modes.sql") {
+                const table = TABLES.debt_payment_intents;
+
+                await db.execute(
+                    `INSERT INTO \`${table}\` (
+                        user_id,
+                        provider,
+                        payment_mode,
+                        amount_kopecks,
+                        idempotency_key,
+                        payment_status,
+                        expires_at
+                    ) VALUES
+                        (9501, 'yookassa', 'redirect',
+                         20000, 'legacy-debt-1', 'pending',
+                         CURRENT_TIMESTAMP(3)),
+                        (9502, 'tbank', 'saved_card',
+                         10000, 'legacy-debt-2', 'succeeded',
+                         CURRENT_TIMESTAMP(3))`
+                );
+            }
+
             await applyIsolatedMigration(
                 db,
                 file,
                 count
             );
         }
+
+        await t.test(
+            "Debt SBP migration preserves historical payments",
+            async () => {
+                const table = TABLES.debt_payment_intents;
+
+                const [rows] = await db.execute(
+                    `SELECT
+                        provider,
+                        payment_mode,
+                        payment_status,
+                        amount_kopecks,
+                        nspk_bank_id,
+                        saved_payment_method_id,
+                        agreement_confirmed,
+                        sbp_charge_started_at
+                     FROM \`${table}\`
+                     WHERE user_id IN (9501, 9502)
+                     ORDER BY user_id`
+                );
+
+                assert.equal(rows.length, 2);
+
+                assert.equal(rows[0].provider, "yookassa");
+                assert.equal(rows[0].payment_mode, "redirect");
+                assert.equal(rows[0].payment_status, "pending");
+                assert.equal(Number(rows[0].amount_kopecks), 20000);
+
+                assert.equal(rows[1].provider, "tbank");
+                assert.equal(rows[1].payment_mode, "saved_card");
+                assert.equal(rows[1].payment_status, "succeeded");
+                assert.equal(Number(rows[1].amount_kopecks), 10000);
+
+                for (const row of rows) {
+                    assert.equal(row.nspk_bank_id, null);
+                    assert.equal(row.saved_payment_method_id, null);
+                    assert.equal(Number(row.agreement_confirmed), 0);
+                    assert.equal(row.sbp_charge_started_at, null);
+                }
+            }
+        );
+
+        await t.test(
+            "Debt migration supports all five payment modes",
+            async () => {
+                const table = TABLES.debt_payment_intents;
+
+                const modes = [
+                    "redirect",
+                    "saved_card",
+                    "sbp",
+                    "sbp_bind",
+                    "saved_sbp",
+                ];
+
+                for (const [index, mode] of modes.entries()) {
+                    await db.execute(
+                        `INSERT INTO \`${table}\` (
+                            user_id,
+                            provider,
+                            payment_mode,
+                            amount_kopecks,
+                            idempotency_key,
+                            payment_status,
+                            nspk_bank_id,
+                            saved_payment_method_id,
+                            agreement_confirmed,
+                            expires_at
+                        ) VALUES (
+                            ?, 'tbank', ?, 20000, ?,
+                            'creating', ?, ?, ?,
+                            CURRENT_TIMESTAMP(3)
+                        )`,
+                        [
+                            9600 + index,
+                            mode,
+                            "debt-mode-test-" + index,
+                            ["sbp", "sbp_bind"].includes(mode)
+                                ? "100000000111"
+                                : null,
+                            mode === "saved_sbp"
+                                ? 55
+                                : null,
+                            mode === "sbp_bind" ? 1 : 0,
+                        ]
+                    );
+                }
+
+                const [rows] = await db.execute(
+                    `SELECT
+                        payment_mode,
+                        nspk_bank_id,
+                        saved_payment_method_id,
+                        agreement_confirmed,
+                        sbp_charge_started_at
+                     FROM \`${table}\`
+                     WHERE user_id BETWEEN 9600 AND 9604
+                     ORDER BY user_id`
+                );
+
+                assert.deepEqual(
+                    rows.map(row => row.payment_mode),
+                    modes
+                );
+
+                assert.equal(
+                    rows[2].nspk_bank_id,
+                    "100000000111"
+                );
+
+                assert.equal(
+                    Number(rows[3].agreement_confirmed),
+                    1
+                );
+
+                assert.equal(
+                    Number(rows[4].saved_payment_method_id),
+                    55
+                );
+
+                for (const row of rows) {
+                    assert.equal(
+                        row.sbp_charge_started_at,
+                        null
+                    );
+                }
+            }
+        );
 
         await t.test(
             "Migration columns match Sequelize model fields",
@@ -239,6 +410,871 @@ test("CargoCamp: migrations, MySQL consistency and rollback", async (t) => {
                     }
                 } finally {
                     await orm.close();
+                }
+            }
+        );
+
+        await t.test(
+            "Saved payment method cannot be duplicated",
+            async () => {
+                const table = TABLES.user_payment_methods;
+
+                const sql = `
+                    INSERT INTO \`${table}\` (
+                        user_id,
+                        provider,
+                        method_type,
+                        bank_name,
+                        account_token_encrypted,
+                        token_fingerprint,
+                        consent_version,
+                        consent_at
+                    )
+                    VALUES (
+                        ?, 'tbank', 'sbp', ?,
+                        ?, ?, '1.0',
+                        CURRENT_TIMESTAMP(3)
+                    )
+                `;
+
+                const values = [
+                    42,
+                    "Test bank",
+                    "test-encrypted-token",
+                    "a".repeat(64),
+                ];
+
+                await db.execute(sql, values);
+
+                await assert.rejects(
+                    () => db.execute(sql, values),
+                    duplicateKey
+                );
+
+                assert.equal(
+                    await countRows(
+                        db,
+                        table,
+                        "user_id = ?",
+                        [42]
+                    ),
+                    1
+                );
+            }
+        );
+
+        await t.test(
+            "SBP binding intent cannot be duplicated",
+            async () => {
+                const table =
+                    TABLES.tbank_sbp_binding_intents;
+
+                const sql = `
+                    INSERT INTO \`${table}\` (
+                        user_id,
+                        purpose,
+                        payment_intent_id,
+                        provider_order_id,
+                        expected_amount_kopecks,
+                        provider_payment_id,
+                        provider_request_key,
+                        nspk_bank_id,
+                        consent_version,
+                        consent_at
+                    )
+                    VALUES (
+                        ?, 'premium', ?, ?,
+                        250000, ?, ?,
+                        '100000000111',
+                        '1.0',
+                        CURRENT_TIMESTAMP(3)
+                    )
+                `;
+
+                const values = [
+                    42,
+                    101,
+                    "premium-test-101",
+                    "payment-test-101",
+                    "12345678901234567890",
+                ];
+
+                await db.execute(sql, values);
+
+                await assert.rejects(
+                    () => db.execute(sql, values),
+                    duplicateKey
+                );
+
+                await assert.rejects(
+                    () => db.execute(sql, [
+                        43,
+                        102,
+                        "premium-test-102",
+                        "payment-test-102",
+                        "12345678901234567890",
+                    ]),
+                    duplicateKey
+                );
+            }
+        );
+
+        const premiumTable =
+            TABLES.premium_payment_intents;
+
+        const premiumInsert = `
+            INSERT INTO \`${premiumTable}\` (
+                user_id,
+                provider,
+                duration,
+                payment_mode,
+                amount_kopecks,
+                agreement_confirmed,
+                request_key,
+                idempotency_key,
+                provider_order_id,
+                payment_status,
+                nspk_bank_id,
+                saved_payment_method_id
+            )
+            VALUES (
+                ?, 'tbank', '7d', ?,
+                250000, ?, ?, ?, ?, ?, ?, ?
+            )
+        `;
+
+        const { randomUUID } = require("node:crypto");
+
+        async function insertPremium({
+            userId,
+            mode,
+            status = "creating",
+            bankId = null,
+            methodId = null,
+        }) {
+            return db.execute(premiumInsert, [
+                userId,
+                mode,
+                ["redirect_bind", "sbp_bind"]
+                    .includes(mode) ? 1 : 0,
+                randomUUID(),
+                randomUUID(),
+                "premium_test_" + randomUUID(),
+                status,
+                bankId,
+                methodId,
+            ]);
+        }
+
+        await t.test(
+            "Premium migration supports all six payment modes",
+            async () => {
+                const modes = [
+                    "redirect",
+                    "saved_card",
+                    "redirect_bind",
+                    "sbp",
+                    "sbp_bind",
+                    "saved_sbp",
+                ];
+
+                for (let i = 0; i < modes.length; i++) {
+                    const mode = modes[i];
+
+                    await insertPremium({
+                        userId: 9100 + i,
+                        mode,
+                        bankId:
+                            ["sbp", "sbp_bind"]
+                                .includes(mode)
+                                ? "100000000111"
+                                : null,
+                        methodId:
+                            mode === "saved_sbp"
+                                ? 25
+                                : null,
+                    });
+                }
+
+                const [rows] = await db.query(
+                    `SELECT payment_mode
+                     FROM \`${premiumTable}\`
+                     WHERE user_id BETWEEN 9100 AND 9105`
+                );
+
+                assert.deepEqual(
+                    rows.map(row => row.payment_mode).sort(),
+                    modes.slice().sort()
+                );
+            }
+        );
+
+        await t.test(
+            "Premium migration persists selected SBP bank",
+            async () => {
+                await insertPremium({
+                    userId: 9201,
+                    mode: "sbp_bind",
+                    bankId: "100000000111",
+                });
+
+                const [[row]] = await db.execute(
+                    `SELECT
+                        nspk_bank_id,
+                        agreement_confirmed
+                     FROM \`${premiumTable}\`
+                     WHERE user_id = ?`,
+                    [9201]
+                );
+
+                assert.equal(
+                    row.nspk_bank_id,
+                    "100000000111"
+                );
+
+                assert.equal(
+                    Number(row.agreement_confirmed),
+                    1
+                );
+            }
+        );
+
+        await t.test(
+            "Premium migration persists saved payment method",
+            async () => {
+                await insertPremium({
+                    userId: 9202,
+                    mode: "saved_sbp",
+                    methodId: 123,
+                });
+
+                const [[row]] = await db.execute(
+                    `SELECT saved_payment_method_id
+                     FROM \`${premiumTable}\`
+                     WHERE user_id = ?`,
+                    [9202]
+                );
+
+                assert.equal(
+                    Number(row.saved_payment_method_id),
+                    123
+                );
+            }
+        );
+
+        await t.test(
+            "Premium active payment guard covers SBP and cards",
+            async () => {
+                await insertPremium({
+                    userId: 9203,
+                    mode: "sbp",
+                    bankId: "100000000111",
+                    status: "pending",
+                });
+
+                await assert.rejects(
+                    () => insertPremium({
+                        userId: 9203,
+                        mode: "saved_card",
+                    }),
+                    duplicateKey
+                );
+
+                await assert.rejects(
+                    () => insertPremium({
+                        userId: 9203,
+                        mode: "saved_sbp",
+                        methodId: 123,
+                    }),
+                    duplicateKey
+                );
+
+                assert.equal(
+                    await countRows(
+                        db,
+                        premiumTable,
+                        "user_id = ?",
+                        [9203]
+                    ),
+                    1
+                );
+            }
+        );
+
+        await t.test(
+            "Premium allows new purchase after terminal failure",
+            async () => {
+                await insertPremium({
+                    userId: 9204,
+                    mode: "sbp",
+                    bankId: "100000000111",
+                    status: "pending",
+                });
+
+                await db.execute(
+                    `UPDATE \`${premiumTable}\`
+                     SET payment_status = 'failed',
+                         provider_status = 'DEADLINE_EXPIRED'
+                     WHERE user_id = ?`,
+                    [9204]
+                );
+
+                await insertPremium({
+                    userId: 9204,
+                    mode: "redirect",
+                });
+
+                assert.equal(
+                    await countRows(
+                        db,
+                        premiumTable,
+                        "user_id = ?",
+                        [9204]
+                    ),
+                    2
+                );
+
+                assert.equal(
+                    await countRows(
+                        db,
+                        premiumTable,
+                        "user_id = ? AND active_slot = 1",
+                        [9204]
+                    ),
+                    1
+                );
+            }
+        );
+
+        await t.test(
+            "Saved SBP charge guard works with real MySQL transactions",
+            async (sbpTest) => {
+                const {
+                    loadIsolatedService,
+                } = require(
+                    "../helpers/loadIsolatedService"
+                );
+
+                const {
+                    encryptPaymentToken,
+                    decryptPaymentToken,
+                    fingerprintPaymentToken,
+                } = require(
+                    "../../services/paymentTokenCrypto"
+                );
+
+                const previousEnv = {};
+
+                const env = {
+                    TBANK_SBP_BINDING_ENABLED: "true",
+                    TBANK_SBP_CHARGE_ENABLED: "true",
+                    PAYMENT_TOKEN_ENCRYPTION_KEY:
+                        "ab".repeat(32),
+                };
+
+                for (const [key, value] of
+                    Object.entries(env)
+                ) {
+                    previousEnv[key] = process.env[key];
+                    process.env[key] = value;
+                }
+
+                let second = null;
+                let chargeCount = 0;
+
+                const fakeToken =
+                    "MYSQL_ISOLATED_ACCOUNT_TOKEN";
+
+                function isolatedSql(sql) {
+                    const result = sql.replace(
+                        /\b(FROM|UPDATE|INTO|JOIN)\s+([A-Za-z_][A-Za-z0-9_]*)\b/g,
+                        (match, operation, name) => {
+                            if (!Object.hasOwn(TABLES, name)) {
+                                throw new Error(
+                                    "Unexpected SQL table"
+                                );
+                            }
+
+                            return (
+                                operation +
+                                " `" +
+                                TABLES[name] +
+                                "`"
+                            );
+                        }
+                    );
+
+                    return result;
+                }
+
+                function makeService(
+                    connection,
+                    options = {}
+                ) {
+                    let transactionCount = 0;
+
+                    return loadIsolatedService(
+                        "tbankPremiumSavedSbpService.js",
+                        {
+                            sequelize: {
+                                QueryTypes: {
+                                    SELECT: "SELECT",
+                                },
+                            },
+
+                            "../models": {
+                                User: {
+                                    async findByPk(
+                                        id,
+                                        params
+                                    ) {
+                                        assert.equal(
+                                            params.lock,
+                                            "UPDATE"
+                                        );
+
+                                        assert.equal(
+                                            params.transaction.connection,
+                                            connection
+                                        );
+
+                                        const [rows] =
+                                            await connection.execute(
+                                                `SELECT id
+                                                 FROM \`${TABLES.users}\`
+                                                 WHERE id = ?
+                                                 FOR UPDATE`,
+                                                [id]
+                                            );
+
+                                        return rows[0] || null;
+                                    },
+                                },
+
+                                sequelize: {
+                                    async transaction(callback) {
+                                        const number =
+                                            ++transactionCount;
+
+                                        await connection
+                                            .beginTransaction();
+
+                                        let result;
+
+                                        try {
+                                            result =
+                                                await callback({
+                                                    connection,
+                                                    LOCK: {
+                                                        UPDATE:
+                                                            "UPDATE",
+                                                    },
+                                                });
+
+                                            await connection
+                                                .commit();
+
+                                        } catch (error) {
+                                            await connection
+                                                .rollback();
+
+                                            throw error;
+                                        }
+
+                                        if (
+                                            number === 1 &&
+                                            options.afterClaim
+                                        ) {
+                                            await options
+                                                .afterClaim();
+                                        }
+
+                                        return result;
+                                    },
+
+                                    async query(sql, params) {
+                                        assert.equal(
+                                            params.transaction.connection,
+                                            connection
+                                        );
+
+                                        const replacements =
+                                            params.replacements ||
+                                            {};
+
+                                        const values = [];
+
+                                        const prepared =
+                                            isolatedSql(sql)
+                                                .replace(
+                                                    /:([A-Za-z_][A-Za-z0-9_]*)/g,
+                                                    (_, key) => {
+                                                        assert.ok(
+                                                            Object.hasOwn(
+                                                                replacements,
+                                                                key
+                                                            )
+                                                        );
+
+                                                        values.push(
+                                                            replacements[key]
+                                                        );
+
+                                                        return "?";
+                                                    }
+                                                );
+
+                                        const [result] =
+                                            await connection.execute(
+                                                prepared,
+                                                values
+                                            );
+
+                                        return result;
+                                    },
+                                },
+                            },
+
+                            "./paymentTokenCrypto": {
+                                decryptPaymentToken,
+                            },
+
+                            "./tbankChargeVerificationService": {
+                async verifyBeforeTbankCharge(input) {
+                    assert.equal(
+                        typeof input.paymentId,
+                        "string"
+                    );
+
+                    return true;
+                },
+            },
+
+            "./tbankSbpChargeService": {
+                                async chargeSavedSbpAccount(
+                                    input
+                                ) {
+                                    assert.equal(
+                                        input.accountToken,
+                                        fakeToken
+                                    );
+
+                                    assert.equal(
+                                        input.nspkBankId,
+                                        "100000000111"
+                                    );
+
+                                    chargeCount++;
+
+                                    if (options.timeout) {
+                                        throw new Error(
+                                            "ISOLATED_BANK_TIMEOUT"
+                                        );
+                                    }
+
+                                    return {
+                                        Success: true,
+                                        Status: "CONFIRMED",
+                                    };
+                                },
+                            },
+                        }
+                    );
+                }
+
+                async function seedPurchase(userId) {
+                    await db.execute(
+                        `INSERT INTO \`${TABLES.users}\`
+                         (id) VALUES (?)`,
+                        [userId]
+                    );
+
+                    const context = {
+                        userId,
+                        methodType: "sbp",
+                    };
+
+                    const [method] = await db.execute(
+                        `INSERT INTO
+                            \`${TABLES.user_payment_methods}\`
+                         (
+                            user_id,
+                            provider,
+                            method_type,
+                            bank_name,
+                            nspk_bank_id,
+                            account_token_encrypted,
+                            token_fingerprint,
+                            consent_version,
+                            consent_at
+                         )
+                         VALUES (
+                            ?, 'tbank', 'sbp',
+                            'Test bank',
+                            '100000000111',
+                            ?, ?, '1.0',
+                            CURRENT_TIMESTAMP(3)
+                         )`,
+                        [
+                            userId,
+                            encryptPaymentToken(
+                                fakeToken,
+                                context
+                            ),
+                            fingerprintPaymentToken(
+                                fakeToken,
+                                context
+                            ),
+                        ]
+                    );
+
+                    const [purchase] =
+                        await insertPremium({
+                            userId,
+                            mode: "saved_sbp",
+                            status: "pending",
+                            methodId: method.insertId,
+                        });
+
+                    const paymentId =
+                        String(900000 + userId);
+
+                    await db.execute(
+                        `UPDATE \`${premiumTable}\`
+                         SET provider_payment_id = ?,
+                             provider_status = 'NEW'
+                         WHERE id = ?`,
+                        [
+                            paymentId,
+                            purchase.insertId,
+                        ]
+                    );
+
+                    return {
+                        methodId: method.insertId,
+                        input: {
+                            userId,
+                            paymentIntentId:
+                                purchase.insertId,
+                            paymentId,
+                        },
+                    };
+                }
+
+                async function readClaim(input) {
+                    const [[row]] =
+                        await db.execute(
+                            `SELECT sbp_charge_started_at
+                             FROM \`${premiumTable}\`
+                             WHERE id = ?
+                               AND user_id = ?`,
+                            [
+                                input.paymentIntentId,
+                                input.userId,
+                            ]
+                        );
+
+                    return row.sbp_charge_started_at;
+                }
+
+                try {
+                    second =
+                        await mysql.createConnection(DB);
+
+                    await verifyDatabase(second);
+
+                    await sbpTest.test(
+                        "Charge claim defaults to NULL",
+                        async () => {
+                            const { input } =
+                                await seedPurchase(9401);
+
+                            assert.equal(
+                                await readClaim(input),
+                                null
+                            );
+                        }
+                    );
+
+                    await sbpTest.test(
+                        "Two MySQL connections charge only once",
+                        async () => {
+                            const { input } =
+                                await seedPurchase(9402);
+
+                            chargeCount = 0;
+
+                            const a = makeService(db);
+                            const b = makeService(second);
+
+                            const results =
+                                await Promise.all([
+                                    a.chargePremiumSavedSbp(
+                                        input
+                                    ),
+                                    b.chargePremiumSavedSbp(
+                                        input
+                                    ),
+                                ]);
+
+                            assert.equal(
+                                results.filter(
+                                    r => r.attempted
+                                ).length,
+                                1
+                            );
+
+                            assert.equal(
+                                chargeCount,
+                                1
+                            );
+
+                            assert.ok(
+                                await readClaim(input)
+                            );
+                        }
+                    );
+
+                    await sbpTest.test(
+                        "Committed claim survives bank timeout and service reload",
+                        async () => {
+                            const { input } =
+                                await seedPurchase(9403);
+
+                            chargeCount = 0;
+
+                            const first =
+                                makeService(db, {
+                                    timeout: true,
+                                });
+
+                            await assert.rejects(
+                                first.chargePremiumSavedSbp(
+                                    input
+                                ),
+                                /ISOLATED_BANK_TIMEOUT/
+                            );
+
+                            assert.ok(
+                                await readClaim(input)
+                            );
+
+                            const restarted =
+                                makeService(second);
+
+                            const result =
+                                await restarted
+                                    .chargePremiumSavedSbp(
+                                        input
+                                    );
+
+                            assert.equal(
+                                result.attempted,
+                                false
+                            );
+
+                            assert.equal(
+                                chargeCount,
+                                1
+                            );
+                        }
+                    );
+
+                    await sbpTest.test(
+                        "Revocation between transactions prevents charging",
+                        async () => {
+                            const {
+                                input,
+                                methodId,
+                            } = await seedPurchase(9404);
+
+                            chargeCount = 0;
+
+                            const service =
+                                makeService(db, {
+                                    async afterClaim() {
+                                        await second.execute(
+                                            `UPDATE
+                                                \`${TABLES.user_payment_methods}\`
+                                             SET status = 'revoked',
+                                                 account_token_encrypted = NULL,
+                                                 revoked_at =
+                                                    CURRENT_TIMESTAMP(3)
+                                             WHERE id = ?
+                                               AND user_id = ?`,
+                                            [
+                                                methodId,
+                                                input.userId,
+                                            ]
+                                        );
+                                    },
+                                });
+
+                            await assert.rejects(
+                                service
+                                    .chargePremiumSavedSbp(
+                                        input
+                                    )
+                            );
+
+                            assert.ok(
+                                await readClaim(input)
+                            );
+
+                            assert.equal(
+                                chargeCount,
+                                0
+                            );
+                        }
+                    );
+
+                    await sbpTest.test(
+                        "Foreign user cannot charge saved purchase",
+                        async () => {
+                            const { input } =
+                                await seedPurchase(9405);
+
+                            chargeCount = 0;
+
+                            const service =
+                                makeService(db);
+
+                            await assert.rejects(
+                                service
+                                    .chargePremiumSavedSbp({
+                                        ...input,
+                                        userId: 9401,
+                                    })
+                            );
+
+                            assert.equal(
+                                await readClaim(input),
+                                null
+                            );
+
+                            assert.equal(
+                                chargeCount,
+                                0
+                            );
+                        }
+                    );
+
+                } finally {
+                    try {
+                        if (second) {
+                            await second.end();
+                        }
+                    } finally {
+                        for (const [key, value] of
+                            Object.entries(previousEnv)
+                        ) {
+                            if (value === undefined) {
+                                delete process.env[key];
+                            } else {
+                                process.env[key] = value;
+                            }
+                        }
+                    }
                 }
             }
         );
