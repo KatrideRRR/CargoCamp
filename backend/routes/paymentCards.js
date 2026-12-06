@@ -239,7 +239,7 @@ router.get(
             );
 
             const accounts =
-                await listSavedSbpAccounts(req.user.id);
+                await listSavedSbpAccounts({ userId: req.user.id });
 
             return res.json({
                 success: true,

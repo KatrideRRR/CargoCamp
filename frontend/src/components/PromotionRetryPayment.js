@@ -9,6 +9,7 @@ import {
 
 import { openPaymentPage } from "../utils/openPaymentPage";
 
+import { Capacitor } from "@capacitor/core";
 import React, { useRef, useState } from "react";
 import axiosInstance from "../utils/axiosInstance";
 
@@ -94,9 +95,48 @@ export default function PromotionRetryPayment({
                     return;
                 }
 
-                setPreviousUrl(
-                    safePaymentUrl(previous.confirmationUrl)
-                );
+                if (
+                    previous.provider === "tbank" &&
+                    previous.mode === "sbp" &&
+                    ["NEW", "FORM_SHOWED"].includes(previousStatus)
+                ) {
+                    const link = await unifiedPaymentService.getSbpLink({
+                        purpose: "promotion",
+                        orderId: order.id,
+                        platform: Capacitor.getPlatform(),
+                    });
+
+                    const url = safePaymentUrl(link?.paymentUrl);
+
+                    if (!link?.success || !url) {
+                        throw new Error(
+                            link?.error ||
+                            "Не удалось восстановить ссылку СБП"
+                        );
+                    }
+
+                    setPreviousUrl(url);
+                    setMessage("Продолжите оплату в приложении банка.");
+
+                    await openPaymentPage(url);
+                    return;
+                }
+
+                const existingUrl =
+                    safePaymentUrl(previous.confirmationUrl);
+
+                if (
+                    existingUrl &&
+                    ["NEW", "FORM_SHOWED", "pending"].includes(previousStatus)
+                ) {
+                    setPreviousUrl(existingUrl);
+                    setMessage("Продолжите предыдущую оплату.");
+
+                    await openPaymentPage(existingUrl);
+                    return;
+                }
+
+                setPreviousUrl(existingUrl);
 
                 setMessage(
                     `Предыдущий платёж (${previousStatus}) ` +

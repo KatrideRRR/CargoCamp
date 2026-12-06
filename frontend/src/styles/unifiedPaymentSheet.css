@@ -18,7 +18,7 @@
     overflow: hidden;
     border-radius: 24px 24px 0 0;
     background: var(--surface-color, #fff);
-    color: var(--text-color, #171717);
+    color: inherit;
     box-shadow: 0 -12px 50px rgba(0, 0, 0, .12);
     animation: cc-payment-enter .22s ease-out;
 }
@@ -252,7 +252,7 @@
 
 .cc-payment-sheet {
     max-width: none;
-    max-height: 82dvh;
+    max-height: none;
     border-radius: 0;
     box-shadow: none;
     animation: none;
@@ -288,4 +288,71 @@
 
 .cc-payment-remove:disabled {
     opacity: .5;
+}
+
+
+/* Unified payment sheet: shared application theme */
+.cc-unified-payment-panel .cc-sheet__body {
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.cc-payment-sheet {
+    color: inherit;
+    overflow: visible;
+}
+
+.cc-payment-header,
+.cc-payment-total {
+    flex-shrink: 0;
+    color: inherit;
+}
+
+.cc-payment-header h2,
+.cc-payment-total strong,
+.cc-payment-option strong,
+.cc-payment-bank-name,
+.cc-payment-label,
+.cc-payment-footer > small {
+    color: inherit;
+}
+
+.cc-payment-content {
+    min-height: 0;
+    overflow: visible;
+}
+
+.cc-payment-bank-list {
+    max-height: none;
+    overflow: visible;
+}
+
+.cc-payment-option,
+.cc-payment-bank {
+    color: inherit;
+    -webkit-text-fill-color: currentColor;
+}
+
+.cc-payment-bank img {
+    flex-shrink: 0;
+}
+
+.cc-payment-bank-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.cc-payment-total strong {
+    line-height: 1.25;
+}
+
+.cc-payment-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background: inherit;
+}
+
+.cc-payment-error {
+    color: #ef7373;
 }

@@ -1,3 +1,11 @@
+jest.mock("@capacitor/app-launcher", () => ({
+    AppLauncher: {
+        openUrl: jest.fn().mockResolvedValue({
+            completed: true,
+        }),
+    },
+}));
+
 import { Capacitor } from "@capacitor/core";
 import { Browser } from "@capacitor/browser";
 

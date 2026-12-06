@@ -263,12 +263,25 @@ async function reconcileTBankCardBinding(userId) {
         };
     }
 
-    const state = await requestTBank(
-        "GetAddCardState",
-        {
-            RequestKey: attempt.request_key,
+    let state;
+
+    try {
+        state = await requestTBank(
+            "GetAddCardState",
+            {
+                RequestKey: attempt.request_key,
+            }
+        );
+    } catch (error) {
+        if (error.bankErrorCode !== "510") {
+            throw error;
         }
-    );
+
+        return {
+            success: true,
+            status: "already_bound",
+        };
+    }
 
     if (
         String(state.RequestKey || "") !==

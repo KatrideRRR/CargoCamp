@@ -87,7 +87,10 @@ export default function UnifiedPaymentSheet({
         Promise.all([
             paymentService.getCapabilities(),
             paymentService.getSavedAccounts()
-                .catch(() => ({ accounts: [] })),
+                .catch(() => ({
+                    accounts: [],
+                    loadFailed: true,
+                })),
         ])
             .then(([settings, saved]) => {
                 if (!active) return;
@@ -100,6 +103,13 @@ export default function UnifiedPaymentSheet({
 
                 setCapabilities(settings);
                 setAccounts(saved.accounts || []);
+
+                if (saved.loadFailed || saved.success === false) {
+                    setError(
+                        "Не удалось загрузить сохранённые счета. " +
+                        "Можно выбрать другой способ оплаты."
+                    );
+                }
             })
             .catch(error => {
                 if (active) {
@@ -299,6 +309,7 @@ export default function UnifiedPaymentSheet({
             }}
             busy={submitting}
             showCloseButton={false}
+            className="cc-unified-payment-panel"
             ariaLabel={PURPOSE_TITLES[purpose] || "Оплата"}
         >
             <section className="cc-payment-sheet">
@@ -559,13 +570,22 @@ export default function UnifiedPaymentSheet({
                                             >
                                                 {bank.logo && (
                                                     <img
-                                                        src={bank.logo}
+                                                        src={
+                                                            /^[0-9]{12}$/.test(
+                                                                bank.nspkBankId || ""
+                                                            )
+                                                                ? `https://api.cargocamp.ru/api/tbank-payments/sbp/logo/${bank.nspkBankId}`
+                                                                : bank.logo
+                                                        }
+                                                        onError={event => {
+                                                            event.currentTarget.style.display = "none";
+                                                        }}
                                                         alt=""
                                                         loading="lazy"
                                                     />
                                                 )}
 
-                                                <span>
+                                                <span className="cc-payment-bank-name">
                                                     {bank.name}
                                                 </span>
 

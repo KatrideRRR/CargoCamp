@@ -1572,6 +1572,19 @@ test.describe("MyOrdersPage — дополнительные сценарии", 
 
     test("не создаёт повторный платёж, пока первый ожидает банк", async ({ page }) => {
         let createRequests = 0;
+        let openedPreviousPayment = 0;
+
+        await page.route(
+            "https://payment.example.test/confirm",
+            async route => {
+                openedPreviousPayment++;
+                await route.fulfill({
+                    status: 200,
+                    contentType: "text/html",
+                    body: "<html><body>Payment page</body></html>",
+                });
+            }
+        );
 
         await page.route(
             "**/api/payments/order/promotion/retry/prepare",
@@ -1618,18 +1631,13 @@ test.describe("MyOrdersPage — дополнительные сценарии", 
             name: "Оплатить",
         }).click();
 
-        await card.getByRole("button", {
-            name: "Продолжить оплату",
-        }).click();
+        await expect.poll(
+            () => openedPreviousPayment
+        ).toBe(1);
 
-        await expect(card.getByRole("status"))
-            .toContainText("Создание нового платежа заблокировано");
-
-        await expect(
-            card.getByRole("link", {
-                name: "Продолжить предыдущую оплату",
-            })
-        ).toBeVisible();
+        await expect(page).toHaveURL(
+            "https://payment.example.test/confirm"
+        );
 
         expect(createRequests).toBe(0);
     });
