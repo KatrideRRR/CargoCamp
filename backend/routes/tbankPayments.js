@@ -1958,4 +1958,78 @@ router.post("/webhook", async (req, res) => {
     }
 });
 
+
+// Public bank logos from the official NSPK directory.
+router.get("/sbp/logo/:bankId", async (req, res) => {
+    const bankId = String(req.params.bankId || "");
+
+    if (!/^[0-9]{12}$/.test(bankId)) {
+        return res.sendStatus(400);
+    }
+
+    try {
+        const response = await fetch(
+            `https://qr.nspk.ru/proxyapp/logo/bank${bankId}.png`,
+            {
+                signal: AbortSignal.timeout(8000),
+                redirect: "error",
+            }
+        );
+
+        if (!response.ok) {
+            return res.sendStatus(404);
+        }
+
+        const contentType =
+            response.headers.get("content-type") || "";
+
+        if (!contentType.toLowerCase().startsWith("image/png")) {
+            return res.sendStatus(502);
+        }
+
+        const limit = 512 * 1024;
+        const reader = response.body.getReader();
+        const chunks = [];
+        let size = 0;
+
+        try {
+            while (true) {
+                const { done, value } = await reader.read();
+
+                if (done) break;
+
+                size += value.byteLength;
+
+                if (size > limit) {
+                    await reader.cancel();
+                    return res.sendStatus(502);
+                }
+
+                chunks.push(Buffer.from(value));
+            }
+        } finally {
+            reader.releaseLock();
+        }
+
+        const image = Buffer.concat(chunks);
+
+        if (
+            image.length < 8 ||
+            image.subarray(0, 8).toString("hex") !==
+                "89504e470d0a1a0a"
+        ) {
+            return res.sendStatus(502);
+        }
+
+        res.setHeader("Content-Type", "image/png");
+        res.setHeader("Cache-Control", "public, max-age=86400");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+
+        return res.send(image);
+    } catch {
+        return res.sendStatus(502);
+    }
+});
+
 module.exports = router;

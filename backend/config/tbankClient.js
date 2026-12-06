@@ -80,9 +80,11 @@ function createTBankError({
 } = {}) {
     const bankCode = safeBankErrorCode(errorCode);
 
-    const message = bankCode
-        ? `Ошибка Т-Банка (код ${bankCode})`
-        : "Не удалось выполнить операцию Т-Банка";
+    const message = bankCode === "3001"
+        ? "Оплата через СБП временно недоступна. Выберите другой способ оплаты."
+        : bankCode
+            ? `Ошибка Т-Банка (код ${bankCode})`
+            : "Не удалось выполнить операцию Т-Банка";
 
     const error = new Error(message);
 
