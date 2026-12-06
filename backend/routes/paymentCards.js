@@ -1,6 +1,10 @@
 const express = require("express");
 const router = express.Router();
 
+const {
+    hasTbankAutoPaymentCard,
+} = require("../services/tbankAutoPaymentCard");
+
 const authenticateToken =
     require("../middlewares/userAuth");
 
@@ -169,7 +173,7 @@ router.post(
                 String(req.body?.provider || "");
 
             if (
-                !["none", "yookassa", "tbank"]
+                !["none", "tbank"]
                     .includes(provider)
             ) {
                 return res.status(400).json({
@@ -185,14 +189,6 @@ router.post(
                 return res.sendStatus(404);
             }
 
-            if (
-                provider === "yookassa" &&
-                !user.yookassa_payment_method_id
-            ) {
-                return res.status(409).json({
-                    error: "Сначала привяжите карту ЮKassa",
-                });
-            }
 
             if (
                 provider === "tbank" &&
@@ -364,19 +360,36 @@ router.post(
 router.get(
     "/capabilities",
     authenticateToken,
-    (req, res) => {
+    async (req, res) => {
         res.setHeader("Cache-Control", "no-store");
 
-        const {
-            getPaymentCapabilities,
-        } = require(
-            "../services/paymentCapabilitiesService"
-        );
+        try {
+            const user = await User.findByPk(req.user.id);
 
-        return res.json({
-            success: true,
-            ...getPaymentCapabilities(),
-        });
+            if (!user) {
+                return res.sendStatus(404);
+            }
+
+            const {
+                getPaymentCapabilities,
+            } = require("../services/paymentCapabilitiesService");
+
+            return res.json({
+                success: true,
+                ...getPaymentCapabilities(),
+
+                autoPaymentCard: hasTbankAutoPaymentCard(user)
+                    ? {
+                        mask: user.tbankCardMask || null,
+                    }
+                    : null,
+            });
+        } catch (error) {
+            return res.status(503).json({
+                success: false,
+                error: "Не удалось получить настройки оплаты",
+            });
+        }
     }
 );
 

@@ -1,6 +1,24 @@
 const { v4: uuidv4 } = require("uuid");
 const express = require("express");
 const router = express.Router();
+
+// Historical payments remain available for reconciliation.
+// New platform payments are processed exclusively by T-Bank.
+router.post(
+    [
+        "/premium/create",
+        "/debt/create",
+        "/debt/intent/create",
+        "/order/promotion/create",
+        "/card/bind/create",
+    ],
+    (req, res) => {
+        return res.status(410).json({
+            success: false,
+            error: "Оплата доступна через Т-Банк. Обновите приложение.",
+        });
+    }
+);
 const { Order, User } = require('../models'); // sequelize models
 const {
     applyConfirmedPayment,
@@ -106,6 +124,7 @@ router.get(
             const intent =
                 await getActivePremiumPaymentIntent({
                     userId: req.user.id,
+                    requestKey: req.query.requestKey ?? null,
                 });
 
             res.setHeader("Cache-Control", "no-store");

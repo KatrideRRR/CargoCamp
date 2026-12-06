@@ -13,6 +13,7 @@ export function chooseUnifiedPayment({
     purpose,
     amount,
     savedCard = null,
+    execute,
 }) {
     if (activeChooser) {
         return Promise.resolve(null);
@@ -54,7 +55,12 @@ export function chooseUnifiedPayment({
                 paymentService={unifiedPaymentService}
                 onClose={() => finish(null)}
                 onConfirm={async selection => {
-                    finish(selection);
+                    const result =
+                        typeof execute === "function"
+                            ? await execute(selection)
+                            : selection;
+
+                    finish(result);
                 }}
             />
         );

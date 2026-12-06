@@ -8,7 +8,7 @@ import {
 
 import { mockOrderAssets } from "./utils/mockOrderAssets";
 
-const FRONT_URL = "http://localhost:3000";
+const FRONT_URL = "http://localhost:3100";
 const LOGIN_URL = `${FRONT_URL}/login?platform=web`;
 
 const activeUser = {

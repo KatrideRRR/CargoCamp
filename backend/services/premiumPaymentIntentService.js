@@ -121,6 +121,7 @@ async function claimPremiumPaymentIntent(input) {
                             user.yookassa_payment_method_id
                         )
                         : Boolean(
+                            user.autoCommissionProvider === "tbank" &&
                             user.tbankRebillId &&
                             user.tbankCardId
                         );
@@ -435,18 +436,32 @@ async function markPremiumPaymentUnknown({
 
 async function getActivePremiumPaymentIntent({
     userId,
+    requestKey = null,
 }) {
+    if (
+        requestKey !== null &&
+        (
+            typeof requestKey !== "string" ||
+            !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(requestKey)
+        )
+    ) {
+        throw fail("Некорректный идентификатор покупки", 400);
+    }
+
     const rows = await sequelize.query(
         `
         SELECT *
         FROM premium_payment_intents
         WHERE user_id = :userId
-          AND active_slot = 1
+          AND ${requestKey === null
+              ? "active_slot = 1"
+              : "request_key = :requestKey"}
         LIMIT 1
         `,
         {
             replacements: {
                 userId,
+                ...(requestKey !== null ? { requestKey } : {}),
             },
             type: QueryTypes.SELECT,
         }

@@ -8,7 +8,7 @@ import { test, expect } from "./fixtures/safeTest";
 
 import { createMockJwt } from "./utils/mockAuthSession";
 
-const FRONT_URL = "http://localhost:3000";
+const FRONT_URL = "http://localhost:3100";
 
 const testUser = {
     id: 1,
@@ -2087,7 +2087,7 @@ test.describe(
         // ------------------------------------------------
 
         test(
-            "после успешной оплаты сохранённым счётом СБП открывает заказы",
+            "после успешной оплаты сохранённой картой Т-Банка открывает заказы",
             async ({ page }) => {
         await openPromotionOptions(page);
 
@@ -2100,8 +2100,10 @@ test.describe(
                                 ...testUser,
                                 ...profileLocation,
                                 debt: 0,
-                                yookassaPaymentMethodId:
-                                    "mock-saved-card",
+                                yookassaPaymentMethodId: null,
+                                tbankCardBound: true,
+                                tbankCardMask: "МИР •••• 1234",
+                                autoCommissionProvider: "tbank",
                             },
                         });
                     }
@@ -2118,15 +2120,14 @@ test.describe(
                             route.request().postDataJSON()
                         ).toMatchObject({
                     orderId: 777,
-                            paymentMode: "saved_sbp",
-                             savedPaymentMethodId: "501",
+                            paymentMode: "saved_card",
                         });
 
                         await route.fulfill({
                             status: 200,
                             json: {
                                 success: true,
-                                paidBySavedSbp: true,
+                                paidBySavedCard: true,
                                 paid: true,
                             },
                         });
@@ -2156,12 +2157,9 @@ test.describe(
                 await fillRequiredOrderFields(page);
 
                 await mockUnifiedPaymentMethods(page, {
-                    savedSbp: true,
-                    accounts: [{
-                        id: "501",
-                        bankName: "Т-Банк",
-                        nspkBankId: "100000000004",
-                    }],
+                    autoPaymentCard: {
+                        mask: "МИР •••• 1234",
+                    },
                 });
 
                 await clickCreateOrderButton(page);
@@ -2169,9 +2167,9 @@ test.describe(
                 const paymentDialog =
                     unifiedPaymentDialog(page);
 
-                await paymentDialog.getByRole("button", {
-                    name: /Т-Банк.*Сохранённый счёт СБП/,
-                }).click();
+                await expect(paymentDialog).toContainText(
+                    "МИР •••• 1234"
+                );
 
                 await paymentDialog.locator(
                     ".cc-payment-submit"
@@ -2218,6 +2216,11 @@ test.describe(
                             status: 200,
                             json: {
                                 success: false,
+                                provider: "tbank",
+                                paymentId: "failed_promotion_777",
+                                status: "REJECTED",
+                                paid: false,
+                                paymentProcessing: false,
                                 error: "Тестовый платёж отклонён",
                             },
                         });

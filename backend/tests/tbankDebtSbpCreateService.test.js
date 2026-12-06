@@ -61,6 +61,22 @@ function setup(t, options = {}) {
                 },
             },
 
+            "./tbankAutoPaymentCard":
+                loadIsolatedService(
+                    "tbankAutoPaymentCard.js",
+                    {
+                        "../models": {
+                            User: {
+                                async findByPk() {
+                                    assert.fail(
+                                        "Legacy SBP must not charge a card"
+                                    );
+                                },
+                            },
+                        },
+                    }
+                ),
+
             "../config/tbankClient": {
                 async requestTBank(method, payload) {
                     calls.push({ method, payload });

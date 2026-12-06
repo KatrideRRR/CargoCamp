@@ -1,6 +1,32 @@
 const express = require("express");
 const router = express.Router();
+
+router.post(
+    [
+        "/premium/create",
+        "/debt/create",
+        "/debt/intent/create",
+        "/order/promotion/create",
+    ],
+    (req, res, next) => {
+        const mode = req.body?.paymentMode || "redirect";
+
+        if (!["saved_card", "redirect"].includes(mode)) {
+            return res.status(400).json({
+                success: false,
+                error: "Используйте универсальную оплату через Т-Банк",
+            });
+        }
+
+        return next();
+    }
+);
 const { Order, User } = require("../models");
+
+const {
+    hasTbankAutoPaymentCard,
+    requireCurrentAutoPaymentCard,
+} = require("../services/tbankAutoPaymentCard");
 const {
     applyConfirmedPayment,
 } = require("../services/paymentReceiptService");
@@ -430,7 +456,7 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
 
         if (
             paymentMode === "saved_card" &&
-            (!user.tbankRebillId || !user.tbankCardId)
+            !hasTbankAutoPaymentCard(user)
         ) {
             return res.status(409).json({
                 success: false,
@@ -663,11 +689,14 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
             }
 
             try {
+                const currentUser =
+                    await requireCurrentAutoPaymentCard(user);
+
                 await requestTBank(
                     "Charge",
                     {
                         PaymentId: paymentId,
-                        RebillId: user.tbankRebillId,
+                        RebillId: currentUser.tbankRebillId,
                     }
                 );
             } catch (chargeError) {
@@ -1062,7 +1091,7 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
 
         if (
             useSavedCard &&
-            (!user.tbankCardId || !user.tbankRebillId)
+            !hasTbankAutoPaymentCard(user)
         ) {
             return res.status(400).json({
                 success: false,
@@ -1178,8 +1207,7 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
                 const currentUser = await User.findByPk(userId);
 
                 if (
-                    !currentUser ||
-                    !currentUser.tbankRebillId ||
+                    !hasTbankAutoPaymentCard(currentUser) ||
                     String(currentUser.tbankCardId) !==
                         String(user.tbankCardId) ||
                     String(currentUser.tbankRebillId) !==
@@ -1216,6 +1244,54 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
                     "Promotion payment verification pending:",
                     error?.code || error?.name || "Error"
                 );
+            }
+
+            if (result?.newlyApplied) {
+                const io = req.app.locals.io;
+
+                try {
+                    await publishPaidOrder({
+                        db,
+                        io,
+                        orderId: Number(orderId),
+                    });
+
+                    if (result.sendPush) {
+                        await sendOrderPush({
+                            db,
+                            io,
+                            orderId: Number(orderId),
+                            radiusKm: 50,
+                            limit: 10,
+                            logAction:
+                                req.logAction ||
+                                req.app?.locals?.logAction ||
+                                null,
+                        });
+                    }
+                } catch (error) {
+                    console.error(
+                        "Promotion publication error:",
+                        error?.name
+                    );
+                }
+
+                void sendBusinessCashPayment({
+                    provider: "tbank",
+                    paymentId: result.paymentId,
+                    kind: "promotion",
+                    amountKopecks: result.amountKopecks,
+                    userId: result.userId,
+                    orderId: Number(orderId),
+                    occurredAt:
+                        result.occurredAt ||
+                        new Date().toISOString(),
+                }).catch(error => {
+                    console.error(
+                        "Promotion BusinessCash error:",
+                        error?.name
+                    );
+                });
             }
 
             const paid = result?.status === "succeeded";

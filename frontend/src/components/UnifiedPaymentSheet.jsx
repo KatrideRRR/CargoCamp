@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
-import { CardBindingAgreement } from "./AgreementModal";
 import BottomSheet from "./ui/BottomSheet";
 
 import "../styles/unifiedPaymentSheet.css";
@@ -19,120 +18,86 @@ export default function UnifiedPaymentSheet({
     purpose,
     amount,
     paymentService,
-    savedCard = null,
 }) {
-    const [capabilities, setCapabilities] = useState(null);
-    const [selection, setSelection] = useState("redirect");
-    const [saveCard, setSaveCard] = useState(false);
-    const [loading, setLoading] = useState(true);
-    const [submitting, setSubmitting] = useState(false);
+    const [loading, setLoading] = useState(false);
+    const [autoCard, setAutoCard] = useState(null);
+    const [ready, setReady] = useState(false);
     const [error, setError] = useState("");
-
     const submitLock = useRef(false);
-
-    const available = capabilities?.purposes?.[purpose] || {};
-    const hasCard = Boolean(available.savedCard && savedCard);
-    const canSave = available.cardBinding ?? (purpose === "premium");
-
-    const formattedAmount = amount == null
-        ? null
-        : Number(amount).toLocaleString("ru-RU") + " ₽";
 
     useEffect(() => {
         if (!open) return undefined;
 
         let active = true;
 
-        setCapabilities(null);
-        setSelection("redirect");
-        setSaveCard(false);
+        setReady(false);
         setError("");
-        setLoading(true);
+        setAutoCard(null);
 
         paymentService.getCapabilities()
-            .then(settings => {
+            .then(result => {
                 if (!active) return;
 
-                if (!settings || settings.success === false) {
-                    throw new Error("Не удалось загрузить оплату");
+                if (!result || result.success !== true) {
+                    throw new Error("Не удалось подготовить оплату");
                 }
 
-                setCapabilities(settings);
-
-                if (
-                    settings.purposes?.[purpose]?.savedCard &&
-                    savedCard
-                ) {
-                    setSelection("saved_card");
-                }
+                setAutoCard(result.autoPaymentCard || null);
+                setReady(true);
             })
             .catch(error => {
                 if (active) {
                     setError(
+                        error?.response?.data?.error ||
                         error.message ||
                         "Не удалось загрузить оплату"
                     );
                 }
-            })
-            .finally(() => {
-                if (active) setLoading(false);
             });
 
         return () => {
             active = false;
         };
-    }, [open, paymentService, purpose, savedCard]);
+    }, [open, paymentService]);
 
-    function choose(mode) {
-        setSelection(mode);
-        setSaveCard(false);
-        setError("");
-    }
+    const formattedAmount = amount == null
+        ? null
+        : Number(amount).toLocaleString("ru-RU") + " ₽";
 
     async function confirm() {
-        if (
-            submitLock.current ||
-            loading ||
-            !capabilities ||
-            !available.card
-        ) {
-            return;
-        }
-
-        if (selection === "saved_card" && !hasCard) {
-            setError("Привязанная карта недоступна");
-            return;
-        }
+        if (submitLock.current || !ready) return;
 
         submitLock.current = true;
-        setSubmitting(true);
+        setLoading(true);
         setError("");
 
         try {
-            const binding =
-                selection === "redirect" &&
-                canSave &&
-                saveCard;
+            const capabilities =
+                await paymentService.getCapabilities();
+
+            if (!capabilities || capabilities.success === false) {
+                throw new Error("Не удалось подготовить оплату");
+            }
 
             await onConfirm({
                 provider: "tbank",
-                paymentMode: binding
-                    ? "redirect_bind"
-                    : selection,
+                paymentMode: capabilities.autoPaymentCard
+                    ? "saved_card"
+                    : "redirect",
                 platform: Capacitor.getPlatform(),
                 nspkBankId: null,
                 savedPaymentMethodId: null,
-                agreementConfirmed: Boolean(binding),
+                agreementConfirmed: false,
             });
         } catch (error) {
             setError(
                 error?.response?.data?.error ||
                 error.message ||
-                "Не удалось начать оплату"
+                "Не удалось выполнить оплату"
             );
         } finally {
             submitLock.current = false;
-            setSubmitting(false);
+            setLoading(false);
         }
     }
 
@@ -142,9 +107,9 @@ export default function UnifiedPaymentSheet({
         <BottomSheet
             open={open}
             onClose={() => {
-                if (!submitting) onClose();
+                if (!loading) onClose();
             }}
-            busy={submitting}
+            busy={loading}
             showCloseButton={false}
             className="cc-unified-payment-panel"
             ariaLabel="Оплата"
@@ -156,7 +121,7 @@ export default function UnifiedPaymentSheet({
                     <button
                         type="button"
                         className="cc-payment-close"
-                        disabled={submitting}
+                        disabled={loading}
                         onClick={onClose}
                         aria-label="Закрыть"
                     >
@@ -175,81 +140,23 @@ export default function UnifiedPaymentSheet({
                         )}
                     </div>
 
-                    {loading && (
-                        <div className="cc-payment-hint">
-                            Загрузка…
+                    <div className="cc-payment-option">
+                        <div>
+                            <strong>
+                                {autoCard
+                                    ? autoCard.mask || "Привязанная карта"
+                                    : ready
+                                        ? "Оплата через Т-Банк"
+                                        : "Подготовка оплаты…"}
+                            </strong>
+
+                            <small>
+                                {autoCard
+                                    ? "Карта для автоматической оплаты"
+                                    : "СБП или карта любого поддерживаемого банка"}
+                            </small>
                         </div>
-                    )}
-
-                    {!loading && capabilities && (
-                        <>
-                            {hasCard && (
-                                <button
-                                    type="button"
-                                    disabled={submitting}
-                                    className={
-                                        "cc-payment-option " +
-                                        (
-                                            selection === "saved_card"
-                                                ? "is-selected"
-                                                : ""
-                                        )
-                                    }
-                                    onClick={() => choose("saved_card")}
-                                >
-                                    <div>
-                                        <strong>
-                                            {savedCard.mask ||
-                                                "Привязанная карта"}
-                                        </strong>
-
-                                        <small>Привязанная карта</small>
-                                    </div>
-
-                                    <span className="cc-payment-radio"/>
-                                </button>
-                            )}
-
-                            {available.card && (
-                                <button
-                                    type="button"
-                                    disabled={submitting}
-                                    className={
-                                        "cc-payment-option " +
-                                        (
-                                            selection === "redirect"
-                                                ? "is-selected"
-                                                : ""
-                                        )
-                                    }
-                                    onClick={() => choose("redirect")}
-                                >
-                                    <div>
-                                        <strong>
-                                            {hasCard
-                                                ? "Другой способ оплаты"
-                                                : "Оплата через банк"}
-                                        </strong>
-
-                                        <small>
-                                            На платёжной странице Т-Банка
-                                        </small>
-                                    </div>
-
-                                    <span className="cc-payment-radio"/>
-                                </button>
-                            )}
-
-                            {canSave &&
-                                selection === "redirect" && (
-                                <CardBindingAgreement
-                                    checked={saveCard}
-                                    onCheckedChange={setSaveCard}
-                                    disabled={submitting}
-                                />
-                            )}
-                        </>
-                    )}
+                    </div>
 
                     {error && (
                         <div
@@ -265,19 +172,16 @@ export default function UnifiedPaymentSheet({
                     <button
                         type="button"
                         className="cc-payment-submit"
-                        disabled={
-                            loading ||
-                            submitting ||
-                            !capabilities ||
-                            !available.card
-                        }
+                        disabled={loading || !ready}
                         onClick={confirm}
                     >
-                        {submitting
-                            ? "Подготовка оплаты…"
+                        {loading
+                            ? "Выполняем оплату…"
+                            : !ready
+                                ? "Подготовка оплаты…"
                             : formattedAmount
-                                ? `Оплатить ${formattedAmount}`
-                                : "Перейти к оплате"}
+                                ? "Оплатить " + formattedAmount
+                                : "Оплатить"}
                     </button>
 
                     <small>

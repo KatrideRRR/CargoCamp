@@ -1,95 +1,43 @@
+import { expect } from "../fixtures/safeTest";
+
 export async function mockUnifiedPaymentMethods(
     page,
     {
-        accounts = [],
-        banks = [],
-        sbp = true,
-        sbpBinding = false,
-        savedSbp = false,
+        autoPaymentCard = null,
     } = {}
 ) {
+    const methods = {
+        card: true,
+        savedCard: true,
+        hostedBankPayment: true,
+        sbp: false,
+        sbpBinding: false,
+        savedSbp: false,
+    };
+
     await page.route(
         "**/api/payment-cards/capabilities",
         async route => {
+            expect(route.request().method()).toBe("GET");
+
             await route.fulfill({
                 status: 200,
-                contentType: "application/json",
-                body: JSON.stringify({
+                json: {
                     success: true,
                     provider: "tbank",
-
-                    methods: {
-                        card: true,
-                        savedCard: true,
-                        sbp,
-                        sbpBinding,
-                        savedSbp,
-                        hostedBankPayment: true,
-                    },
-
+                    autoPaymentCard,
+                    methods,
                     purposes: {
-                        premium: {
-                            card: true,
-                            savedCard: true,
-                            sbp,
-                            sbpBinding,
-                            savedSbp,
-                        },
-
-                        debt: {
-                            card: true,
-                            savedCard: true,
-                            sbp,
-                            sbpBinding,
-                            savedSbp,
-                        },
-
-                        promotion: {
-                            card: true,
-                            savedCard: false,
-                            sbp,
-                            sbpBinding: false,
-                            savedSbp,
-                        },
+                        premium: { ...methods },
+                        debt: { ...methods },
+                        promotion: { ...methods },
+                        commission: { ...methods },
                     },
-
                     autoCommission: {
                         card: true,
                         sbp: false,
                     },
-                }),
-            });
-        }
-    );
-
-    await page.route(
-        "**/api/payment-cards/sbp/accounts",
-        async route => {
-            if (route.request().method() !== "GET") {
-                return route.fallback();
-            }
-
-            await route.fulfill({
-                status: 200,
-                contentType: "application/json",
-                body: JSON.stringify({
-                    success: true,
-                    accounts,
-                }),
-            });
-        }
-    );
-
-    await page.route(
-        "**/api/tbank-payments/sbp/banks?*",
-        async route => {
-            await route.fulfill({
-                status: 200,
-                contentType: "application/json",
-                body: JSON.stringify({
-                    success: true,
-                    banks,
-                }),
+                },
             });
         }
     );
@@ -103,46 +51,28 @@ export function unifiedPaymentDialog(page) {
 
 export async function confirmUnifiedPayment(
     page,
-    { method = "card", cardMask, bankName } = {}
+    { method = "card", cardMask } = {}
 ) {
     const dialog = unifiedPaymentDialog(page);
 
-    await dialog.waitFor({
-        state: "visible",
-    });
+    await expect(dialog).toBeVisible();
 
-    if (method === "card") {
-        await dialog.getByRole("button", {
-            name: /^Банковская карта/,
-        }).click();
+    if (method === "card" || method === "redirect") {
+        await expect(dialog).toContainText(
+            "Оплата через Т-Банк"
+        );
+    } else if (method === "saved_card") {
+        if (cardMask) {
+            await expect(dialog).toContainText(cardMask);
+        }
+    } else {
+        throw new Error(
+            "Unsupported payment mode: " + method
+        );
     }
 
-    if (method === "saved_card") {
-        await dialog.getByRole("button", {
-            name: cardMask instanceof RegExp
-                ? cardMask
-                : cardMask
-                    ? new RegExp(
-                        cardMask.replace(
-                            /[.*+?^${}()|[\]\\]/g,
-                            "\\$&"
-                        )
-                    )
-                    : /Сохранённая карта/,
-        }).click();
-    }
+    const submit = dialog.locator(".cc-payment-submit");
 
-    if (method === "sbp") {
-        await dialog.getByRole("button", {
-            name: /^СБП/,
-        }).click();
-
-        await dialog.getByRole("button", {
-            name: bankName,
-        }).click();
-    }
-
-    await dialog.locator(
-        ".cc-payment-submit"
-    ).click();
+    await expect(submit).toBeEnabled();
+    await submit.click();
 }

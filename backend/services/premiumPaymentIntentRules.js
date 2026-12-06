@@ -238,6 +238,7 @@ function existingPremiumPaymentResponse(intent) {
 
     const common = {
         provider: intent.provider,
+        duration: intent.duration,
         intentId: Number(intent.id),
         paymentId:
             intent.provider_payment_id || null,

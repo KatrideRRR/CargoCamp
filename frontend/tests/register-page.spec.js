@@ -18,7 +18,7 @@ const registerUser = {
 
 const registerToken = createMockJwt(registerUser);
 
-const FRONT_URL = "http://localhost:3000";
+const FRONT_URL = "http://localhost:3100";
 
 function formatPhoneForMask(raw) {
     const digits = String(raw || "").replace(/\D/g, "");

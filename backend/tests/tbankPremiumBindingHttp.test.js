@@ -9,6 +9,10 @@ const {
 } = require("./helpers/loadIsolatedRouter");
 
 const {
+    loadIsolatedService,
+} = require("./helpers/loadIsolatedService");
+
+const {
     getPremiumBindingInitFields,
 } = require("../services/tbankPremiumBindingValidation");
 
@@ -61,6 +65,22 @@ async function setup(t) {
                     req.user = { id: 7 };
                     next();
                 },
+
+            "../services/tbankAutoPaymentCard":
+                loadIsolatedService(
+                    "tbankAutoPaymentCard.js",
+                    {
+                        "../models": {
+                            User: {
+                                async findByPk() {
+                                    assert.fail(
+                                        "Unexpected automatic card charge"
+                                    );
+                                },
+                            },
+                        },
+                    }
+                ),
 
             "../config/tbankClient": {
                 verifyNotificationToken() {
@@ -358,40 +378,18 @@ async function setup(t) {
     };
 }
 
-test("Создаёт Premium с привязкой и сохраняет попытку", async t => {
+test("Premium rejects binding during purchase", async t => {
     const c = await setup(t);
 
-    const result = await c.createPayment();
+    const result = await c.createPayment({
+        paymentMode: "redirect_bind",
+        agreementConfirmed: true,
+    });
 
-    assert.equal(result.status, 200);
-    assert.equal(result.data.success, true);
-
-    assert.equal(
-        c.calls.bank[0].method,
-        "Init"
-    );
-
-    const params =
-        c.calls.bank[0].params;
-
-    assert.equal(params.Amount, 250000);
-    assert.equal(params.CustomerKey, "cargocamp_7");
-    assert.equal(params.Recurrent, "Y");
-    assert.equal(params.PayType, "O");
-
-    assert.equal(c.calls.registered.length, 1);
-
-    assert.deepEqual(
-        c.calls.registered[0],
-        {
-            userId: 7,
-            paymentId: "12345",
-            orderId: params.OrderId,
-            amountKopecks: 250000,
-            bindingGeneration: "1",
-        }
-    );
-
+    assert.equal(result.status, 400);
+    assert.equal(result.data.success, false);
+    assert.equal(c.calls.bank.length, 0);
+    assert.equal(c.calls.registered.length, 0);
     assert.equal(c.calls.applied.length, 0);
 });
 
@@ -436,46 +434,54 @@ test("Обычная оплата не создаёт привязку", async t
     assert.equal(c.calls.registered.length, 0);
 });
 
-test("Поддерживает Premium на 30 дней", async t => {
+test("Premium supports 30 days via hosted payment", async t => {
     const c = await setup(t);
 
     const result = await c.createPayment({
         duration: "30d",
+        paymentMode: "redirect",
+        agreementConfirmed: false,
     });
 
     assert.equal(result.status, 200);
-
-    assert.equal(
-        c.calls.bank[0].params.Amount,
-        900000
-    );
+    assert.equal(result.data.success, true);
+    assert.equal(c.calls.bank[0].params.Amount, 900000);
+    assert.equal(c.calls.registered.length, 0);
 });
 
-test("Отклоняет неподдерживаемый тариф", async t => {
+test("Premium rejects unsupported duration", async t => {
     const c = await setup(t);
 
     const result = await c.createPayment({
         duration: "constructor",
+        paymentMode: "redirect",
+        agreementConfirmed: false,
     });
 
     assert.equal(result.status, 400);
     assert.equal(c.calls.bank.length, 0);
 });
 
-test("Не выдаёт ссылку при ошибке регистрации привязки", async t => {
+test("Premium rejects obsolete direct SBP payment modes", async t => {
     const c = await setup(t);
 
-    c.state.registrationError = true;
+    for (const paymentMode of [
+        "sbp",
+        "sbp_bind",
+        "saved_sbp",
+    ]) {
+        const result = await c.createPayment({
+            paymentMode,
+            agreementConfirmed: false,
+        });
 
-    const result = await c.createPayment();
+        assert.equal(result.status, 400);
+        assert.equal(result.data.success, false);
+        assert.equal(result.data.confirmationUrl, undefined);
+    }
 
-    assert.equal(result.status, 500);
-    assert.equal(result.data.success, false);
-
-    assert.equal(
-        result.data.confirmationUrl,
-        undefined
-    );
+    assert.equal(c.calls.bank.length, 0);
+    assert.equal(c.calls.registered.length, 0);
 });
 
 test("AUTHORIZED передаётся сервису привязки без активации Premium", async t => {

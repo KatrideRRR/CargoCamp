@@ -357,6 +357,7 @@ async function claimDebtPaymentIntent({
                             user.yookassa_payment_method_id
                         )
                         : Boolean(
+                            user.autoCommissionProvider === "tbank" &&
                             user.tbankRebillId &&
                             user.tbankCardId
                         );

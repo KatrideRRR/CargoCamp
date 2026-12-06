@@ -1,6 +1,6 @@
 const { defineConfig, devices } = require("@playwright/test");
 
-const FRONT_URL = "http://localhost:3000";
+const FRONT_URL = "http://localhost:3100";
 
 // Специальный локальный адрес без backend.
 // Любые незамокированные запросы будут блокироваться.
@@ -45,7 +45,7 @@ module.exports = defineConfig({
         reuseExistingServer: false,
 
         env: {
-            PORT: "3000",
+            PORT: "3100",
             BROWSER: "none",
 
             REACT_APP_API_URL: FAKE_API_URL,
@@ -53,6 +53,7 @@ module.exports = defineConfig({
             REACT_APP_SOCKET_URL: FAKE_API_URL,
 
             REACT_APP_E2E_TEST: "1",
+            REACT_APP_YANDEX_API_KEY: "isolated-e2e-key",
 
         },
     },

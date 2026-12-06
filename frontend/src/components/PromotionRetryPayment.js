@@ -147,30 +147,25 @@ export default function PromotionRetryPayment({
                 return;
             }
 
-            const selection =
+            const payment =
                 await chooseUnifiedPayment({
                     purpose: "promotion",
-                        savedCard: profile?.tbankCardBound
-                            ? {
+                        savedCard: profile?.tbankCardBound && profile?.autoCommissionProvider === "tbank" ? {
                                 mask: profile.tbankCardMask,
                             }
                             : null,
+
+                    amount: previous.amountKopecks / 100,
+                    execute: selection =>
+                        prepareUnifiedPayment({
+                            paymentService: unifiedPaymentService,
+                            purpose: "promotion",
+                            selection,
+                            payload: { orderId: order.id },
+                        }),
                 });
 
-            if (!selection) {
-                return;
-            }
-
-            const payment =
-                await prepareUnifiedPayment({
-                    paymentService:
-                        unifiedPaymentService,
-                    purpose: "promotion",
-                    selection,
-                    payload: {
-                        orderId: order.id,
-                    },
-                });
+            if (!payment) return;
 
             if (!payment?.success) {
                 throw new Error(
@@ -191,8 +186,9 @@ export default function PromotionRetryPayment({
                     await updateOrders();
                 } else {
                     setMessage(
-                        "Платёж обрабатывается. " +
-                        "Повторное списание не создаётся."
+                        payment.paymentProcessing === false
+                            ? "Оплата не прошла. Заказ ожидает оплаты."
+                            : "Платёж обрабатывается. Повторное списание не создаётся."
                     );
                 }
 

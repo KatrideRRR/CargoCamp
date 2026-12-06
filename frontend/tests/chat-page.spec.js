@@ -14,7 +14,7 @@ const {
     mockChatSendAfterFailure,
 } = require("./utils/mockChatSend");
 
-const FRONT_URL = "http://localhost:3000";
+const FRONT_URL = "http://localhost:3100";
 
 const testUser = {
     id: 1,

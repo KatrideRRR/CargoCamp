@@ -64,7 +64,11 @@ async function preparePromotionPaymentRetry({ orderId, userId }) {
             );
         }
 
-        return { ready: true, restarted: false };
+        return {
+            ready: true,
+            restarted: false,
+            amountKopecks,
+        };
     }
 
     if (
@@ -247,6 +251,7 @@ async function preparePromotionPaymentRetry({ orderId, userId }) {
         return {
             ready: true,
             restarted: true,
+            amountKopecks,
             previousPaymentId: paymentId,
             previousProvider: intent.provider,
         };
