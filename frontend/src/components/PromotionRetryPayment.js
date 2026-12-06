@@ -150,6 +150,11 @@ export default function PromotionRetryPayment({
             const selection =
                 await chooseUnifiedPayment({
                     purpose: "promotion",
+                        savedCard: profile?.tbankCardBound
+                            ? {
+                                mask: profile.tbankCardMask,
+                            }
+                            : null,
                 });
 
             if (!selection) {

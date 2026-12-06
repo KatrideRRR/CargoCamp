@@ -1011,13 +1011,14 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
             savedPaymentMethodId = null,
         } = req.body || {};
 
-        if (!["redirect", "sbp", "saved_sbp"].includes(paymentMode)) {
+        if (!["redirect", "saved_card", "sbp", "saved_sbp"].includes(paymentMode)) {
             return res.status(400).json({
                 success: false,
                 error: "Недоступный способ оплаты",
             });
         }
 
+        const useSavedCard = paymentMode === "saved_card";
         const useSbp = paymentMode === "sbp";
         const useSavedSbp =
             paymentMode === "saved_sbp";
@@ -1059,6 +1060,16 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
             });
         }
 
+        if (
+            useSavedCard &&
+            (!user.tbankCardId || !user.tbankRebillId)
+        ) {
+            return res.status(400).json({
+                success: false,
+                error: "Нет привязанной карты Т-Банка",
+            });
+        }
+
         const order = await Order.findByPk(orderId);
         if (!order) {
             return res.status(404).json({
@@ -1085,7 +1096,7 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
             orderId: order.id,
             userId,
             provider: "tbank",
-            mode: paymentMode,
+            mode: useSavedCard ? "saved" : paymentMode,
             nspkBankId,
             savedPaymentMethodId,
         });
@@ -1107,6 +1118,12 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
             Amount: amountKopecks,
             OrderId: tbankOrderId,
             Description: description,
+            ...(useSavedCard ? {
+                CustomerKey: customerKey(user.id),
+                OperationInitiatorType: "R",
+                PayType: "O",
+                Language: "ru",
+            } : {}),
             ...(useSbp || useSavedSbp ? {
                     Language: "ru",
                     PayType: "O",
@@ -1138,9 +1155,92 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
             provider: "tbank",
             paymentId: String(payment.PaymentId || ""),
             confirmationUrl:
-                (useSbp || useSavedSbp) ? null : payment.PaymentURL || null,
+                (useSavedCard || useSbp || useSavedSbp) ? null : payment.PaymentURL || null,
             paymentStatus: payment.Status,
         });
+
+        if (useSavedCard) {
+            const paymentId = String(payment.PaymentId || "");
+
+            try {
+                const {
+                    verifyBeforeTbankCharge,
+                } = require(
+                    "../services/tbankChargeVerificationService"
+                );
+
+                await verifyBeforeTbankCharge({
+                    paymentId,
+                    orderId: tbankOrderId,
+                    amountKopecks,
+                });
+
+                const currentUser = await User.findByPk(userId);
+
+                if (
+                    !currentUser ||
+                    !currentUser.tbankRebillId ||
+                    String(currentUser.tbankCardId) !==
+                        String(user.tbankCardId) ||
+                    String(currentUser.tbankRebillId) !==
+                        String(user.tbankRebillId)
+                ) {
+                    throw new Error("Привязанная карта изменилась");
+                }
+
+                await requestTBank("Charge", {
+                    PaymentId: paymentId,
+                    RebillId: currentUser.tbankRebillId,
+                });
+            } catch (error) {
+                console.error(
+                    "Promotion card charge requires reconciliation:",
+                    error?.code || error?.name || "Error"
+                );
+            }
+
+            let result = null;
+
+            try {
+                const {
+                    reconcilePromotionPayment,
+                } = require(
+                    "../services/promotionPaymentReconciliationService"
+                );
+
+                result = await reconcilePromotionPayment({
+                    orderId: Number(orderId),
+                });
+            } catch (error) {
+                console.error(
+                    "Promotion payment verification pending:",
+                    error?.code || error?.name || "Error"
+                );
+            }
+
+            const paid = result?.status === "succeeded";
+
+            const failed = [
+                "REJECTED",
+                "CANCELED",
+                "AUTH_FAIL",
+                "DEADLINE_EXPIRED",
+            ].includes(result?.status);
+
+            return res.json({
+                success: true,
+                provider: "tbank",
+                paymentId,
+                promotionOrderId: Number(orderId),
+                paymentMode: "saved_card",
+                paidBySavedCard: true,
+                paid,
+                paymentProcessing: !paid && !failed,
+                status: result?.status || "UNKNOWN",
+                confirmationUrl: null,
+                requiresSbpLink: false,
+            });
+        }
 
         if (useSavedSbp) {
             const paymentId =

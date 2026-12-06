@@ -71,10 +71,16 @@ function normalizeTbankPaymentSelection({
         );
     }
 
-    if (paymentMode === "sbp_bind") {
+    if (
+        ["sbp_bind", "redirect_bind"].includes(paymentMode)
+    ) {
+        if (provider !== "tbank") {
+            throw fail("Сохранение карты недоступно");
+        }
+
         if (agreementConfirmed !== true) {
             throw fail(
-                "Подтвердите согласие на сохранение счёта"
+                "Подтвердите согласие на сохранение платёжного средства"
             );
         }
     } else if (agreementConfirmed !== false) {

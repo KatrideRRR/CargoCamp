@@ -32,7 +32,7 @@ function getPaymentCapabilities() {
 
             promotion: {
                 card: true,
-                savedCard: false,
+                savedCard: true,
                 sbp: true,
                 sbpBinding: false,
                 savedSbp: true,

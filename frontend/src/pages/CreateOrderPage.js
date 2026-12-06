@@ -1893,6 +1893,11 @@ function CreateOrderForm({ draftUserId }) {
                 const selection =
                     await chooseUnifiedPayment({
                         purpose: "promotion",
+                        savedCard: profile?.tbankCardBound
+                            ? {
+                                mask: profile.tbankCardMask,
+                            }
+                            : null,
                         amount: cleanPromotionTotal,
                     });
 

@@ -1,5 +1,4 @@
 import DebtPaymentSheet from "../components/DebtPaymentSheet";
-import SavedPaymentAccounts from "../components/SavedPaymentAccounts";
 import {
     chooseUnifiedPayment,
 } from "../components/chooseUnifiedPayment";
@@ -495,10 +494,6 @@ const ProfilePage = () => {
 
     // Только для демо-режима
     const [demoCardBound, setDemoCardBound] = useState(false);
-    const [demoCardData, setDemoCardData] = useState({
-        cardType: "Visa",
-        cardLastFour: "1234",
-    });
 
     const getRemainingDays = (expiresAt) => {
         if (!expiresAt) return 0;
@@ -544,42 +539,23 @@ const ProfilePage = () => {
         ? demoCardBound
         : !!paymentMethodId;
 
-    const cardTypeView = CARD_BIND_SCREENSHOT_MODE
-        ? demoCardData.cardType
-        : profile?.cardType;
 
-    const cardLastFourView = CARD_BIND_SCREENSHOT_MODE
-        ? demoCardData.cardLastFour
-        : profile?.cardLastFour;
 
-    const savedPaymentCards = [
-        ...(isCardBound
-            ? [
-                {
-                    id: "yookassa",
-                    title: [
-                        cardTypeView || "Банковская карта",
-                        cardLastFourView
-                            ? `•••• ${cardLastFourView}`
-                            : "",
-                    ]
-                        .filter(Boolean)
-                        .join(" "),
-                },
-            ]
-            : []),
+    const tbankMask = String(
+        profile?.tbankCardMask || ""
+    ).trim();
 
-        ...(profile?.tbankCardBound
-            ? [
-                {
-                    id: "tbank",
-                    title:
-                        profile.tbankCardMask ||
-                        "Сохранённая карта",
-                },
-            ]
-            : []),
-    ];
+    const tbankLastFour =
+        tbankMask.match(/([0-9]{4})$/)?.[1];
+
+    const savedPaymentCards = profile?.tbankCardBound
+        ? [{
+            id: "tbank",
+            title: tbankLastFour
+                ? `•••• ${tbankLastFour}`
+                : "Карта Т-Банка",
+        }]
+        : [];
 
     const premiumAvailableCards =
         getPremiumAvailableCards(savedPaymentCards);
@@ -2129,10 +2105,6 @@ const ProfilePage = () => {
         if (CARD_BIND_SCREENSHOT_MODE) {
             setDemoCardBound(true);
 
-            setDemoCardData({
-                cardType: "Visa",
-                cardLastFour: "1234",
-            });
 
             toast.success("Демо-карта привязана");
             return;
@@ -2569,10 +2541,10 @@ const ProfilePage = () => {
                 >
                     <SettingsRow
                         icon={<CreditCard />}
-                        title="Способы оплаты"
-                        description="Управление способами оплаты"
+                        title="Привязанные карты"
+                        description="Карты и автоматическое списание"
                         value={
-                            isCardBound || profile?.tbankCardBound
+                            profile?.tbankCardBound
                                 ? "Привязаны"
                                 : "Не привязаны"
                         }
@@ -2940,12 +2912,12 @@ const ProfilePage = () => {
                 onClose={closeProfileSheet}
                 title={
                     {
-                        main: "Способы оплаты",
+                        main: "Привязанные карты",
                         bind: "Привязать карту",
                         agreement: "Соглашение",
                         auto: "Автоматическое списание",
                         unbind: "Отвязать карту",
-                    }[cardScreen] || "Способы оплаты"
+                    }[cardScreen] || "Привязанные карты"
                 }
                 busy={
                     cardBinding ||
@@ -3000,16 +2972,9 @@ const ProfilePage = () => {
                                     </div>
                                 ))}
 
-                                <SavedPaymentAccounts
-                                    open={
-                                        activeProfileSheet === "cards" &&
-                                        cardScreen === "main"
-                                    }
-                                />
-
                                 <p className="cc-profile-note">
-                                    Сохранить платёжное средство
-                                    можно при оплате.
+                                    Сохранить новую карту можно
+                                    при оплате покупки.
                                 </p>
 
                                 <div className="cc-profile-payment-card">
