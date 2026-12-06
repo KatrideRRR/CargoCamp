@@ -25,7 +25,11 @@ async function registerPremiumBinding({
     orderId,
     amountKopecks,
     bindingGeneration,
+    bindingSource = "premium",
 }) {
+    if (!["premium", "debt", "promotion"].includes(bindingSource)) {
+        throw new Error("Некорректное назначение привязки");
+    }
     const id = String(paymentId || "");
 
     if (
@@ -95,7 +99,7 @@ async function registerPremiumBinding({
                 VALUES (
                     :paymentId,
                     :userId,
-                    'premium',
+                    :bindingSource,
                     :orderId,
                     :amountKopecks,
                     :bindingGeneration
@@ -108,6 +112,7 @@ async function registerPremiumBinding({
                         orderId,
                         amountKopecks,
                         bindingGeneration,
+                        bindingSource,
                     },
                     transaction,
                 }
@@ -139,7 +144,7 @@ async function processPremiumBindingNotification(
         SELECT *
         FROM tbank_card_bind_attempts
         WHERE payment_id = :paymentId
-          AND binding_source = 'premium'
+          AND binding_source IN ('premium', 'debt', 'promotion')
         LIMIT 1
         `,
         {
@@ -187,7 +192,7 @@ async function processPremiumBindingNotification(
                 SELECT *
                 FROM tbank_card_bind_attempts
                 WHERE payment_id = :paymentId
-                  AND binding_source = 'premium'
+                  AND binding_source IN ('premium', 'debt', 'promotion')
                 FOR UPDATE
                 `,
                 {
@@ -273,6 +278,10 @@ async function processPremiumBindingNotification(
                 ) {
                     await user.update(
                         {
+                            ...(user.autoCommissionProvider === "tbank" &&
+                                String(user.tbankCardId || "") !== cardId
+                                ? { autoCommissionProvider: "none" }
+                                : {}),
                             tbankRebillId: rebillId,
                             tbankCardId: cardId,
                             tbankCardMask: cardMask,

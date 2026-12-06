@@ -188,6 +188,7 @@ async function claimDebtPaymentIntent({
         ![
             "saved_card",
             "redirect",
+            "redirect_bind",
             "sbp",
             "sbp_bind",
             "saved_sbp",
