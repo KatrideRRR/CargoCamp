@@ -180,16 +180,14 @@ for (const mode of [
     });
 }
 
-test("Payment selection: feature flags protect saved accounts", t => {
+test("Payment selection: SBP modes do not depend on obsolete flags", t => {
     const keys = [
         "TBANK_SBP_BINDING_ENABLED",
         "TBANK_SBP_CHARGE_ENABLED",
     ];
 
     const previous = Object.fromEntries(
-        keys.map(
-            key => [key, process.env[key]]
-        )
+        keys.map(key => [key, process.env[key]])
     );
 
     t.after(() => {
@@ -197,53 +195,30 @@ test("Payment selection: feature flags protect saved accounts", t => {
             if (previous[key] === undefined) {
                 delete process.env[key];
             } else {
-                process.env[key] =
-                    previous[key];
+                process.env[key] = previous[key];
             }
         }
     });
 
-    process.env.TBANK_SBP_BINDING_ENABLED =
-        "false";
+    for (const value of [undefined, "false", "true"]) {
+        for (const key of keys) {
+            if (value === undefined) {
+                delete process.env[key];
+            } else {
+                process.env[key] = value;
+            }
+        }
 
-    process.env.TBANK_SBP_CHARGE_ENABLED =
-        "false";
-
-    assert.doesNotThrow(() =>
-        assertTbankPaymentSelectionEnabled({
-            paymentMode: "sbp",
-        })
-    );
-
-    assert.throws(() =>
-        assertTbankPaymentSelectionEnabled({
-            paymentMode: "sbp_bind",
-        }),
-        { httpStatus: 503 }
-    );
-
-    process.env.TBANK_SBP_BINDING_ENABLED =
-        "true";
-
-    assert.doesNotThrow(() =>
-        assertTbankPaymentSelectionEnabled({
-            paymentMode: "sbp_bind",
-        })
-    );
-
-    assert.throws(() =>
-        assertTbankPaymentSelectionEnabled({
-            paymentMode: "saved_sbp",
-        }),
-        { httpStatus: 503 }
-    );
-
-    process.env.TBANK_SBP_CHARGE_ENABLED =
-        "true";
-
-    assert.doesNotThrow(() =>
-        assertTbankPaymentSelectionEnabled({
-            paymentMode: "saved_sbp",
-        })
-    );
+        for (const paymentMode of [
+            "sbp",
+            "sbp_bind",
+            "saved_sbp",
+        ]) {
+            assert.doesNotThrow(() =>
+                assertTbankPaymentSelectionEnabled({
+                    paymentMode,
+                })
+            );
+        }
+    }
 });

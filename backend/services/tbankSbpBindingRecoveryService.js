@@ -18,14 +18,6 @@ let recoveryInProgress = false;
 async function recoverPendingSbpBindings({
     limit = 20,
 } = {}) {
-    if (
-        process.env.TBANK_SBP_BINDING_ENABLED !== "true"
-    ) {
-        return {
-            skipped: true,
-            reason: "disabled",
-        };
-    }
 
     if (recoveryInProgress) {
         return {
@@ -145,11 +137,6 @@ async function recoverPendingSbpBindings({
         };
 
         for (const row of rows) {
-            if (
-                process.env.TBANK_SBP_BINDING_ENABLED !== "true"
-            ) {
-                break;
-            }
 
             try {
                 if (

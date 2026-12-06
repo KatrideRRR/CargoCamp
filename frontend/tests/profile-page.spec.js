@@ -1,3 +1,9 @@
+import {
+    mockUnifiedPaymentMethods,
+    unifiedPaymentDialog,
+    confirmUnifiedPayment,
+} from "./helpers/unifiedPaymentMocks";
+
 import { test, expect } from "./fixtures/safeTest";
 
 import {
@@ -117,6 +123,46 @@ async function setupProfileMocks(page, options = {}) {
             benefits: [],
         },
     } = options;
+
+    await mockUnifiedPaymentMethods(page);
+
+    await page.route(
+        "**/api/payments/debt/intent/active",
+        async route => {
+            expect(route.request().method()).toBe("GET");
+
+            await route.fulfill({
+                json: {
+                    success: true,
+                    intent: null,
+                },
+            });
+        }
+    );
+
+    await page.route(
+        "**/api/tbank-payments/debt/intent/create",
+        async route => {
+            expect(route.request().method()).toBe("POST");
+
+            const body = route.request().postDataJSON();
+
+            expect(body.paymentMode).toBe("redirect");
+            expect(body.expectedAmountKopecks).toBe(debt);
+
+            await route.fulfill({
+                json: {
+                    ...debtBody,
+                    intentId: 9001,
+                    provider: "tbank",
+                    paymentMode: "redirect",
+                    paymentStatus: "pending",
+                    paymentProcessing: true,
+                    paid: false,
+                },
+            });
+        }
+    );
 
     await mockOrderAssets(page);
     await mockAnonymousRefresh(page);
@@ -282,7 +328,7 @@ async function setupProfileMocks(page, options = {}) {
         await route.fulfill({
             status: profileStatus,
             contentType: "application/json",
-            body: JSON.stringify(profileBody),
+            body: JSON.stringify({ ...profileBody, debt }),
         });
     });
 
@@ -1156,8 +1202,8 @@ test.describe("ProfilePage", () => {
         async ({ page }) => {
             const dialog = await openProfileSheet(
                 page,
-                /^Банковские карты/,
-                "Банковские карты"
+                /^Способы оплаты/,
+                "Способы оплаты"
             );
 
             await expect(dialog)
@@ -1184,8 +1230,8 @@ test.describe("ProfilePage", () => {
 
             const dialog = await openProfileSheet(
                 page,
-                /^Банковские карты/,
-                "Банковские карты"
+                /^Способы оплаты/,
+                "Способы оплаты"
             );
 
             await expect(dialog)
@@ -1197,7 +1243,11 @@ test.describe("ProfilePage", () => {
                 dialog.getByRole("button", {
                     name: /Привязать карту/,
                 })
-            ).toBeVisible();
+            ).toHaveCount(0);
+
+            await expect(dialog).toContainText(
+                "Сохранить платёжное средство"
+            );
         }
     );
 
@@ -1219,8 +1269,8 @@ test.describe("ProfilePage", () => {
 
             const dialog = await openProfileSheet(
                 page,
-                /^Банковские карты/,
-                "Банковские карты"
+                /^Способы оплаты/,
+                "Способы оплаты"
             );
 
             await dialog.getByRole("button", {
@@ -1246,7 +1296,7 @@ test.describe("ProfilePage", () => {
 
             await expect(
                 page.getByRole("dialog", {
-                    name: "Банковские карты",
+                    name: "Способы оплаты",
                     exact: true,
                 })
             ).toBeVisible();
@@ -1285,8 +1335,8 @@ test.describe("ProfilePage", () => {
 
             const dialog = await openProfileSheet(
                 page,
-                /^Банковские карты/,
-                "Банковские карты"
+                /^Способы оплаты/,
+                "Способы оплаты"
             );
 
             await dialog.getByRole("button", {
@@ -1309,7 +1359,7 @@ test.describe("ProfilePage", () => {
             const updatedDialog = page.getByRole(
                 "dialog",
                 {
-                    name: "Банковские карты",
+                    name: "Способы оплаты",
                     exact: true,
                 }
             );
@@ -1331,15 +1381,15 @@ test.describe("ProfilePage", () => {
             const dialog = await openProfileSheet(
                 page,
                 /^Задолженность/,
-                "Задолженность"
+                "Оплата задолженности"
             );
 
             await expect(dialog)
-                .toContainText("250.00 ₽");
+                .toContainText(/250(?:[.,]00)?\s*₽/);
 
             await expect(
                 dialog.getByRole("button", {
-                    name: "Оплатить задолженность",
+                    name: "Оплатить",
                     exact: true,
                 })
             ).toBeVisible();
@@ -1352,7 +1402,7 @@ test.describe("ProfilePage", () => {
             const dialog = await openProfileSheet(
                 page,
                 /^Задолженность/,
-                "Задолженность"
+                "Оплата задолженности"
             );
 
             await expect(dialog)
@@ -1360,7 +1410,7 @@ test.describe("ProfilePage", () => {
 
             await expect(
                 dialog.getByRole("button", {
-                    name: "Оплатить задолженность",
+                    name: "Оплатить",
                 })
             ).toHaveCount(0);
 
@@ -1383,12 +1433,14 @@ test.describe("ProfilePage", () => {
         const paymentsCard = await openProfileSheet(
             page,
             /^Задолженность/,
-            "Задолженность"
+            "Оплата задолженности"
         );
 
         await paymentsCard
-            .getByRole("button", { name: "Оплатить задолженность" })
+            .getByRole("button", { name: "Оплатить" })
             .click();
+
+        await confirmUnifiedPayment(page);
 
         await expect
             .poll(() => paymentNavigation.getOpenedUrl(), {
@@ -1489,36 +1541,29 @@ test.describe("ProfilePage", () => {
                 name: /На 7 дней/,
             }).click();
 
-            const paymentDialog = page.getByRole(
-                "dialog",
-                {
-                    name: "Оплата Premium",
-                    exact: true,
-                }
-            );
+            const paymentDialog =
+                unifiedPaymentDialog(page);
 
             await expect(paymentDialog)
                 .toContainText("2 500 ₽");
 
             await expect(paymentDialog)
-                .toContainText("•••• 1234");
+                .toContainText("Банковская карта");
+
+            await expect(
+                paymentDialog.locator(".cc-payment-submit")
+            ).toBeEnabled();
 
             expect(paymentCalls).toBe(0);
         }
     );
 
-    for (const provider of [
-        {
-            name: "ЮKassa",
-            endpoint: "**/api/payments/premium/create",
-        },
-        {
-            name: "Т-Банк",
-            endpoint: "**/api/tbank-payments/premium/create",
-        },
+    for (const plan of [
+        { duration: "7d", label: /На 7 дней/ },
+        { duration: "30d", label: /На 30 дней/ },
     ]) {
         test(
-            `оплачивает Premium без привязки через ${provider.name}`,
+            `оплачивает Premium ${plan.duration} без привязки через Т-Банк`,
             async ({ page }) => {
                 await openProfilePage(page, {
                     profileBody: profileWithoutCard,
@@ -1528,18 +1573,32 @@ test.describe("ProfilePage", () => {
                     await mockPaymentNavigation(page);
 
                 let submittedBody = null;
+                let paymentCalls = 0;
+                let oldProviderCalls = 0;
 
                 await page.route(
-                    provider.endpoint,
-                    async (route) => {
+                    "**/api/payments/premium/create",
+                    async route => {
+                        oldProviderCalls += 1;
+
+                        await route.fulfill({
+                            status: 409,
+                            json: { success: false },
+                        });
+                    }
+                );
+
+                await page.route(
+                    "**/api/tbank-payments/premium/create",
+                    async route => {
+                        paymentCalls += 1;
+
                         submittedBody =
-                            route.request()
-                                .postDataJSON();
+                            route.request().postDataJSON();
 
                         await route.fulfill({
                             json: {
                                 success: true,
-
                                 confirmationUrl:
                                     "https://payment.example.test/premium",
                             },
@@ -1547,60 +1606,41 @@ test.describe("ProfilePage", () => {
                     }
                 );
 
-                const dialog =
-                    await openProfileSheet(
-                        page,
-                        /^CargoCamp Premium/,
-                        "CargoCamp Premium"
-                    );
+                const dialog = await openProfileSheet(
+                    page,
+                    /^CargoCamp Premium/,
+                    "CargoCamp Premium"
+                );
 
                 await dialog.getByRole("button", {
-                    name: /На 7 дней/,
+                    name: plan.label,
                 }).click();
 
-                await page.getByRole("dialog", {
-                    name: "Оплата Premium",
-                    exact: true,
-                }).getByRole("button", {
-                    name: "Оплатить без привязки",
-                    exact: true,
-                }).click();
+                expect(paymentCalls).toBe(0);
 
-                const providerDialog =
-                    page.getByRole("dialog", {
-                        name: "Способ оплаты",
-                        exact: true,
-                    });
-
-                await providerDialog
-                    .getByRole("button", {
-                        name: new RegExp(
-                            provider.name
-                        ),
-                    }).click();
-
-                await providerDialog
-                    .getByRole("button", {
-                        name: "Оплатить 2 500 ₽",
-                        exact: true,
-                    }).click();
+                await confirmUnifiedPayment(page);
 
                 await expect.poll(
                     () => submittedBody
-                ).toEqual({
-                    duration: "7d",
-                    paymentMode: "redirect",
-                    agreementConfirmed: false,
-                    requestKey: expect.stringMatching(
-                        /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
-                    ),
-                });
+                ).toEqual(
+                    expect.objectContaining({
+                        duration: plan.duration,
+                        paymentMode: "redirect",
+                        agreementConfirmed: false,
+                        requestKey: expect.stringMatching(
+                            /^[a-f0-9-]{36}$/i
+                        ),
+                    })
+                );
 
                 await expect.poll(
                     () => navigation.getOpenedUrl()
                 ).toBe(
                     "https://payment.example.test/premium"
                 );
+
+                expect(paymentCalls).toBe(1);
+                expect(oldProviderCalls).toBe(0);
             }
         );
     }
@@ -3363,8 +3403,8 @@ test.describe("ProfilePage", () => {
                     const dialog =
                         await openProfileSheet(
                             page,
-                            /^Банковские карты/,
-                            "Банковские карты"
+                            /^Способы оплаты/,
+                            "Способы оплаты"
                         );
 
                     const dialogOverflow =

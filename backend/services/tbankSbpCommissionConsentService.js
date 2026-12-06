@@ -69,12 +69,7 @@ async function getSbpCommissionConsent(userId) {
         consentAt:
             row ? row.consent_at : null,
         available:
-            process.env.TBANK_SBP_AUTO_COMMISSION_ENABLED
-                === "true" &&
-            process.env.TBANK_SBP_BINDING_ENABLED
-                === "true" &&
-            process.env.TBANK_SBP_CHARGE_ENABLED
-                === "true",
+            true,
     };
 }
 
@@ -101,16 +96,6 @@ async function setSbpCommissionConsent({
             );
         }
 
-        if (
-            process.env.TBANK_SBP_AUTO_COMMISSION_ENABLED !== "true" ||
-            process.env.TBANK_SBP_BINDING_ENABLED !== "true" ||
-            process.env.TBANK_SBP_CHARGE_ENABLED !== "true"
-        ) {
-            throw fail(
-                "Автосписание через СБП пока недоступно",
-                503
-            );
-        }
     }
 
     return sequelize.transaction(

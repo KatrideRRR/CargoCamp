@@ -1064,7 +1064,7 @@ async function withSbpBindingEnabled(
     }
 }
 
-test("Premium SBP binding: disabled by default", async () => {
+test("Premium SBP binding: available without feature flag", async () => {
     await withSbpBindingEnabled(false, async () => {
         const { app, calls } = setupPremiumCreate({
             paymentMode: "sbp_bind",
@@ -1076,8 +1076,8 @@ test("Premium SBP binding: disabled by default", async () => {
             { body: validPremiumSbpBinding }
         );
 
-        assert.equal(result.status, 503);
-        assert.equal(calls.length, 0);
+        assert.equal(result.status, 200);
+        assert.ok(calls.length > 0);
     });
 });
 
@@ -1404,7 +1404,7 @@ async function withSavedSbpEnabled(
     }
 }
 
-test("Premium saved SBP: disabled feature", async () => {
+test("Premium saved SBP: available without feature flag", async () => {
     await withSavedSbpEnabled(false, async () => {
         const { app, calls } = setupPremiumCreate({
             paymentMode: "saved_sbp",
@@ -1416,8 +1416,8 @@ test("Premium saved SBP: disabled feature", async () => {
             { body: validSavedSbpPurchase }
         );
 
-        assert.equal(result.status, 503);
-        assert.equal(calls.length, 0);
+        assert.equal(result.status, 200);
+        assert.ok(calls.length > 0);
     });
 });
 

@@ -32,14 +32,6 @@ async function createPromotionSbpLink({
     orderId,
     platform = "web",
 } = {}) {
-    if (
-        process.env.TBANK_PROMOTION_SBP_ENABLED !== "true"
-    ) {
-        throw fail(
-            "Оплата через СБП пока недоступна",
-            503
-        );
-    }
 
     const uid = Number(userId);
     const id = Number(orderId);

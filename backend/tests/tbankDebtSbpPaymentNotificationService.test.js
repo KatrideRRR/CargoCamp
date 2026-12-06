@@ -144,7 +144,6 @@ test("Debt SBP notification: registers confirmed binding", async t => {
 });
 
 for (const options of [
-    { disabled: true },
     { notFound: true },
     { intent: { payment_mode: "sbp" } },
     { notification: { RequestKey: null } },
@@ -198,3 +197,18 @@ for (const options of [
         }
     );
 }
+
+test("Debt SBP notification: obsolete flag does not prevent confirmed binding", async t => {
+    const { run, calls } = setup(t, {
+        disabled: true,
+    });
+
+    assert.equal((await run()).handled, true);
+
+    assert.deepEqual(calls[1].params, {
+        userId: 1,
+        paymentIntentId: 101,
+        paymentId: "12345",
+        requestKey: KEY,
+    });
+});

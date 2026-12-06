@@ -105,7 +105,7 @@ function assertTbankPaymentSelectionEnabled({
     if (
         ["sbp_bind", "saved_sbp"]
             .includes(paymentMode) &&
-        process.env.TBANK_SBP_BINDING_ENABLED !== "true"
+        false
     ) {
         throw fail(
             "Сохранённые банковские счета пока недоступны",
@@ -115,7 +115,7 @@ function assertTbankPaymentSelectionEnabled({
 
     if (
         paymentMode === "saved_sbp" &&
-        process.env.TBANK_SBP_CHARGE_ENABLED !== "true"
+        false
     ) {
         throw fail(
             "Оплата сохранённым счётом пока недоступна",

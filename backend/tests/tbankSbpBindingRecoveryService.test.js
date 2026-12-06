@@ -124,7 +124,7 @@ function setup(t, options = {}) {
     return { service, calls };
 }
 
-test("SBP recovery worker: disabled by default policy", async t => {
+test("SBP recovery worker: runs regardless of obsolete flag", async t => {
     const { service, calls } = setup(t, {
         disabled: true,
     });
@@ -132,12 +132,21 @@ test("SBP recovery worker: disabled by default policy", async t => {
     assert.deepEqual(
         await service.recoverPendingSbpBindings(),
         {
-            skipped: true,
-            reason: "disabled",
+            skipped: false,
+            selected: 2,
+            checked: 2,
+            saved: 2,
+            waiting: 0,
+            failed: 0,
         }
     );
 
-    assert.equal(calls.length, 0);
+    assert.equal(
+        calls.filter(
+            item => item.method === "recover"
+        ).length,
+        2
+    );
 });
 
 test("SBP recovery worker: processes selected bindings", async t => {

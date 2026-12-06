@@ -1,4 +1,9 @@
 import {
+    mockUnifiedPaymentMethods,
+    unifiedPaymentDialog,
+} from "./helpers/unifiedPaymentMocks";
+
+import {
     test,
     expect,
 } from "./fixtures/safeTest";
@@ -47,6 +52,8 @@ const profile = {
 async function setupProfile(page) {
     const state = {
         bindCalls: 0,
+        paymentBodies: [],
+        standaloneBindCalls: 0,
         paymentUrl: null,
         bindStatus: 200,
     };
@@ -67,6 +74,32 @@ async function setupProfile(page) {
                     orders: [],
                     notifications: [],
                 },
+            });
+        }
+    );
+
+    await mockUnifiedPaymentMethods(page);
+
+    await page.route(
+        "**/api/payments/premium/intent/active",
+        async route => {
+            await route.fulfill({
+                json: {
+                    success: true,
+                    intent: null,
+                },
+            });
+        }
+    );
+
+    await page.route(
+        "**/api/payments/card/bind/create",
+        async route => {
+            state.standaloneBindCalls += 1;
+
+            await route.fulfill({
+                status: 409,
+                json: { success: false },
             });
         }
     );
@@ -142,9 +175,13 @@ async function setupProfile(page) {
     );
 
     await page.route(
-        "**/api/payments/card/bind/create",
+        "**/api/tbank-payments/premium/create",
         async (route) => {
             state.bindCalls += 1;
+
+            state.paymentBodies.push(
+                route.request().postDataJSON()
+            );
 
             if (state.bindStatus !== 200) {
                 await route.fulfill({
@@ -164,7 +201,7 @@ async function setupProfile(page) {
                     success: true,
 
                     confirmationUrl:
-                        "https://payment.example.test/bind-card",
+                        "https://payment.example.test/premium",
                 },
             });
         }
@@ -207,71 +244,44 @@ async function setupProfile(page) {
 }
 
 async function openAgreement(page) {
-    await page.getByRole("button", {
-        name: /^Банковские карты/,
+    const plans = page.getByRole("dialog", {
+        name: "CargoCamp Premium",
+        exact: true,
+    });
+
+    if (!(await plans.isVisible())) {
+        await page.getByRole("button", {
+            name: /^CargoCamp Premium/,
+        }).click();
+    }
+
+    await plans.getByRole("button", {
+        name: /На 7 дней/,
     }).click();
 
-    const cards = page.getByRole(
-        "dialog",
-        {
-            name: "Банковские карты",
-            exact: true,
-        }
-    );
+    const dialog = unifiedPaymentDialog(page);
 
-    await cards.getByRole("button", {
-        name: /Привязать карту/,
-    }).click();
+    await expect(dialog).toBeVisible();
 
-    const providers = page.getByRole(
-        "dialog",
-        {
-            name: "Привязать карту",
-            exact: true,
-        }
-    );
+    await expect(
+        dialog.locator(".cc-card-agreement")
+    ).toBeVisible();
 
-    await providers.getByRole("button", {
-        name: /^ЮKassa/,
-    }).click();
-
-    const agreement = page.getByRole(
-        "dialog",
-        {
-            name: "Соглашение",
-            exact: true,
-        }
-    );
-
-    await expect(agreement)
-        .toBeVisible();
-
-    return agreement;
+    return dialog;
 }
 
 function getAgreementCheckbox(dialog) {
-    return dialog.getByRole(
-        "checkbox",
-        {
-            name:
-                /Я согласен с условиями списания средств/,
-        }
-    );
+    return dialog.getByRole("checkbox", {
+        name: /Я согласен с условиями списания средств/,
+    });
 }
 
 function getSubmitButton(dialog) {
-    return dialog.getByRole(
-        "button",
-        {
-            name:
-                "Подтвердить и привязать карту",
-            exact: true,
-        }
-    );
+    return dialog.locator(".cc-payment-submit");
 }
 
 test.describe(
-    "Соглашение о привязке карты",
+    "Согласие на сохранение карты при оплате",
     () => {
         let state;
 
@@ -279,297 +289,204 @@ test.describe(
             state = await setupProfile(page);
         });
 
-        test(
-            "соглашение не открывается автоматически",
-            async ({ page }) => {
-                await expect(
-                    page.getByRole("dialog", {
-                        name: "Соглашение",
-                        exact: true,
-                    })
-                ).toHaveCount(0);
+        test("соглашение не открывается автоматически", async ({ page }) => {
+            await expect(
+                unifiedPaymentDialog(page)
+            ).toHaveCount(0);
 
-                expect(state.bindCalls)
-                    .toBe(0);
+            expect(state.bindCalls).toBe(0);
+        });
+
+        test("открывает соглашение внутри платёжной шторки", async ({ page }) => {
+            const dialog = await openAgreement(page);
+
+            await expect(dialog).toBeVisible();
+
+            await expect(
+                dialog.locator(".cc-card-agreement")
+            ).toHaveCount(1);
+
+            await expect(
+                page.locator(".agreement-overlay")
+            ).toHaveCount(0);
+        });
+
+        test("показывает условия списания средств", async ({ page }) => {
+            const dialog = await openAgreement(page);
+
+            for (const text of [
+                "Назначение платежа",
+                "Оплата работ исполнителей онлайн не принимается",
+                "200 ₽",
+                "50 ₽ / 100 ₽ / 150 ₽",
+                "2500 ₽",
+                "9000 ₽",
+                "partner@cargocamp.ru",
+            ]) {
+                await expect(dialog).toContainText(text);
             }
-        );
+        });
 
-        test(
-            "открывает соглашение внутри шторки банковских карт",
-            async ({ page }) => {
-                const dialog =
-                    await openAgreement(page);
+        test("без согласия выполняется только разовая оплата", async ({ page }) => {
+            const dialog = await openAgreement(page);
 
-                await expect(dialog)
-                    .toBeVisible();
+            await expect(
+                getAgreementCheckbox(dialog)
+            ).not.toBeChecked();
 
-                await expect(
-                    page.getByRole("dialog")
-                ).toHaveCount(1);
+            expect(state.bindCalls).toBe(0);
 
-                await expect(
-                    page.locator(
-                        ".agreement-overlay"
-                    )
-                ).toHaveCount(0);
-            }
-        );
+            await getSubmitButton(dialog).click();
 
-        test(
-            "показывает условия списания средств",
-            async ({ page }) => {
-                const dialog =
-                    await openAgreement(page);
+            await expect.poll(
+                () => state.paymentBodies.length
+            ).toBe(1);
 
-                for (const text of [
-                    "Назначение платежа",
+            expect(state.paymentBodies[0]).toEqual(
+                expect.objectContaining({
+                    paymentMode: "redirect",
+                    agreementConfirmed: false,
+                })
+            );
 
-                    "Оплата работ исполнителей онлайн не принимается",
+            expect(state.standaloneBindCalls).toBe(0);
+        });
 
-                    "200 ₽",
+        test("согласие добровольное и не инициирует списание", async ({ page }) => {
+            const dialog = await openAgreement(page);
+            const checkbox = getAgreementCheckbox(dialog);
 
-                    "50 ₽ / 100 ₽ / 150 ₽",
+            await checkbox.check();
+            await expect(checkbox).toBeChecked();
 
-                    "2500 ₽",
+            expect(state.bindCalls).toBe(0);
 
-                    "9000 ₽",
+            await checkbox.uncheck();
+            await expect(checkbox).not.toBeChecked();
 
-                    "partner@cargocamp.ru",
-                ]) {
-                    await expect(dialog)
-                        .toContainText(text);
-                }
-            }
-        );
+            expect(state.bindCalls).toBe(0);
+        });
 
-        test(
-            "без согласия нельзя начать привязку",
-            async ({ page }) => {
-                const dialog =
-                    await openAgreement(page);
+        test("отказ от сохранения карты не инициирует привязку", async ({ page }) => {
+            const dialog = await openAgreement(page);
 
-                await expect(
-                    getAgreementCheckbox(dialog)
-                ).not.toBeChecked();
+            await getAgreementCheckbox(dialog).check();
+            await getAgreementCheckbox(dialog).uncheck();
 
-                await expect(
-                    getSubmitButton(dialog)
-                ).toBeDisabled();
+            await getSubmitButton(dialog).click();
 
-                expect(state.bindCalls)
-                    .toBe(0);
-            }
-        );
+            await expect.poll(
+                () => state.bindCalls
+            ).toBe(1);
 
-        test(
-            "согласие включает кнопку подтверждения",
-            async ({ page }) => {
-                const dialog =
-                    await openAgreement(page);
+            expect(state.paymentBodies[0].paymentMode)
+                .toBe("redirect");
 
-                await getAgreementCheckbox(
-                    dialog
-                ).check();
+            expect(state.paymentBodies[0].agreementConfirmed)
+                .toBe(false);
 
-                await expect(
-                    getSubmitButton(dialog)
-                ).toBeEnabled();
+            expect(state.standaloneBindCalls).toBe(0);
+        });
 
-                await getAgreementCheckbox(
-                    dialog
-                ).uncheck();
+        test("закрытие шторки сбрасывает согласие", async ({ page }) => {
+            let dialog = await openAgreement(page);
 
-                await expect(
-                    getSubmitButton(dialog)
-                ).toBeDisabled();
-            }
-        );
+            await getAgreementCheckbox(dialog).check();
 
-        test(
-            "возврат назад не инициирует привязку",
-            async ({ page }) => {
-                const dialog =
-                    await openAgreement(page);
+            await dialog.getByRole("button", {
+                name: "Закрыть",
+                exact: true,
+            }).click();
 
-                await getAgreementCheckbox(
-                    dialog
-                ).check();
+            await expect(dialog).not.toBeVisible();
 
-                await dialog.getByRole(
-                    "button",
-                    {
-                        name: "Назад",
-                        exact: true,
-                    }
-                ).click();
+            dialog = await openAgreement(page);
 
-                const providers =
-                    page.getByRole("dialog", {
-                        name: "Привязать карту",
-                        exact: true,
-                    });
+            await expect(
+                getAgreementCheckbox(dialog)
+            ).not.toBeChecked();
 
-                await expect(providers)
-                    .toBeVisible();
+            expect(state.bindCalls).toBe(0);
+        });
 
-                expect(state.bindCalls)
-                    .toBe(0);
+        test("клик внутри соглашения не закрывает шторку", async ({ page }) => {
+            const dialog = await openAgreement(page);
 
-                await providers.getByRole(
-                    "button",
-                    {
-                        name: /^ЮKassa/,
-                    }
-                ).click();
+            await dialog.getByText(
+                /Назначение платежа/
+            ).first().click();
 
-                const reopened =
-                    page.getByRole("dialog", {
-                        name: "Соглашение",
-                        exact: true,
-                    });
+            await expect(dialog).toBeVisible();
 
-                await expect(
-                    getAgreementCheckbox(
-                        reopened
-                    )
-                ).not.toBeChecked();
+            expect(state.bindCalls).toBe(0);
+        });
 
-                await expect(
-                    getSubmitButton(reopened)
-                ).toBeDisabled();
-            }
-        );
+        test("закрытие через затемнение не создаёт платёж", async ({ page }) => {
+            const dialog = await openAgreement(page);
 
-        test(
-            "закрытие шторки сбрасывает согласие",
-            async ({ page }) => {
-                let dialog =
-                    await openAgreement(page);
+            await getAgreementCheckbox(dialog).check();
 
-                await getAgreementCheckbox(
-                    dialog
-                ).check();
-
-                await dialog.getByRole(
-                    "button",
-                    {
-                        name: "Закрыть",
-                        exact: true,
-                    }
-                ).click();
-
-                await expect(dialog)
-                    .not.toBeVisible();
-
-                dialog =
-                    await openAgreement(page);
-
-                await expect(
-                    getAgreementCheckbox(dialog)
-                ).not.toBeChecked();
-
-                expect(state.bindCalls)
-                    .toBe(0);
-            }
-        );
-
-        test(
-            "клик внутри соглашения не закрывает шторку",
-            async ({ page }) => {
-                const dialog =
-                    await openAgreement(page);
-
-                await dialog.getByText(
-                    /Назначение платежа/
-                ).first().click();
-
-                await expect(dialog)
-                    .toBeVisible();
-
-                expect(state.bindCalls)
-                    .toBe(0);
-            }
-        );
-
-        test(
-            "закрывается по нажатию на затемнение",
-            async ({ page }) => {
-                const dialog =
-                    await openAgreement(page);
-
-                await page.locator(
-                    ".cc-sheet-overlay"
-                ).click({
-                    position: {
-                        x: 5,
-                        y: 5,
-                    },
+            await page.locator(".cc-sheet-overlay")
+                .filter({
+                    has: page.locator(".cc-payment-sheet"),
+                })
+                .click({
+                    position: { x: 5, y: 5 },
                 });
 
-                await expect(dialog)
-                    .not.toBeVisible();
+            await expect(dialog).not.toBeVisible();
 
-                expect(state.bindCalls)
-                    .toBe(0);
-            }
-        );
+            expect(state.bindCalls).toBe(0);
+        });
 
-        test(
-            "после подтверждения создаёт привязку и открывает платёжную страницу",
-            async ({ page }) => {
-                const dialog =
-                    await openAgreement(page);
+        test("после согласия создаёт покупку с сохранением карты", async ({ page }) => {
+            const dialog = await openAgreement(page);
 
-                await getAgreementCheckbox(
-                    dialog
-                ).check();
+            await getAgreementCheckbox(dialog).check();
+            await getSubmitButton(dialog).click();
 
-                await getSubmitButton(
-                    dialog
-                ).click();
+            await expect.poll(
+                () => state.bindCalls
+            ).toBe(1);
 
-                await expect.poll(
-                    () => state.bindCalls
-                ).toBe(1);
+            expect(state.paymentBodies[0]).toEqual(
+                expect.objectContaining({
+                    duration: "7d",
+                    paymentMode: "redirect_bind",
+                    agreementConfirmed: true,
+                })
+            );
 
-                await expect.poll(
-                    () => state.paymentUrl
-                ).toBe(
-                    "https://payment.example.test/bind-card"
-                );
-            }
-        );
+            await expect.poll(
+                () => state.paymentUrl
+            ).toBe(
+                "https://payment.example.test/premium"
+            );
 
-        test(
-            "при ошибке привязки оставляет возможность повторить",
-            async ({ page }) => {
-                state.bindStatus = 503;
+            expect(state.standaloneBindCalls).toBe(0);
+        });
 
-                const dialog =
-                    await openAgreement(page);
+        test("при ошибке банка не повторяет списание автоматически", async ({ page }) => {
+            state.bindStatus = 503;
 
-                await getAgreementCheckbox(
-                    dialog
-                ).check();
+            const dialog = await openAgreement(page);
 
-                await getSubmitButton(
-                    dialog
-                ).click();
+            await getAgreementCheckbox(dialog).check();
+            await getSubmitButton(dialog).click();
 
-                await expect.poll(
-                    () => state.bindCalls
-                ).toBe(1);
+            await expect.poll(
+                () => state.bindCalls
+            ).toBe(1);
 
-                await expect(dialog)
-                    .toBeVisible();
+            await expect(
+                page.getByText(
+                    /Не удалось проверить оплату/
+                ).first()
+            ).toBeVisible();
 
-                await expect(
-                    getSubmitButton(dialog)
-                ).toBeEnabled();
-
-                expect(state.paymentUrl)
-                    .toBeNull();
-            }
-        );
+            expect(state.paymentUrl).toBeNull();
+            expect(state.bindCalls).toBe(1);
+            expect(state.standaloneBindCalls).toBe(0);
+        });
     }
 );

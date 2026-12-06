@@ -31,19 +31,6 @@ function fail(message, httpStatus = 409) {
     );
 }
 
-function assertEnabled() {
-    if (
-        process.env.TBANK_PROMOTION_SBP_ENABLED !== "true" ||
-        process.env.TBANK_SBP_BINDING_ENABLED !== "true" ||
-        process.env.TBANK_SBP_CHARGE_ENABLED !== "true"
-    ) {
-        throw fail(
-            "Оплата сохранённым счётом пока недоступна",
-            503
-        );
-    }
-}
-
 async function lockPayment({
     userId,
     orderId,
@@ -161,7 +148,6 @@ async function chargePromotionSavedSbp({
     orderId,
     paymentId,
 } = {}) {
-    assertEnabled();
 
     userId = Number(userId);
     orderId = Number(orderId);
@@ -231,7 +217,6 @@ async function chargePromotionSavedSbp({
 
     return sequelize.transaction(
         async transaction => {
-            assertEnabled();
 
             const intent = await lockPayment({
                 userId,

@@ -528,11 +528,6 @@ const SBP_BINDING_RECOVERY_INTERVAL =
     60 * 1000;
 
 async function runSbpBindingRecovery() {
-    if (
-        process.env.TBANK_SBP_BINDING_ENABLED !== "true"
-    ) {
-        return;
-    }
 
     try {
         const {

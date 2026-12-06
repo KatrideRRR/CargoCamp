@@ -146,10 +146,14 @@ export async function prepareUnifiedPayment({
         });
 
     if (result?.success === false) {
-        throw new Error(
+        const error = new Error(
             result.error ||
             "Не удалось создать платёж"
         );
+
+        error.paymentRejected = true;
+
+        throw error;
     }
 
     if (!result.requiresSbpLink) {

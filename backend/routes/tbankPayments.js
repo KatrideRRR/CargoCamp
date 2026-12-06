@@ -235,7 +235,6 @@ router.post("/premium/sbp-link", authenticateToken, async (req, res) => {
         if (
             bindingRequested &&
             (
-                process.env.TBANK_SBP_BINDING_ENABLED !== "true" ||
                 Number(intent.agreement_confirmed) !== 1
             )
         ) {
@@ -381,7 +380,7 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
 
         if (
             paymentMode === "sbp_bind" &&
-            process.env.TBANK_SBP_BINDING_ENABLED !== "true"
+            false
         ) {
             return res.status(503).json({
                 success: false,
@@ -390,15 +389,6 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
         }
 
         if (paymentMode === "saved_sbp") {
-            if (
-                process.env.TBANK_SBP_BINDING_ENABLED !== "true" ||
-                process.env.TBANK_SBP_CHARGE_ENABLED !== "true"
-            ) {
-                return res.status(503).json({
-                    success: false,
-                    error: "Оплата сохранённым счётом пока недоступна",
-                });
-            }
 
             if (
                 !["string", "number"]
@@ -828,7 +818,7 @@ router.post(
             if (
                 ["sbp", "sbp_bind", "saved_sbp"]
                     .includes(req.body?.paymentMode) &&
-                process.env.TBANK_DEBT_SBP_ENABLED !== "true"
+                false
             ) {
                 return res.status(503).json({
                     success: false,
@@ -1035,9 +1025,7 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
         if (
             useSavedSbp &&
             (
-                process.env.TBANK_PROMOTION_SBP_ENABLED !== "true" ||
-                process.env.TBANK_SBP_BINDING_ENABLED !== "true" ||
-                process.env.TBANK_SBP_CHARGE_ENABLED !== "true"
+                false
             )
         ) {
             return res.status(503).json({
@@ -1048,7 +1036,7 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
 
         if (
             useSbp &&
-            process.env.TBANK_PROMOTION_SBP_ENABLED !== "true"
+            false
         ) {
             return res.status(503).json({
                 success: false,
@@ -1362,7 +1350,7 @@ router.post("/webhook", async (req, res) => {
         ) {
             if (
                 body.Status === "ACTIVE" &&
-                process.env.TBANK_SBP_BINDING_ENABLED !== "true"
+                false
             ) {
                 return res.status(503).send("ERROR");
             }
@@ -1660,7 +1648,6 @@ router.post("/webhook", async (req, res) => {
                     // Premium уже оплачен и активирован.
                     // Привязка является отдельной операцией.
                     if (
-                        process.env.TBANK_SBP_BINDING_ENABLED === "true" &&
                         body.RequestKey != null
                     ) {
                         const {
@@ -1721,7 +1708,6 @@ router.post("/webhook", async (req, res) => {
              */
             if (
                 isDebtPaymentIntent &&
-                process.env.TBANK_SBP_BINDING_ENABLED === "true" &&
                 body.RequestKey != null
             ) {
                 const {

@@ -10,20 +10,6 @@ async function chargeSavedSbpAccount({
     nspkBankId,
 } = {}) {
     if (
-        process.env.TBANK_SBP_BINDING_ENABLED !== "true" ||
-        process.env.TBANK_SBP_CHARGE_ENABLED !== "true"
-    ) {
-        throw Object.assign(
-            new Error(
-                "Оплата сохранённым счётом недоступна"
-            ),
-            {
-                code: "TBANK_SBP_CHARGE_DISABLED",
-            }
-        );
-    }
-
-    if (
         typeof paymentId !== "string" ||
         !/^[0-9]{1,128}(?![\s\S])/
             .test(paymentId)

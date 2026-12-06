@@ -227,16 +227,20 @@ test("Debt SBP create: does not request binding", async t => {
     );
 });
 
-test("Debt SBP create: disabled flag prevents payment", async t => {
+test("Debt SBP create: obsolete flag does not prevent payment", async t => {
     const { run, calls } = setup(t, {
         disabled: true,
     });
 
-    await assert.rejects(run(), {
-        httpStatus: 503,
-    });
+    const result = await run();
 
-    assert.equal(calls.length, 0);
+    assert.equal(result.paymentId, "12345");
+    assert.equal(result.requiresSbpLink, true);
+
+    assert.deepEqual(
+        calls.map(c => c.method),
+        ["claim", "Init", "record"]
+    );
 });
 
 test("Debt SBP create: preserves existing payment", async t => {

@@ -212,17 +212,22 @@ test("SBP key recovery: restores missing RequestKey", async t => {
     );
 });
 
-test("SBP key recovery: disabled feature makes no requests", async t => {
+test("SBP key recovery: obsolete flag does not prevent recovery", async t => {
     const { run, calls } = setup(t, {
         disabled: true,
     });
 
-    assert.equal(
-        (await run()).status,
-        "disabled"
-    );
+    assert.deepEqual(await run(), {
+        recovered: true,
+        status: "pending",
+    });
 
-    assert.equal(calls.length, 0);
+    assert.deepEqual(methods(calls), [
+        "query",
+        "GetState",
+        "GetQr",
+        "record",
+    ]);
 });
 
 test("SBP key recovery: rejects unknown purchase", async t => {

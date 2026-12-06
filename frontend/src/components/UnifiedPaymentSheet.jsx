@@ -298,12 +298,10 @@ export default function UnifiedPaymentSheet({
                 if (!submitting) onClose();
             }}
             busy={submitting}
+            showCloseButton={false}
             ariaLabel={PURPOSE_TITLES[purpose] || "Оплата"}
         >
             <section className="cc-payment-sheet">
-                    event.stopPropagation()
-                }
-            >
                 
 
                 <header className="cc-payment-header">

@@ -1155,9 +1155,7 @@ const DebtPaymentSheet = ({
                                 !selectedMethod
                             }
 
-                            onClick={
-                                startPayment
-                            }
+                            onClick={() => startPayment()}
                         >
                             Оплатить{" "}
                             {formatAmount(

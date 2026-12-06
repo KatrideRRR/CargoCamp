@@ -168,16 +168,20 @@ test("Debt SBP: creates link after bank verification", async t => {
     );
 });
 
-test("Debt SBP: disabled feature makes no requests", async t => {
+test("Debt SBP: obsolete flag does not prevent bank link", async t => {
     const { run, calls } = setup(t, {
         disabled: true,
     });
 
-    await assert.rejects(run(), {
-        httpStatus: 503,
-    });
+    const result = await run();
 
-    assert.equal(calls.length, 0);
+    assert.equal(result.success, true);
+    assert.equal(result.paymentId, "12345");
+
+    assert.deepEqual(
+        calls.map(c => c.method),
+        ["intent", "GetState", "bank", "GetQr"]
+    );
 });
 
 test("Debt SBP: rejects foreign payment", async t => {

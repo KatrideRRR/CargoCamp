@@ -130,28 +130,32 @@ test("ChargeQr: returns bank payment information", async t => {
     });
 });
 
-test("ChargeQr: respects disabled binding feature", async t => {
+test("ChargeQr: ignores obsolete bindingDisabled flag", async t => {
     const { run, calls } = setup(t, {
         bindingDisabled: true,
     });
 
-    await assert.rejects(run(), {
-        code: "TBANK_SBP_CHARGE_DISABLED",
-    });
+    const result = await run();
 
-    assert.equal(calls.length, 0);
+    assert.equal(result.Success, true);
+    assert.equal(result.PaymentId, "12345");
+
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].method, "ChargeQr");
 });
 
-test("ChargeQr: respects disabled charge feature", async t => {
+test("ChargeQr: ignores obsolete chargeDisabled flag", async t => {
     const { run, calls } = setup(t, {
         chargeDisabled: true,
     });
 
-    await assert.rejects(run(), {
-        code: "TBANK_SBP_CHARGE_DISABLED",
-    });
+    const result = await run();
 
-    assert.equal(calls.length, 0);
+    assert.equal(result.Success, true);
+    assert.equal(result.PaymentId, "12345");
+
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].method, "ChargeQr");
 });
 
 test("ChargeQr: rejects invalid PaymentId", async t => {

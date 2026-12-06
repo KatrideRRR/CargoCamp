@@ -1,3 +1,9 @@
+import {
+    mockUnifiedPaymentMethods,
+    unifiedPaymentDialog,
+    confirmUnifiedPayment,
+} from "./helpers/unifiedPaymentMocks";
+
 import { test, expect } from "./fixtures/safeTest";
 
 import { mockOrderAssets } from "./utils/mockOrderAssets";
@@ -795,7 +801,7 @@ test.describe("MyOrdersPage", () => {
         const paymentNavigation = await mockPaymentNavigation(page);
 
         await page.route(
-            "**/api/payments/order/promotion/create",
+            "**/api/tbank-payments/order/promotion/create",
             async (route) => {
                 paymentRequestBody = route.request().postDataJSON();
 
@@ -811,21 +817,21 @@ test.describe("MyOrdersPage", () => {
             }
         );
 
+        await mockUnifiedPaymentMethods(page);
+
         const card = orderCard(page, "Заказ №102");
 
         await card
             .getByRole("button", { name: "Оплатить" })
             .click();
 
-        await card
-            .getByRole("button", { name: "Продолжить оплату" })
-            .click();
+        await confirmUnifiedPayment(page);
 
         await expect
             .poll(() => paymentRequestBody, {
                 timeout: 10000,
             })
-            .toEqual({
+            .toMatchObject({
                 orderId: 102,
                 paymentMode: "redirect",
             });
@@ -1455,7 +1461,7 @@ test.describe("MyOrdersPage — дополнительные сценарии", 
     );
 
     test(
-        "успешно обрабатывает оплату сохранённой картой",
+        "успешно обрабатывает оплату сохранённым счётом СБП",
         async ({ page }) => {
             await openMyOrdersPage(page, {
                 profileBody: {
@@ -1468,7 +1474,7 @@ test.describe("MyOrdersPage — дополнительные сценарии", 
             let paymentBody = null;
 
             await page.route(
-                "**/api/payments/order/promotion/create",
+                "**/api/tbank-payments/order/promotion/create",
                 async (route) => {
                     paymentBody = route.request().postDataJSON();
 
@@ -1476,12 +1482,21 @@ test.describe("MyOrdersPage — дополнительные сценарии", 
                         status: 200,
                         json: {
                             success: true,
-                            paidBySavedCard: true,
+                            paidBySavedSbp: true,
                             paid: true,
                         },
                     });
                 }
             );
+
+            await mockUnifiedPaymentMethods(page, {
+                savedSbp: true,
+                accounts: [{
+                    id: "501",
+                    bankName: "Т-Банк",
+                    nspkBankId: "100000000004",
+                }],
+            });
 
             const card = orderCard(page, "Заказ №102");
 
@@ -1489,23 +1504,26 @@ test.describe("MyOrdersPage — дополнительные сценарии", 
                 name: "Оплатить",
             }).click();
 
-            await card.getByRole("radio", {
-                name: /Привязанная карта/,
-            }).check();
+            const paymentDialog = unifiedPaymentDialog(page);
 
-            await card.getByRole("button", {
-                name: "Продолжить оплату",
+            await paymentDialog.getByRole("button", {
+                name: /Т-Банк.*Сохранённый счёт СБП/,
             }).click();
 
-            await expect.poll(() => paymentBody).toEqual({
+            await paymentDialog.locator(
+                ".cc-payment-submit"
+            ).click();
+
+            await expect.poll(() => paymentBody).toMatchObject({
                 orderId: 102,
-                paymentMode: "saved",
+                paymentMode: "saved_sbp",
+                savedPaymentMethodId: "501",
             });
 
             await expect(
                 page.getByRole("status")
             ).toContainText(
-                "Продвижение оплачено с привязанной карты"
+                "Продвижение оплачено"
             );
         }
     );
@@ -1533,23 +1551,19 @@ test.describe("MyOrdersPage — дополнительные сценарии", 
             }
         );
 
+        await mockUnifiedPaymentMethods(page);
+
         const card = orderCard(page, "Заказ №102");
 
         await card.getByRole("button", {
             name: "Оплатить",
         }).click();
 
-        await card.getByRole("button", {
-            name: /Т-Банк/,
-        }).click();
 
-        await card.getByRole("button", {
-            name: "Продолжить оплату",
-        }).click();
 
-        await expect.poll(() => paymentBody).toEqual({
-            orderId: 102,
-        });
+        await confirmUnifiedPayment(page);
+
+        await expect.poll(() => paymentBody).toMatchObject({ orderId: 102 });
 
         await expect.poll(
             () => navigation.getOpenedUrl()
@@ -1583,6 +1597,17 @@ test.describe("MyOrdersPage — дополнительные сценарии", 
                 await route.fulfill({
                     status: 200,
                     json: { success: true },
+                });
+            }
+        );
+
+        await page.route(
+            "**/api/tbank-payments/order/promotion/create",
+            async route => {
+                createRequests += 1;
+
+                await route.fulfill({
+                    json: { success: false },
                 });
             }
         );
@@ -1631,7 +1656,7 @@ test.describe("MyOrdersPage — дополнительные сценарии", 
         );
 
         await page.route(
-            "**/api/payments/order/promotion/create",
+            "**/api/tbank-payments/order/promotion/create",
             async (route) => {
                 paymentBody = route.request().postDataJSON();
 
@@ -1647,24 +1672,22 @@ test.describe("MyOrdersPage — дополнительные сценарии", 
             }
         );
 
+        await mockUnifiedPaymentMethods(page);
+
         const card = orderCard(page, "Заказ №102");
 
         await card.getByRole("button", {
             name: "Оплатить",
         }).click();
 
-        await card.getByRole("button", {
-            name: "Продолжить оплату",
-        }).click();
+        await confirmUnifiedPayment(page);
 
-        await expect.poll(() => preparationBody).toEqual({
-            orderId: 102,
-        });
+        await expect.poll(() => preparationBody).toMatchObject({ orderId: 102 });
 
-        await expect.poll(() => paymentBody).toEqual({
-            orderId: 102,
-            paymentMode: "redirect",
-        });
+        await expect.poll(() => paymentBody).toMatchObject({
+                orderId: 102,
+                paymentMode: "redirect",
+            });
     });
 
 });

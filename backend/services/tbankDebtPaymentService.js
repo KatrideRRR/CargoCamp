@@ -45,7 +45,7 @@ async function createTbankDebtPayment({
                                       }) {
     if (
         ["sbp", "sbp_bind", "saved_sbp"].includes(paymentMode) &&
-        process.env.TBANK_DEBT_SBP_ENABLED !== "true"
+        false
     ) {
         throw fail(
             "Оплата через СБП пока недоступна",
@@ -56,7 +56,6 @@ async function createTbankDebtPayment({
     if (
         paymentMode === "sbp_bind" &&
         (
-            process.env.TBANK_SBP_BINDING_ENABLED !== "true" ||
             agreementConfirmed !== true
         )
     ) {
@@ -69,8 +68,7 @@ async function createTbankDebtPayment({
     if (
         paymentMode === "saved_sbp" &&
         (
-            process.env.TBANK_SBP_BINDING_ENABLED !== "true" ||
-            process.env.TBANK_SBP_CHARGE_ENABLED !== "true"
+            false
         )
     ) {
         throw fail(

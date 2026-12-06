@@ -1993,7 +1993,9 @@ function CreateOrderForm({ draftUserId }) {
             if (createdOrderId) {
                 openCreatedOrder(
                     createdOrderId,
-                    "pending"
+                    err.paymentRejected === true
+                        ? "failed"
+                        : "pending"
                 );
 
                 return;

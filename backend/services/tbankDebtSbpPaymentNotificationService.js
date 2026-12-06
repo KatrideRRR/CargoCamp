@@ -20,7 +20,6 @@ async function processDebtSbpRequestKey({
     verifiedPayment,
 } = {}) {
     if (
-        process.env.TBANK_SBP_BINDING_ENABLED !== "true" ||
         notification?.RequestKey == null
     ) {
         return { handled: false };

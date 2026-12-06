@@ -38,14 +38,6 @@ async function recoverPremiumSbpRequestKey({
         );
     }
 
-    if (
-        process.env.TBANK_SBP_BINDING_ENABLED !== "true"
-    ) {
-        return {
-            recovered: false,
-            status: "disabled",
-        };
-    }
 
     const rows = await sequelize.query(
         `

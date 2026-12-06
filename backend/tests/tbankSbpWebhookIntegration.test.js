@@ -188,7 +188,7 @@ test("SBP webhook: registers RequestKey after settlement", async () => {
     );
 });
 
-test("SBP webhook: disabled feature preserves card processing", async () => {
+test("SBP webhook: obsolete flag does not prevent processing", async () => {
     const { run, calls } = setup({
         enabled: false,
     });
@@ -197,7 +197,7 @@ test("SBP webhook: disabled feature preserves card processing", async () => {
 
     assert.deepEqual(
         calls.map(item => item.method),
-        ["card", "status", "send"]
+        ["sbp", "card", "status", "send"]
     );
 });
 

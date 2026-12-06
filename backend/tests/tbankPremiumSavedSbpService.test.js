@@ -507,7 +507,7 @@ test("Saved SBP: never charges non-NEW bank payment", async t => {
     assert.equal(count(calls, "charge"), 0);
 });
 
-test("Saved SBP: handles revoked feature after claim", async t => {
+test("Saved SBP: obsolete flag cannot interrupt claimed payment", async t => {
     const { run, calls } = setup(t, {
         afterClaim() {
             process.env.TBANK_SBP_CHARGE_ENABLED =
@@ -517,19 +517,20 @@ test("Saved SBP: handles revoked feature after claim", async t => {
 
     const result = await run();
 
-    assert.equal(result.attempted, false);
-    assert.equal(count(calls, "charge"), 0);
+    assert.equal(result.attempted, true);
+    assert.equal(count(calls, "charge"), 1);
 });
 
-test("Saved SBP: disabled charge makes no queries", async t => {
+test("Saved SBP: obsolete charge flag does not prevent payment", async t => {
     const { run, calls } = setup(t);
 
     process.env.TBANK_SBP_CHARGE_ENABLED =
         "false";
 
-    await assert.rejects(run());
+    const result = await run();
 
-    assert.equal(calls.length, 0);
+    assert.equal(result.attempted, true);
+    assert.equal(count(calls, "charge"), 1);
 });
 
 test("Saved SBP: decryption failure never charges", async t => {

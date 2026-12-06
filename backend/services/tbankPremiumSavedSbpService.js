@@ -35,13 +35,6 @@ function fail() {
     );
 }
 
-function isEnabled() {
-    return (
-        process.env.TBANK_SBP_BINDING_ENABLED === "true" &&
-        process.env.TBANK_SBP_CHARGE_ENABLED === "true"
-    );
-}
-
 async function lockPurchase({
     purpose,
     userId,
@@ -151,7 +144,6 @@ async function chargeSavedSbp({
     const intentId = Number(paymentIntentId);
 
     if (
-        !isEnabled() ||
         !Object.hasOwn(PAYMENT_TABLES, purpose) ||
         !Number.isSafeInteger(uid) ||
         uid <= 0 ||
@@ -245,7 +237,6 @@ async function chargeSavedSbp({
             });
 
             if (
-                !isEnabled() ||
                 !purchase.sbp_charge_started_at ||
                 purchase.payment_status !== "pending" ||
                 (

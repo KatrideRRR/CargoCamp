@@ -77,16 +77,6 @@ async function claimPromotionPaymentIntent({
             );
         }
 
-        if (
-            process.env.TBANK_PROMOTION_SBP_ENABLED !== "true" ||
-            process.env.TBANK_SBP_BINDING_ENABLED !== "true" ||
-            process.env.TBANK_SBP_CHARGE_ENABLED !== "true"
-        ) {
-            throw fail(
-                "Оплата сохранённым счётом пока недоступна",
-                503
-            );
-        }
     } else if (savedPaymentMethodId != null) {
         throw fail(
             "Платёжное средство не соответствует способу оплаты",
@@ -106,14 +96,6 @@ async function claimPromotionPaymentIntent({
             );
         }
 
-        if (
-            process.env.TBANK_PROMOTION_SBP_ENABLED !== "true"
-        ) {
-            throw fail(
-                "Оплата продвижения через СБП пока недоступна",
-                503
-            );
-        }
     } else if (nspkBankId != null) {
         throw fail(
             "Банк СБП не соответствует способу оплаты",

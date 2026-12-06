@@ -25,14 +25,6 @@ async function createDebtSbpLink({
     intentId,
     platform = "web",
 } = {}) {
-    if (
-        process.env.TBANK_DEBT_SBP_ENABLED !== "true"
-    ) {
-        throw fail(
-            "Оплата задолженности через СБП пока недоступна",
-            503
-        );
-    }
 
     if (
         !["ios", "android", "web"].includes(platform)
@@ -68,7 +60,6 @@ async function createDebtSbpLink({
     if (
         bindSbp &&
         (
-            process.env.TBANK_SBP_BINDING_ENABLED !== "true" ||
             intent.agreementConfirmed !== true
         )
     ) {
