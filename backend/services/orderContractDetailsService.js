@@ -1,5 +1,58 @@
 
+const {
+    formatText,
+} = require("../utils/legalDocumentFormatting");
+
+const INTERNAL_FIELDS = new Set([
+    "recommendedPrice",
+    "recommendedPriceMin",
+    "recommendedPriceMax",
+    "pricingCalculator",
+    "pricingModel",
+    "pricingBilledHours",
+    "pricingMinimumHours",
+    "pricingFirstHourPrice",
+    "pricingNextHourPrice",
+    "pricingCalloutPrice",
+    "pricingVehicleHourlyRate",
+    "pricingHelperHourlyRate",
+    "pricingConfigVersion",
+    "pricingCalculatedAt",
+    "pricingSource",
+    "pricingBreakdown",
+    "simplifiedRepair",
+    "hourlyAgreement",
+    "hourlyQuoteHash",
+    "hourlyTermsHash",
+]);
+
 const FIELD_LABELS = {
+    workType: "Вид работы",
+    tasksCount: "Количество работ",
+    quantity: "Количество",
+    area: "Площадь",
+    areaM2: "Площадь, м²",
+    rooms: "Количество комнат",
+    roomsCount: "Количество комнат",
+    materialsRequired: "Необходимо приобрести материалы",
+    buyMaterials: "Необходимо приобрести материалы",
+    vehicleType: "Тип транспорта",
+    cargoWeight: "Вес груза",
+    cargoVolume: "Объём груза",
+    loadingAddress: "Адрес загрузки",
+    unloadingAddress: "Адрес выгрузки",
+    pickupAddress: "Адрес отправления",
+    startAddress: "Начальный адрес",
+    hours: "Продолжительность, ч",
+    durationHours: "Продолжительность, ч",
+    comment: "Комментарий",
+    notes: "Примечания",
+    address: "Адрес",
+    name: "Наименование",
+    value: "Значение",
+    count: "Количество",
+    weight: "Вес",
+    volume: "Объём",
     destinationAddress: "Адрес назначения",
     destination: "Адрес назначения",
     deliveryAddress: "Адрес доставки",
@@ -53,34 +106,50 @@ function formatValue(value, field = {}) {
         return value ? "Да" : "Нет";
     }
 
-    if (field.type === "select") {
-        const option = (field.options || []).find(
-            (item) => String(item.value) === String(value)
-        );
-
-        if (option) return String(option.label);
+    if (Array.isArray(value)) {
+        return value
+            .map(item => formatValue(item, field))
+            .join("; ");
     }
 
-    if (Array.isArray(value)) {
-        return value.map((item) => formatValue(item)).join(", ");
+    const options = Array.isArray(field.options)
+        ? field.options
+        : [];
+
+    const option = options.find(
+        item => String(item.value) === String(value)
+    );
+
+    if (option) {
+        return formatText(option.label);
     }
 
     if (value && typeof value === "object") {
-        return JSON.stringify(value);
+        return Object.entries(value)
+            .filter(([key, item]) =>
+                hasValue(item) &&
+                !INTERNAL_FIELDS.has(key) &&
+                !/coordinates|coords|latitude|longitude/i.test(key)
+            )
+            .map(([key, item]) =>
+                `${fallbackLabel(key)}: ${formatValue(item)}`
+            )
+            .join("; ");
     }
 
-    return String(value);
+    return formatText(value);
 }
 
 function fallbackLabel(key) {
-    if (FIELD_LABELS[key]) {
+    if (Object.hasOwn(FIELD_LABELS, key)) {
         return FIELD_LABELS[key];
     }
 
-    return String(key)
-        .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-        .replace(/_/g, " ")
-        .replace(/^./, (letter) => letter.toUpperCase());
+    if (/[А-Яа-яЁё]/.test(String(key))) {
+        return formatText(key);
+    }
+
+    return "Дополнительный параметр";
 }
 
 function buildOrderContractDetails(order) {
@@ -98,6 +167,7 @@ function buildOrderContractDetails(order) {
     // Поля формы отображаем с названиями из конфигурации.
     for (const field of fields) {
         if (!field?.key) continue;
+        if (INTERNAL_FIELDS.has(field.key)) continue;
 
         if (field.type === "address") {
             coordinateKeys.add(
@@ -111,7 +181,9 @@ function buildOrderContractDetails(order) {
 
         rows.push({
             key: field.key,
-            label: String(field.label || fallbackLabel(field.key)),
+            label: formatText(
+                field.label || fallbackLabel(field.key)
+            ),
             value: formatValue(value, field),
         });
 
@@ -122,6 +194,7 @@ function buildOrderContractDetails(order) {
     // которых больше нет в конфигурации подкатегории.
     for (const [key, value] of Object.entries(details)) {
         if (used.has(key) || !hasValue(value)) continue;
+        if (INTERNAL_FIELDS.has(key)) continue;
 
         // Координаты храним в снимке данных,
         // но не выводим как отдельный текстовый пункт PDF.

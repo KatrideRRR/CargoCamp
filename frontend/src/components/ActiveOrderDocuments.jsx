@@ -1,3 +1,4 @@
+import { OrderDocumentArchiveList } from "./OrderDocumentArchive";
 import React, {
     useCallback,
     useEffect,
@@ -469,6 +470,28 @@ export default function ActiveOrderDocuments({
                     />
                 )
             )}
+
+            {Array.isArray(data?.documents) &&
+                data.documents.some(document =>
+                    String(document.id) !== String(data.assignment?.id) &&
+                    !(data.addenda || []).some(
+                        item => String(item.id) === String(document.id)
+                    )
+                ) && (
+                    <section className="cc-document-archive">
+                        <strong>Другие документы и редакции</strong>
+
+                        <OrderDocumentArchiveList
+                            orderId={orderId}
+                            documents={data.documents}
+                            excludeIds={[
+                                data.assignment?.id,
+                                ...(data.addenda || []).map(item => item.id),
+                            ]}
+                            onViewed={onViewed}
+                        />
+                    </section>
+                )}
 
             {error && (
                 <div role="alert">

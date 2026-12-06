@@ -1,3 +1,5 @@
+import OrderDocumentArchive from "../components/OrderDocumentArchive";
+import OrderContractPreview from "../components/OrderContractPreview";
 import {
     downloadOriginalContract,
 } from "../utils/downloadOriginalContract";
@@ -1032,7 +1034,8 @@ const OrderHistoryPage = () => {
 
 
 {!isExpress &&
-    (verifiedAssignment || verifiedAct) && (
+    (hasContract || verifiedAssignment || verifiedAct ||
+        order.status === "completed") && (
 
     <details className="cc-history-documents">
 
@@ -1052,11 +1055,7 @@ const OrderHistoryPage = () => {
                 </strong>
 
                 <small>
-                    {verifiedAssignment && verifiedAct
-                        ? "Договор-задание и акт"
-                        : verifiedAssignment
-                            ? "Договор-задание"
-                            : "Акт выполненных работ"}
+                    Договоры, соглашения, акты и подтверждения
                 </small>
 
             </span>
@@ -1070,6 +1069,26 @@ const OrderHistoryPage = () => {
 
         <div className="cc-history-documents-content">
 
+            {hasContract && (
+                <OrderContractPreview
+                    orderId={order.id}
+                    available
+                    title="Договор по заказу"
+                />
+            )}
+
+            {hasContract && verifiedAssignment && (
+                <OrderContractPreview
+                    orderId={order.id}
+                    available
+                    title="Первоначальный договор"
+                    documentPath={`/api/orders/${order.id}/original-contract-file`}
+                    filename={`original_contract_${order.id}.pdf`}
+                />
+            )}
+
+
+
             <VerifiedAssignmentCard
                 assignment={verifiedAssignment}
                 onSigned={refreshAssignments}
@@ -1078,6 +1097,14 @@ const OrderHistoryPage = () => {
             <VerifiedCompletionActCard
                 act={verifiedAct}
                 onRevision={refreshAssignments}
+            />
+
+            <OrderDocumentArchive
+                orderId={order.id}
+                excludeIds={[
+                    verifiedAssignment?.id,
+                    verifiedAct?.id,
+                ]}
             />
 
             {!verifiedAct &&

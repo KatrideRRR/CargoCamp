@@ -61,8 +61,8 @@ export default function OrderContractPreview({
                 if (!cancelled) {
                     setError(
                         requestError.response?.status === 404
-                            ? "Договор пока недоступен."
-                            : "Не удалось открыть договор."
+                            ? "Документ пока недоступен."
+                            : "Не удалось открыть документ."
                     );
                 }
             } finally {
@@ -110,7 +110,7 @@ export default function OrderContractPreview({
         } catch (downloadError) {
             setError(
                 downloadError.message ||
-                "Не удалось сохранить договор."
+                "Не удалось сохранить документ."
             );
 
         } finally {

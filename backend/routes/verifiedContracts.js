@@ -303,6 +303,16 @@ function documentSummary(contract) {
         status: contract.status,
         documentNumber: contract.documentNumber,
         documentHash: contract.documentHash,
+        parentContractId: contract.parentContractId
+            ? String(contract.parentContractId)
+            : null,
+
+        supersededAt: contract.supersededAt || null,
+
+        partyRole:
+            contract.type === "verified_completion_confirmation"
+                ? contract.metadata?.snapshot?.partyRole || null
+                : null,
         createdAt: contract.createdAt,
         fullySignedAt: contract.fullySignedAt,
     };
@@ -369,6 +379,8 @@ router.get(
                     type: {
                         [Op.in]: [
                             "verified_assignment",
+                            "verified_completion_act",
+                            "verified_completion_confirmation",
                             "verified_addendum",
                                 "regular_addendum",
                         ],
@@ -413,6 +425,8 @@ router.get(
                     canCreateAssignment(order),
                 assignment: documentSummary(assignment),
                 addenda: addenda.map(documentSummary),
+
+                documents: documents.map(documentSummary),
             });
 
         } catch (error) {
