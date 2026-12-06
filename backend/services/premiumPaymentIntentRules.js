@@ -28,6 +28,8 @@ function normalizePremiumRequest({
     paymentMode,
     requestKey,
     agreementConfirmed,
+    nspkBankId = null,
+    savedPaymentMethodId = null,
 } = {}) {
     const uid = Number(userId);
 
@@ -40,6 +42,9 @@ function normalizePremiumRequest({
             "redirect",
             "saved_card",
             "redirect_bind",
+            "sbp",
+            "sbp_bind",
+            "saved_sbp",
         ].includes(paymentMode)
     ) {
         throw fail(
@@ -58,12 +63,75 @@ function normalizePremiumRequest({
         );
     }
 
+    const isSbp = [
+        "sbp",
+        "sbp_bind",
+        "saved_sbp",
+    ].includes(paymentMode);
+
+    if (isSbp && provider !== "tbank") {
+        throw fail(
+            "СБП доступна только через Т-Банк",
+            400
+        );
+    }
+
+    const bindingRequested = [
+        "redirect_bind",
+        "sbp_bind",
+    ].includes(paymentMode);
+
     if (
-        paymentMode === "redirect_bind" &&
+        bindingRequested &&
         agreementConfirmed !== true
     ) {
         throw fail(
-            "Подтвердите согласие с условиями привязки карты",
+            "Подтвердите согласие с условиями сохранения платёжного средства",
+            400
+        );
+    }
+
+    let normalizedBankId = null;
+    let normalizedMethodId = null;
+
+    if (
+        ["sbp", "sbp_bind"].includes(paymentMode)
+    ) {
+        if (
+            typeof nspkBankId !== "string" ||
+            !/^\d{12}$/.test(nspkBankId)
+        ) {
+            throw fail(
+                "Выберите банк для оплаты через СБП",
+                400
+            );
+        }
+
+        normalizedBankId = nspkBankId;
+    } else if (nspkBankId != null) {
+        throw fail(
+            "Банк не соответствует способу оплаты",
+            400
+        );
+    }
+
+    if (paymentMode === "saved_sbp") {
+        const id = Number(savedPaymentMethodId);
+
+        if (
+            !Number.isSafeInteger(id) ||
+            id <= 0
+        ) {
+            throw fail(
+                "Выберите сохранённый банковский счёт",
+                400
+            );
+        }
+
+        normalizedMethodId = id;
+    } else if (savedPaymentMethodId != null) {
+        throw fail(
+            "Сохранённый счёт не соответствует способу оплаты",
             400
         );
     }
@@ -75,7 +143,9 @@ function normalizePremiumRequest({
         paymentMode,
         requestKey: requestKey.toLowerCase(),
         agreementConfirmed:
-            paymentMode === "redirect_bind",
+            bindingRequested,
+        nspkBankId: normalizedBankId,
+        savedPaymentMethodId: normalizedMethodId,
         amountKopecks:
             PREMIUM_PRICES[duration],
     };
@@ -90,6 +160,13 @@ function assertSamePremiumPurchase(
         intent.provider !== request.provider ||
         intent.duration !== request.duration ||
         intent.payment_mode !== request.paymentMode ||
+        (intent.nspk_bank_id || null) !==
+            (request.nspkBankId || null) ||
+        (
+            intent.saved_payment_method_id == null
+                ? null
+                : Number(intent.saved_payment_method_id)
+        ) !== (request.savedPaymentMethodId ?? null) ||
         Number(intent.amount_kopecks) !==
             request.amountKopecks ||
         Boolean(Number(intent.agreement_confirmed)) !==
@@ -132,7 +209,7 @@ function classifyProviderStatus(
         }
 
         if (
-            ["CANCELED", "REJECTED", "AUTH_FAIL"]
+            ["CANCELED", "REJECTED", "AUTH_FAIL", "DEADLINE_EXPIRED"]
                 .includes(status)
         ) {
             return "failed";
@@ -168,6 +245,9 @@ function existingPremiumPaymentResponse(intent) {
         reused: true,
         paidBySavedCard:
             intent.payment_mode === "saved_card",
+        paidBySavedSbp:
+            intent.payment_mode === "saved_sbp",
+        paymentMode: intent.payment_mode,
         status:
             intent.provider_status || status,
     };
@@ -198,9 +278,23 @@ function existingPremiumPaymentResponse(intent) {
         paid: false,
         paymentProcessing: true,
 
+        nspkBankId:
+            intent.nspk_bank_id || null,
+
+        requiresSbpLink:
+            status === "pending" &&
+            ["sbp", "sbp_bind"]
+                .includes(intent.payment_mode) &&
+            Boolean(intent.provider_payment_id),
+
         confirmationUrl:
             status === "pending" &&
-            intent.payment_mode !== "saved_card"
+            ![
+                "saved_card",
+                "saved_sbp",
+                "sbp",
+                "sbp_bind",
+            ].includes(intent.payment_mode)
                 ? intent.confirmation_url || null
                 : null,
     };

@@ -1,3 +1,13 @@
+import { Capacitor } from "@capacitor/core";
+import {
+    chooseUnifiedPayment,
+} from "./chooseUnifiedPayment";
+
+import {
+    unifiedPaymentService,
+    prepareUnifiedPayment,
+} from "../services/unifiedPaymentService";
+
 import { openPaymentPage } from "../utils/openPaymentPage";
 import React, {
     useCallback,
@@ -576,7 +586,7 @@ const DebtPaymentSheet = ({
         checkPayment,
     ]);
 
-    const startPayment = async () => {
+    const startPayment = async (selection = null) => {
         let paymentRequest;
 
         try {
@@ -593,7 +603,7 @@ const DebtPaymentSheet = ({
             operationRef.current ||
             !profile ||
             displayAmount <= 0 ||
-            !selectedMethod
+            (!selectedMethod && !selection)
         ) {
             return;
         }
@@ -609,6 +619,7 @@ const DebtPaymentSheet = ({
             );
 
         if (
+            !selection &&
             selectedMethod !== "other" &&
             !selectedCard
         ) {
@@ -620,13 +631,15 @@ const DebtPaymentSheet = ({
         }
 
         const provider =
+            selection?.provider ||
             selectedCard?.provider ||
-            "yookassa";
+            "tbank";
 
         const paymentMode =
-            selectedCard
+            selection?.paymentMode ||
+            (selectedCard
                 ? "saved_card"
-                : "redirect";
+                : "redirect");
 
         operationRef.current = true;
 
@@ -636,20 +649,29 @@ const DebtPaymentSheet = ({
         goTo("processing");
 
         try {
-            const endpoint =
-                provider === "tbank"
-                    ? "/tbank-payments/debt/intent/create"
-                    : "/payments/debt/intent/create";
-
-            const response =
-                await axiosInstance.post(
-                    endpoint,
+            const response = selection
+                ? {
+                    data: await prepareUnifiedPayment({
+                        paymentService:
+                            unifiedPaymentService,
+                        purpose: "debt",
+                        selection,
+                        payload: {
+                            expectedAmountKopecks:
+                                displayAmount,
+                            request: paymentRequest,
+                            returnPath,
+                        },
+                    }),
+                }
+                : await axiosInstance.post(
+                    provider === "tbank"
+                        ? "/tbank-payments/debt/intent/create"
+                        : "/payments/debt/intent/create",
                     {
                         paymentMode,
-
                         expectedAmountKopecks:
-                        displayAmount,
-
+                            displayAmount,
                         request: paymentRequest,
                         returnPath,
                     }
@@ -708,17 +730,85 @@ const DebtPaymentSheet = ({
         }
     };
 
-    const resumeRedirect = async () => {
+    const selectUnifiedDebtPayment = async () => {
+        if (operationRef.current || !profile) {
+            return;
+        }
+
+        const session = sessionRef.current;
+
+        const selection = await chooseUnifiedPayment({
+            purpose: "debt",
+            amount: displayAmount / 100,
+            savedCard: profile.tbankCardBound
+                ? {
+                    mask: profile.tbankCardMask,
+                }
+                : null,
+        });
+
         if (
-            payment?.confirmationUrl &&
-            payment.paymentProcessing &&
-            !payment.paidBySavedCard
+            !selection ||
+            session !== sessionRef.current
         ) {
-            try {
-                await openPaymentPage(payment.confirmationUrl);
-            } catch (paymentError) {
-                setError(getErrorMessage(paymentError));
+            return;
+        }
+
+        await startPayment(selection);
+    };
+
+    const resumeRedirect = async () => {
+        if (operationRef.current || !payment) {
+            return;
+        }
+
+        operationRef.current = true;
+        setBusy(true);
+        setError("");
+
+        try {
+            let url = payment.confirmationUrl;
+
+            if (
+                !url &&
+                payment.requiresSbpLink &&
+                payment.intentId &&
+                payment.provider === "tbank"
+            ) {
+                const link =
+                    await unifiedPaymentService.getSbpLink({
+                        purpose: "debt",
+                        intentId: payment.intentId,
+                        platform: Capacitor.getPlatform(),
+                    });
+
+                url = link?.paymentUrl;
+
+                if (url) {
+                    setPayment(previous => ({
+                        ...previous,
+                        confirmationUrl: url,
+                    }));
+                }
             }
+
+            if (
+                url &&
+                payment.paymentProcessing &&
+                !payment.paidBySavedCard &&
+                !payment.paidBySavedSbp
+            ) {
+                await openPaymentPage(url);
+            } else {
+                setError(
+                    "Сначала проверьте состояние платежа."
+                );
+            }
+        } catch (paymentError) {
+            setError(getErrorMessage(paymentError));
+        } finally {
+            operationRef.current = false;
+            setBusy(false);
         }
     };
 
@@ -752,7 +842,7 @@ const DebtPaymentSheet = ({
             <p className="cc-debt-sheet__hint">
                 {savedCards.length
                     ? "Включите автосписание комиссии в профиле, чтобы не отвлекаться на оплату задолженности."
-                    : "Привяжите карту в профиле и включите автосписание комиссии, чтобы не отвлекаться на оплату задолженности."}
+                    : "Вы можете сохранить платёжное средство при оплате."}
             </p>
         ) : null;
 
@@ -1000,9 +1090,7 @@ const DebtPaymentSheet = ({
                                 !validHourlyDebtRequest
                             }
 
-                            onClick={() =>
-                                goTo("method")
-                            }
+                            onClick={selectUnifiedDebtPayment}
                         >
                             {request
                                 ? "Оплатить и запросить"
@@ -1111,9 +1199,13 @@ const DebtPaymentSheet = ({
 
                         {renderError()}
 
-                        {payment?.confirmationUrl &&
+                        {(
+                            payment?.confirmationUrl ||
+                            payment?.requiresSbpLink
+                        ) &&
                             payment.paymentProcessing &&
-                            !payment.paidBySavedCard && (
+                            !payment.paidBySavedCard &&
+                            !payment.paidBySavedSbp && (
 
                                 <Button
                                     fullWidth
@@ -1223,7 +1315,7 @@ const DebtPaymentSheet = ({
                                     setPayment(null);
                                     setError("");
 
-                                    goTo("method", -1);
+                                    void selectUnifiedDebtPayment();
                                 }}
                             >
                                 Выбрать способ оплаты

@@ -259,7 +259,23 @@ export function getOrderServiceDetails(order) {
             ? formConfig.fields
             : [];
 
+    const internalPricingFields = new Set([
+        "pricingBreakdown",
+        "priceBreakdown",
+        "pricingSource",
+        "recommendedPrice",
+        "recommendedPriceMin",
+        "recommendedPriceMax",
+        "rawPrice",
+        "priceFormula",
+        "pricingFormula",
+        "calculationFormula",
+    ]);
+
     const fieldRows = fields
+        .filter(field =>
+            !internalPricingFields.has(field?.key)
+        )
         .map((field) => {
             if (!field?.key || !field?.label) {
                 return null;

@@ -15,6 +15,11 @@ const {
 
 
 
+const {
+    normalizeTbankPaymentSelection,
+    assertTbankPaymentSelectionEnabled,
+} = require("./tbankPaymentSelectionRules");
+
 const ACTIVE_STATUSES = [
     "creating",
     "pending",
@@ -44,6 +49,13 @@ function viewIntent(row) {
             : null,
         provider: row.provider,
         paymentMode: row.payment_mode,
+        nspkBankId: row.nspk_bank_id || null,
+        agreementConfirmed:
+            Number(row.agreement_confirmed) === 1,
+        savedPaymentMethodId:
+            row.saved_payment_method_id == null
+                ? null
+                : Number(row.saved_payment_method_id),
         amountKopecks: Number(row.amount_kopecks),
         idempotencyKey: row.idempotency_key,
         paymentId: row.provider_payment_id || null,
@@ -164,13 +176,22 @@ async function claimDebtPaymentIntent({
                                           paymentMode,
                                           request = null,
                                           expectedAmountKopecks,
+                                      nspkBankId = null,
+    savedPaymentMethodId = null,
+    agreementConfirmed = false,
                                       }) {
     const uid = validId(userId);
 
     if (
         !uid ||
         !["yookassa", "tbank"].includes(provider) ||
-        !["saved_card", "redirect"].includes(
+        ![
+            "saved_card",
+            "redirect",
+            "sbp",
+            "sbp_bind",
+            "saved_sbp",
+        ].includes(
             paymentMode
         )
     ) {
@@ -179,6 +200,17 @@ async function claimDebtPaymentIntent({
             400
         );
     }
+
+    const selection =
+        normalizeTbankPaymentSelection({
+            provider,
+            paymentMode,
+            nspkBankId,
+            savedPaymentMethodId,
+            agreementConfirmed,
+        });
+
+    assertTbankPaymentSelectionEnabled(selection);
 
     const orderRequest =
         normalizeRequest(request);
@@ -241,6 +273,12 @@ async function claimDebtPaymentIntent({
                     existingOrderId !== orderRequest.orderId ||
                     row.provider !== provider ||
                     row.payment_mode !== paymentMode ||
+                    (row.nspk_bank_id || null) !==
+                        selection.nspkBankId ||
+                    Number(row.saved_payment_method_id || 0) !==
+                        Number(selection.savedPaymentMethodId || 0) ||
+                    (Number(row.agreement_confirmed) === 1) !==
+                        selection.agreementConfirmed ||
                     (
                         existingOrderId !== null &&
                         (
@@ -296,6 +334,19 @@ async function claimDebtPaymentIntent({
                     "Сумма задолженности изменилась. " +
                     "Подтвердите новую сумму."
                 );
+            }
+
+            if (paymentMode === "saved_sbp") {
+                const {
+                    lockActiveSavedSbpAccount,
+                } = require("./tbankSavedSbpLookupService");
+
+                await lockActiveSavedSbpAccount({
+                    userId: uid,
+                    paymentMethodId:
+                        selection.savedPaymentMethodId,
+                    transaction,
+                });
             }
 
             if (paymentMode === "saved_card") {
@@ -425,6 +476,9 @@ async function claimDebtPaymentIntent({
 
                     provider,
                     payment_mode,
+                    nspk_bank_id,
+                    saved_payment_method_id,
+                    agreement_confirmed,
                     amount_kopecks,
                     idempotency_key,
                     provider_order_id,
@@ -444,6 +498,9 @@ async function claimDebtPaymentIntent({
 
                     :provider,
                     :paymentMode,
+                    :nspkBankId,
+                    :savedPaymentMethodId,
+                    :agreementConfirmed,
                     :amount,
                     :idempotencyKey,
                     :bankOrderId,
@@ -467,6 +524,11 @@ async function claimDebtPaymentIntent({
 
                         provider,
                         paymentMode,
+                        nspkBankId: selection.nspkBankId,
+                        savedPaymentMethodId:
+                            selection.savedPaymentMethodId,
+                        agreementConfirmed:
+                            selection.agreementConfirmed ? 1 : 0,
                         amount,
                         idempotencyKey,
                         bankOrderId,
@@ -694,6 +756,18 @@ function publicDebtPaymentIntent(intent) {
         paymentStatus: intent.paymentStatus,
         requestStatus: intent.requestStatus,
         requestError: intent.requestError,
+
+        paymentMode: intent.paymentMode,
+        nspkBankId: intent.nspkBankId || null,
+
+        requiresSbpLink:
+            intent.provider === "tbank" &&
+            ["sbp", "sbp_bind"].includes(intent.paymentMode) &&
+            intent.paymentStatus === "pending" &&
+            Boolean(intent.paymentId),
+
+        paidBySavedSbp:
+            intent.paymentMode === "saved_sbp",
 
         paidBySavedCard:
             intent.paymentMode === "saved_card",

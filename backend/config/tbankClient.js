@@ -59,6 +59,51 @@ function makeToken(payload = {}) {
         .digest("hex");
 }
 
+function safeBankErrorCode(value) {
+    if (
+        typeof value !== "string" &&
+        typeof value !== "number"
+    ) {
+        return null;
+    }
+
+    const code = String(value);
+
+    return /^[0-9]{1,10}$/.test(code)
+        ? code
+        : null;
+}
+
+function createTBankError({
+    errorCode,
+    httpStatus = null,
+} = {}) {
+    const bankCode = safeBankErrorCode(errorCode);
+
+    const message = bankCode
+        ? `Ошибка Т-Банка (код ${bankCode})`
+        : "Не удалось выполнить операцию Т-Банка";
+
+    const error = new Error(message);
+
+    error.name = "TBankApiError";
+    error.code = bankCode
+        ? `TBANK_${bankCode}`
+        : "TBANK_REQUEST_FAILED";
+
+    error.bankErrorCode = bankCode;
+
+    if (
+        Number.isInteger(httpStatus) &&
+        httpStatus >= 100 &&
+        httpStatus <= 599
+    ) {
+        error.bankHttpStatus = httpStatus;
+    }
+
+    return error;
+}
+
 async function requestTBank(method, payload = {}) {
     const body = {
         TerminalKey: TERMINAL_KEY,
@@ -73,6 +118,7 @@ async function requestTBank(method, payload = {}) {
             "Content-Type": "application/json",
         },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(15000),
     });
 
     const data = await response.json().catch(() => null);
@@ -81,13 +127,15 @@ async function requestTBank(method, payload = {}) {
         console.error("TBank HTTP error:", {
             method,
             httpStatus: response.status,
-            errorCode: data?.ErrorCode || null,
-            message: data?.Message || null,
+            errorCode: safeBankErrorCode(
+                data?.ErrorCode
+            ),
         });
 
-        throw new Error(
-            `TBank HTTP error ${response.status}`
-        );
+        throw createTBankError({
+            errorCode: data?.ErrorCode,
+            httpStatus: response.status,
+        });
     }
 
     // GetCardList возвращает массив,
@@ -102,32 +150,53 @@ async function requestTBank(method, payload = {}) {
     if (!data?.Success) {
         console.error("TBank API error:", {
             method,
-            errorCode: data?.ErrorCode || null,
-            message: data?.Message || null,
+            errorCode: safeBankErrorCode(
+                data?.ErrorCode
+            ),
         });
 
-        throw new Error(
-            data?.Message || "TBank request failed"
-        );
+        throw createTBankError({
+            errorCode: data?.ErrorCode,
+        });
     }
 
     return data;
 }
 
 function verifyNotificationToken(body = {}) {
-    if (!body?.Token) return false;
-
-    const expectedToken = makeToken(body);
-    const receivedToken = body.Token;
-
-    if (expectedToken !== receivedToken) {
-        console.warn("TBank webhook token mismatch", {
-            paymentId: body.PaymentId || null,
-            status: body.Status || null,
-        });
+    if (
+        !PASSWORD ||
+        !TERMINAL_KEY ||
+        !body ||
+        typeof body !== "object" ||
+        Array.isArray(body) ||
+        typeof body.TerminalKey !== "string" ||
+        body.TerminalKey !== TERMINAL_KEY ||
+        typeof body.Token !== "string" ||
+        !/^[a-f0-9]{64}$/i.test(body.Token)
+    ) {
+        return false;
     }
 
-    return expectedToken === receivedToken;
+    const expectedToken = makeToken(body);
+
+    const expected = Buffer.from(
+        expectedToken,
+        "hex"
+    );
+
+    const received = Buffer.from(
+        body.Token,
+        "hex"
+    );
+
+    return (
+        expected.length === received.length &&
+        crypto.timingSafeEqual(
+            expected,
+            received
+        )
+    );
 }
 
 module.exports = {

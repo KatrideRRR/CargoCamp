@@ -1,3 +1,12 @@
+import {
+    chooseUnifiedPayment,
+} from "../components/chooseUnifiedPayment";
+
+import {
+    unifiedPaymentService,
+    prepareUnifiedPayment,
+} from "../services/unifiedPaymentService";
+
 import { compactExpressAddress } from "../utils/compactExpressAddress";
 import { openPromotionPayment } from "../utils/openPromotionPayment";
 
@@ -23,7 +32,6 @@ import {
 import imageCompression from "browser-image-compression";
 import PromotionOptions, {PROMOTION_PRICES} from "../components/PromotionOptions";
 import YandexMapModal from "../components/YandexMapModal";
-import PaymentProviderSelect from "../components/PaymentProviderSelect";
 import DynamicServiceFields, {isDynamicFieldVisible} from "../components/DynamicServiceFields";
 import OrderWizard, {
     OrderWizardStep,
@@ -414,7 +422,6 @@ function CreateOrderForm({ draftUserId }) {
     const [timeOpen, setTimeOpen] = useState(initialDraft?.isAsap === false);
 
     const [promotion, setPromotion] = useState({highlight: false, recommended: false, push: false});
-    const [selectedProvider, setSelectedProvider] = useState("yookassa");
 
     const [paymentType, setPaymentType] =
         useState("cash");
@@ -1721,10 +1728,7 @@ function CreateOrderForm({ draftUserId }) {
         goToWizardStep(wizardStep + 1);
     };
 
-    const handleSubmit = async (
-        e,
-        paymentChoice = null
-    ) => {
+    const handleSubmit = async (e) => {
         e?.preventDefault();
 
         if (
@@ -1748,57 +1752,6 @@ function CreateOrderForm({ draftUserId }) {
                 );
 
                 return;
-            }
-        }
-
-        if (
-            promotionTotal > 0 &&
-            paymentType === "cash" &&
-            !paymentChoice
-        ) {
-            submitRef.current = true;
-            setIsSubmitting(true);
-
-            try {
-                const token =
-                    localStorage.getItem("authToken");
-
-                const response = await axios.get(
-                    `${apiUrl}/api/auth/profile`,
-                    {
-                        headers: {
-                            Authorization: `Bearer ${token}`,
-                        },
-                    }
-                );
-
-                const freshProfile = response.data;
-
-                if (freshProfile?.yookassaPaymentMethodId) {
-                    paymentChoice = {
-                        provider: "yookassa",
-                        mode: "saved",
-                    };
-                } else {
-                    setSelectedProvider(
-                        freshProfile?.tbankCardBound
-                            ? "tbank"
-                            : "yookassa"
-                    );
-
-                    setExtraScreen("promotion-payment");
-
-                    return;
-                }
-            } catch (error) {
-                setError(
-                    "Не удалось проверить сохранённые карты. Попробуйте ещё раз."
-                );
-
-                return;
-            } finally {
-                submitRef.current = false;
-                setIsSubmitting(false);
             }
         }
 
@@ -1937,35 +1890,31 @@ function CreateOrderForm({ draftUserId }) {
             }
 
             if (cleanPromotionTotal > 0) {
-                const provider =
-                    paymentChoice?.provider ||
-                    selectedProvider;
+                const selection =
+                    await chooseUnifiedPayment({
+                        purpose: "promotion",
+                        amount: cleanPromotionTotal,
+                    });
 
-                const endpoint =
-                    provider === "tbank"
-                        ? "/api/tbank-payments/order/promotion/create"
-                        : "/api/payments/order/promotion/create";
+                if (!selection) {
+                    openCreatedOrder(
+                        orderId,
+                        "pending"
+                    );
+                    return;
+                }
 
-                const paymentPayload = {
-                    orderId,
-                    ...(provider === "yookassa"
-                        ? {
-                            paymentMode:
-                                paymentChoice?.mode ||
-                                "redirect",
-                        }
-                        : {}),
-                };
-
-                const payResp = await axios.post(
-                    `${apiUrl}${endpoint}`,
-                    paymentPayload,
-                    {
-                        headers: {
-                            Authorization: `Bearer ${token}`,
+                const payResp = {
+                    data: await prepareUnifiedPayment({
+                        paymentService:
+                            unifiedPaymentService,
+                        purpose: "promotion",
+                        selection,
+                        payload: {
+                            orderId,
                         },
-                    }
-                );
+                    }),
+                };
 
                 if (!payResp.data?.success) {
                     openCreatedOrder(
@@ -1976,9 +1925,12 @@ function CreateOrderForm({ draftUserId }) {
                     return;
                 }
 
-                if (payResp.data.paidBySavedCard) {
+                if (
+                    payResp.data.paidBySavedCard ||
+                    payResp.data.paidBySavedSbp
+                ) {
                     if (payResp.data.paid) {
-                        alert("Заказ создан, продвижение оплачено с привязанной карты");
+                        alert("Заказ создан, продвижение оплачено");
                         navigate("/orders");
                         return;
                     }
@@ -2168,22 +2120,14 @@ function CreateOrderForm({ draftUserId }) {
 
                                 </div>
 
-                                <PaymentProviderSelect
-                                    selectedProvider={selectedProvider}
-                                    onSelect={setSelectedProvider}
-                                    disabled={isSubmitting}
-                                    title="Выберите способ оплаты"
-                                />
+
 
                                 <button
                                     type="button"
                                     className="cc-button cc-button--primary cc-task-confirm"
                                     disabled={isSubmitting}
                                     onClick={() =>
-                                        handleSubmit(null, {
-                                            provider: selectedProvider,
-                                            mode: "redirect",
-                                        })
+                                        handleSubmit(null)
                                     }
                                 >
                                     {isSubmitting

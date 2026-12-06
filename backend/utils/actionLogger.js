@@ -2,6 +2,11 @@
 "use strict";
 
 const {
+    redactSensitiveData,
+    redactSensitiveText,
+} = require("./sensitiveDataRedaction");
+
+const {
     notifySystemError,
 } = require("../services/adminNotificationService");
 
@@ -66,11 +71,13 @@ module.exports = function makeActionLogger({
 
                 severity,
                 success,
-                reason,
+                reason:
+                    redactSensitiveText(reason),
 
                 ip,
                 ua,
-                meta,
+                meta:
+                    redactSensitiveData(meta),
             });
 
             return true;

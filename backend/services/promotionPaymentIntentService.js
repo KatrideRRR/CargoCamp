@@ -29,6 +29,12 @@ function viewIntent(row) {
         created: false,
         provider: row.provider,
         mode: row.payment_mode,
+        attemptId: row.attempt_id || null,
+        savedPaymentMethodId:
+            row.saved_payment_method_id == null
+                ? null
+                : Number(row.saved_payment_method_id),
+        nspkBankId: row.nspk_bank_id || null,
         state: row.state,
         amountKopecks: Number(row.amount_kopecks),
         idempotencyKey: row.idempotency_key,
@@ -50,15 +56,76 @@ async function claimPromotionPaymentIntent({
                                                userId,
                                                provider,
                                                mode = "redirect",
+    nspkBankId = null,
+    savedPaymentMethodId = null,
                                            }) {
     const id = validId(orderId);
     const actorId = validId(userId);
+
+    if (mode === "saved_sbp") {
+        if (
+            provider !== "tbank" ||
+            !["string", "number"]
+                .includes(typeof savedPaymentMethodId) ||
+            !/^[1-9][0-9]*(?![\s\S])/
+                .test(String(savedPaymentMethodId)) ||
+            !validId(savedPaymentMethodId)
+        ) {
+            throw fail(
+                "Выберите сохранённый банковский счёт",
+                400
+            );
+        }
+
+        if (
+            process.env.TBANK_PROMOTION_SBP_ENABLED !== "true" ||
+            process.env.TBANK_SBP_BINDING_ENABLED !== "true" ||
+            process.env.TBANK_SBP_CHARGE_ENABLED !== "true"
+        ) {
+            throw fail(
+                "Оплата сохранённым счётом пока недоступна",
+                503
+            );
+        }
+    } else if (savedPaymentMethodId != null) {
+        throw fail(
+            "Платёжное средство не соответствует способу оплаты",
+            400
+        );
+    }
+
+    if (mode === "sbp") {
+        if (
+            provider !== "tbank" ||
+            typeof nspkBankId !== "string" ||
+            !/^[0-9]{12}(?![\s\S])/.test(nspkBankId)
+        ) {
+            throw fail(
+                "Выберите банк для оплаты через СБП",
+                400
+            );
+        }
+
+        if (
+            process.env.TBANK_PROMOTION_SBP_ENABLED !== "true"
+        ) {
+            throw fail(
+                "Оплата продвижения через СБП пока недоступна",
+                503
+            );
+        }
+    } else if (nspkBankId != null) {
+        throw fail(
+            "Банк СБП не соответствует способу оплаты",
+            400
+        );
+    }
 
     if (
         !id ||
         !actorId ||
         !["yookassa", "tbank"].includes(provider) ||
-        !["saved", "redirect"].includes(mode)
+        !["saved", "redirect", "sbp", "saved_sbp"].includes(mode)
     ) {
         throw fail("Некорректные параметры оплаты", 400);
     }
@@ -114,6 +181,24 @@ async function claimPromotionPaymentIntent({
             const existing = viewIntent(rows[0]);
 
             if (
+                (
+                    ["sbp", "saved_sbp"].includes(existing.mode) ||
+                    ["sbp", "saved_sbp"].includes(mode)
+                ) &&
+                (
+                    existing.provider !== provider ||
+                    existing.mode !== mode ||
+                    existing.nspkBankId !== nspkBankId ||
+                    Number(existing.savedPaymentMethodId || 0) !==
+                        Number(savedPaymentMethodId || 0)
+                )
+            ) {
+                throw fail(
+                    "Сначала необходимо проверить предыдущий платёж"
+                );
+            }
+
+            if (
                 existing.amountKopecks !== amountKopecks
             ) {
                 throw fail(
@@ -141,6 +226,18 @@ async function claimPromotionPaymentIntent({
             };
         }
 
+        if (mode === "saved_sbp") {
+            const {
+                lockActiveSavedSbpAccount,
+            } = require("./tbankSavedSbpLookupService");
+
+            await lockActiveSavedSbpAccount({
+                userId: actorId,
+                paymentMethodId: savedPaymentMethodId,
+                transaction,
+            });
+        }
+
         const idempotencyKey = randomUUID();
 
         // Формат совместим с действующим парсером
@@ -155,6 +252,8 @@ async function claimPromotionPaymentIntent({
                 user_id,
                 provider,
                 payment_mode,
+                nspk_bank_id,
+                saved_payment_method_id,
                 amount_kopecks,
                 idempotency_key,
                 bank_order_id,
@@ -165,6 +264,8 @@ async function claimPromotionPaymentIntent({
                 :userId,
                 :provider,
                 :mode,
+                :nspkBankId,
+                :savedPaymentMethodId,
                 :amount,
                 :idempotencyKey,
                 :bankOrderId,
@@ -177,6 +278,8 @@ async function claimPromotionPaymentIntent({
                     userId: actorId,
                     provider,
                     mode,
+                    nspkBankId,
+                    savedPaymentMethodId,
                     amount: amountKopecks,
                     idempotencyKey,
                     bankOrderId,
@@ -189,6 +292,7 @@ async function claimPromotionPaymentIntent({
             created: true,
             provider,
             mode,
+            nspkBankId,
             amountKopecks,
             idempotencyKey,
             bankOrderId,
@@ -271,7 +375,9 @@ async function recordPromotionPaymentIntent({
         const state =
             paymentStatus === "canceled" ||
             paymentStatus === "CANCELED" ||
-            paymentStatus === "REJECTED"
+            paymentStatus === "REJECTED" ||
+            paymentStatus === "AUTH_FAIL" ||
+            paymentStatus === "DEADLINE_EXPIRED"
                 ? "failed"
                 : "ready";
 
@@ -364,7 +470,20 @@ function existingPromotionPaymentResponse(intent) {
             provider: intent.provider,
             paymentId: intent.paymentId,
             confirmationUrl: intent.confirmationUrl,
-            paidBySavedCard: intent.mode === "saved",
+            paymentMode: intent.mode,
+            nspkBankId: intent.nspkBankId || null,
+
+            requiresSbpLink:
+                intent.provider === "tbank" &&
+                intent.mode === "sbp" &&
+                intent.state === "ready" &&
+                Boolean(intent.paymentId),
+
+            paidBySavedSbp:
+                intent.mode === "saved_sbp",
+
+            paidBySavedCard:
+                intent.mode === "saved",
             paymentProcessing: true,
             paid: false,
             status: intent.bankStatus || "initiated",

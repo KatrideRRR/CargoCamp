@@ -128,7 +128,9 @@ async function preparePromotionPaymentRetry({ orderId, userId }) {
 
         terminalFailure =
             bankStatus === "REJECTED" ||
-            bankStatus === "CANCELED";
+            bankStatus === "CANCELED" ||
+            bankStatus === "DEADLINE_EXPIRED" ||
+            bankStatus === "AUTH_FAIL";
     } else {
         throw fail("Неизвестный платёжный провайдер");
     }
@@ -194,18 +196,21 @@ async function preparePromotionPaymentRetry({ orderId, userId }) {
 
         await sequelize.query(
             `INSERT INTO promotion_payment_retry_history (
-                order_id, user_id, provider, payment_mode,
+                attempt_id,
+                 order_id, user_id, provider, payment_mode,
                 amount_kopecks, idempotency_key, bank_order_id,
                 payment_id, previous_state, previous_status,
                 verified_terminal_status
             ) VALUES (
-                :orderId, :userId, :provider, :mode,
+                :attemptId,
+                 :orderId, :userId, :provider, :mode,
                 :amount, :key, :bankOrderId,
                 :paymentId, :state, :previousStatus,
                 :terminalStatus
             )`,
             {
                 replacements: {
+                    attemptId: current.attempt_id || null,
                     orderId: id,
                     userId: actorId,
                     provider: current.provider,

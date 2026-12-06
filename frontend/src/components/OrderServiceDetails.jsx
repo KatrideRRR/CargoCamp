@@ -35,7 +35,6 @@ function OrderServiceDetails({
 
     const {
         rows,
-        pricingBreakdown,
         recommendedPrice,
         recommendedPriceMin,
         recommendedPriceMax,
@@ -57,7 +56,7 @@ function OrderServiceDetails({
         getOrderHourlyDisplay(order) !== null ||
         rows.length > 0 ||
         recommendedPrice !== null ||
-        pricingBreakdown.length > 0;
+        hasRecommendedRange;
 
     if (
         order?.express ||
@@ -135,55 +134,7 @@ function OrderServiceDetails({
                 </div>
             )}
 
-            {!compact &&
-                pricingBreakdown.length > 0 && (
-                    <div className="order-pricing-details">
-                        <div className="order-pricing-details__title">
-                            Из чего сложилась рекомендация
-                        </div>
 
-                        <div className="order-pricing-details__rows">
-                            {pricingBreakdown.map(
-                                (item) => (
-                                    <div
-                                        key={item.key}
-                                        className="order-pricing-details__row"
-                                    >
-                                        <span>
-                                            {item.label}
-                                        </span>
-
-                                        <strong>
-                                            {formatMoney(
-                                                item.amount
-                                            )}
-                                        </strong>
-                                    </div>
-                                )
-                            )}
-                        </div>
-
-                        {recommendedPrice !== null && (
-                            <div className="order-pricing-details__total">
-                                <span>
-                                    Ориентировочная сумма
-                                </span>
-
-                                <strong>
-                                    {formatMoney(
-                                        recommendedPrice
-                                    )}
-                                </strong>
-                            </div>
-                        )}
-
-                        <div className="order-pricing-details__notice">
-                            Это ориентировочный расчёт.
-                            Итоговая стоимость согласовывается
-                            заказчиком и исполнителем.
-                        </div>
-                    </div>
-                )}
         </div>
     );
 }

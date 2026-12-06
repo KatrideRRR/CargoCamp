@@ -137,6 +137,16 @@ test(
 
             await connection.query(hourlyMigration);
 
+            const sbpMigration = fs.readFileSync(
+                path.resolve(
+                    __dirname,
+                    "../../migrations/044_debt_sbp_payment_modes.sql"
+                ),
+                "utf8"
+            );
+
+            await connection.query(sbpMigration);
+
             await createTable(
                 tableNames.receipts,
                 `
@@ -410,6 +420,9 @@ test(
                 loadIsolatedService(
                     "debtPaymentIntentService.js",
                     {
+                    "./tbankPaymentSelectionRules":
+                        require("../../services/tbankPaymentSelectionRules"),
+
                         "./hourlyRequestQuoteService":
                             require("../../services/hourlyRequestQuoteService"),
 

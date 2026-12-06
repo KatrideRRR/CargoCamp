@@ -34,6 +34,7 @@ const FAILED_TBANK_STATUSES = [
     "CANCELED",
     "REJECTED",
     "AUTH_FAIL",
+    "DEADLINE_EXPIRED",
 ];
 
 async function reconcileDebtPayment({

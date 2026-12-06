@@ -229,3 +229,23 @@
         color: #fbbf24;
     }
 }
+/* Нейтральное оформление информационных сообщений. */
+.Toastify__toast--info {
+    background: var(--surface-color, #ffffff) !important;
+    color: var(--text-color, #1f2937) !important;
+    border-radius: 14px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, .12);
+}
+
+.Toastify__toast--info .Toastify__toast-icon svg {
+    fill: #64748b !important;
+}
+
+.Toastify__progress-bar--info {
+    background: #94a3b8 !important;
+}
+
+.Toastify__toast--info .Toastify__close-button {
+    color: inherit;
+    opacity: .65;
+}

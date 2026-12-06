@@ -1,3 +1,14 @@
+import DebtPaymentSheet from "../components/DebtPaymentSheet";
+import SavedPaymentAccounts from "../components/SavedPaymentAccounts";
+import {
+    chooseUnifiedPayment,
+} from "../components/chooseUnifiedPayment";
+
+import {
+    unifiedPaymentService,
+    prepareUnifiedPayment,
+} from "../services/unifiedPaymentService";
+
 import { Browser } from "@capacitor/browser";
 import {
     preparePremiumPurchase,
@@ -8,7 +19,6 @@ import {
 import {
     validatePremiumPayment,
     getPremiumAvailableCards,
-    getPremiumPaymentEndpoint,
 } from "../utils/premiumPaymentOptions";
 
 import { parseLocationCoordinates } from "../utils/locationCoordinates";
@@ -1832,13 +1842,35 @@ const ProfilePage = () => {
     }) => {
         if (premiumPayRef.current) return;
 
+        const selection = await chooseUnifiedPayment({
+            purpose: "premium",
+            amount: duration === "7d"
+                ? 2500
+                : 9000,
+            savedCard: profile?.tbankCardBound
+                ? {
+                    mask: profile.tbankCardMask,
+                }
+                : null,
+        });
+
+        if (!selection || premiumPayRef.current) {
+            return;
+        }
+
+        provider = selection.provider;
+        paymentMode = selection.paymentMode;
+
+        const agreementConfirmed =
+            selection.agreementConfirmed === true;
+
+
         const validationError =
             validatePremiumPayment({
                 duration,
                 provider,
                 paymentMode,
-                agreementConfirmed:
-                    premiumAgreementChecked,
+                agreementConfirmed,
             });
 
         if (validationError) {
@@ -1891,23 +1923,20 @@ const ProfilePage = () => {
                     return;
                 }
 
-                const endpoint =
-                    getPremiumPaymentEndpoint(provider);
+                payment = await prepareUnifiedPayment({
+                    paymentService:
+                        unifiedPaymentService,
 
-                const response = await axios.post(
-                    `${apiUrl}${endpoint}`,
-                    {
+                    purpose: "premium",
+
+                    selection,
+
+                    payload: {
                         duration,
-                        paymentMode,
                         requestKey:
                             purchase.requestKey,
-                        agreementConfirmed:
-                            premiumAgreementChecked === true,
                     },
-                    { headers }
-                );
-
-                payment = response.data;
+                });
             }
 
             if (
@@ -1940,6 +1969,27 @@ const ProfilePage = () => {
                 return;
             }
 
+            if (
+                payment.requiresSbpLink &&
+                !payment.confirmationUrl &&
+                payment.intentId &&
+                payment.provider === "tbank"
+            ) {
+                const link =
+                    await unifiedPaymentService.getSbpLink({
+                        purpose: "premium",
+                        intentId: payment.intentId,
+                        platform: selection.platform,
+                    });
+
+                if (link?.paymentUrl) {
+                    payment = {
+                        ...payment,
+                        confirmationUrl: link.paymentUrl,
+                    };
+                }
+            }
+
             if (payment.confirmationUrl) {
                 await openPaymentPage(
                     payment.confirmationUrl
@@ -1951,7 +2001,7 @@ const ProfilePage = () => {
 
             if (payment.paymentProcessing) {
                 toast.info(
-                    "Предыдущий платёж проверяется. Повторное списание не выполняется."
+                    "Банк ещё не подтвердил результат. Проверьте оплату перед новой покупкой."
                 );
 
                 closeProfileSheet();
@@ -2519,7 +2569,7 @@ const ProfilePage = () => {
                 >
                     <SettingsRow
                         icon={<CreditCard />}
-                        title="Банковские карты"
+                        title="Способы оплаты"
                         description="Управление способами оплаты"
                         value={
                             isCardBound || profile?.tbankCardBound
@@ -2890,12 +2940,12 @@ const ProfilePage = () => {
                 onClose={closeProfileSheet}
                 title={
                     {
-                        main: "Банковские карты",
+                        main: "Способы оплаты",
                         bind: "Привязать карту",
                         agreement: "Соглашение",
                         auto: "Автоматическое списание",
                         unbind: "Отвязать карту",
-                    }[cardScreen] || "Банковские карты"
+                    }[cardScreen] || "Способы оплаты"
                 }
                 busy={
                     cardBinding ||
@@ -2950,14 +3000,17 @@ const ProfilePage = () => {
                                     </div>
                                 ))}
 
-                                <Button
-                                    fullWidth
-                                    onClick={() =>
-                                        navigateCardScreen("bind")
+                                <SavedPaymentAccounts
+                                    open={
+                                        activeProfileSheet === "cards" &&
+                                        cardScreen === "main"
                                     }
-                                >
-                                    + Привязать карту
-                                </Button>
+                                />
+
+                                <p className="cc-profile-note">
+                                    Сохранить платёжное средство
+                                    можно при оплате.
+                                </p>
 
                                 <div className="cc-profile-payment-card">
 
@@ -3129,8 +3182,8 @@ const ProfilePage = () => {
 
                                 {savedPaymentCards.length === 0 && (
                                     <p className="cc-profile-note">
-                                        Для автоматической оплаты
-                                        сначала привяжите карту.
+                                        Для автоматической оплаты сохраните карту
+                                        при следующей покупке.
                                     </p>
                                 )}
                             </>
@@ -3202,15 +3255,15 @@ const ProfilePage = () => {
                                         type="button"
                                         className="cc-premium-plan-option"
                                         onClick={() => {
+                                            if (premiumPayRef.current) return;
+
                                             setPremiumDuration(plan.id);
 
-                                            setPremiumPaymentMethod(
-                                                null
-                                            );
-
-                                            goToPremiumStep(
-                                                "payment"
-                                            );
+                                            void handleBuyPremium({
+                                                duration: plan.id,
+                                                provider: "tbank",
+                                                paymentMode: "redirect",
+                                            });
                                         }}
                                     >
                                         <div>
@@ -3756,69 +3809,16 @@ const ProfilePage = () => {
                 </SheetScreen>
             </BottomSheet>
 
-            <BottomSheet
+            <DebtPaymentSheet
                 open={activeProfileSheet === "debt"}
                 onClose={closeProfileSheet}
-                title="Задолженность"
-                busy={debtPayLoading}
-            >
-                {hasDebt ? (
-                    <div className="cc-profile-sheet-stack">
-
-                        <div className="cc-profile-debt__title">
-                            Задолженность по комиссии
-                        </div>
-
-                        <div className="cc-profile-debt__amount">
-                            {(debtAmount / 100).toFixed(2)} ₽
-                        </div>
-
-                        <PaymentProviderSelect
-                            title="Способ погашения"
-                            selectedProvider={selectedDebtProvider}
-                            onSelect={setSelectedDebtProvider}
-                            disabled={debtPayLoading}
-                        />
-
-                        <Button
-                            variant="danger"
-                            fullWidth
-                            loading={debtPayLoading}
-                            onClick={handlePayDebt}
-                        >
-                            Оплатить задолженность
-                        </Button>
-
-                    </div>
-                ) : (
-                    <div className="cc-profile-sheet-stack">
-
-                        <div className="cc-profile-debt-free">
-                            <ShieldCheck
-                                size={40}
-                                aria-hidden="true"
-                            />
-
-                            <h3>Задолженности нет</h3>
-
-                            <strong>0 ₽</strong>
-
-                            <p>
-                                У вас нет неоплаченных комиссий
-                                CargoCamp.
-                            </p>
-                        </div>
-
-                        <Button
-                            fullWidth
-                            onClick={closeProfileSheet}
-                        >
-                            Понятно
-                        </Button>
-
-                    </div>
-                )}
-            </BottomSheet>
+                amount={debtAmount}
+                userId={profile?.id}
+                returnPath="/profile"
+                onResolved={() => {
+                    void fetchProfileData();
+                }}
+            />
 
             <BottomSheet
                 open={activeProfileSheet === "vehicle"}

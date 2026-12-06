@@ -119,9 +119,216 @@ function buildReceipt({ user, amountKopecks, description }) {
     };
 }
 
+// Список банков для оплаты через СБП.
+router.get("/sbp/banks", authenticateToken, async (req, res) => {
+    try {
+        const platform = String(
+            req.query.platform || "web"
+        ).toLowerCase();
+
+        if (!["ios", "android", "web"].includes(platform)) {
+            return res.status(400).json({
+                success: false,
+                error: "Неизвестная платформа",
+            });
+        }
+
+        const binding = req.query.binding === "1";
+
+        const {
+            getSbpBanks,
+        } = require("../services/tbankSbpService");
+
+        const banks = await getSbpBanks({
+            platform,
+            binding,
+        });
+
+        return res.json({
+            success: true,
+            banks,
+        });
+
+    } catch (error) {
+        console.error(
+            "TBank SBP bank list error:",
+            error?.name || "Error"
+        );
+
+        return res.status(502).json({
+            success: false,
+            error: "Не удалось получить список банков",
+        });
+    }
+});
+
+// Получение ссылки СБП для существующей покупки Premium.
+router.post("/premium/sbp-link", authenticateToken, async (req, res) => {
+    try {
+        const userId = Number(req.user.id);
+
+        const {
+            intentId,
+            platform = "web",
+            nspkBankId,
+        } = req.body || {};
+
+        if (
+            !Number.isSafeInteger(Number(intentId)) ||
+            Number(intentId) <= 0 ||
+            !["ios", "android", "web"].includes(platform)
+        ) {
+            return res.status(400).json({
+                success: false,
+                error: "Некорректные параметры оплаты",
+            });
+        }
+
+        const {
+            getPremiumIntent,
+        } = require("../services/premiumPaymentReconciliationService");
+
+        const {
+            verifyPremiumPayment,
+        } = require("../services/premiumPaymentVerification");
+
+        const {
+            resolveSbpBank,
+            getSbpPaymentLink,
+        } = require("../services/tbankSbpService");
+
+        const intent = await getPremiumIntent({
+            intentId: Number(intentId),
+            userId,
+        });
+
+        if (
+            intent.provider !== "tbank" ||
+            !["sbp", "sbp_bind"]
+                .includes(intent.payment_mode) ||
+            intent.payment_status !== "pending" ||
+            !intent.provider_payment_id
+        ) {
+            return res.status(409).json({
+                success: false,
+                error: "Эта операция недоступна для оплаты через СБП",
+            });
+        }
+
+        if (
+            typeof intent.nspk_bank_id !== "string" ||
+            !/^\d{12}$/.test(intent.nspk_bank_id) ||
+            (
+                nspkBankId != null &&
+                nspkBankId !== intent.nspk_bank_id
+            )
+        ) {
+            return res.status(409).json({
+                success: false,
+                error: "Выбранный банк не соответствует покупке",
+            });
+        }
+
+        const bindingRequested =
+            intent.payment_mode === "sbp_bind";
+
+        if (
+            bindingRequested &&
+            (
+                process.env.TBANK_SBP_BINDING_ENABLED !== "true" ||
+                Number(intent.agreement_confirmed) !== 1
+            )
+        ) {
+            return res.status(409).json({
+                success: false,
+                error: "Сохранение банковского счёта недоступно",
+            });
+        }
+
+        const paymentId = String(
+            intent.provider_payment_id
+        );
+
+        const payment = await requestTBank(
+            "GetState",
+            { PaymentId: paymentId }
+        );
+
+        verifyPremiumPayment({
+            intent,
+            payment,
+            terminalKey: process.env.TBANK_TERMINAL_KEY,
+        });
+
+        if (!["NEW", "FORM_SHOWED"].includes(payment.Status)) {
+            return res.status(409).json({
+                success: false,
+                error: "Сначала необходимо проверить состояние платежа",
+                status: payment.Status,
+            });
+        }
+
+        const bank = await resolveSbpBank({
+            platform,
+            nspkBankId: intent.nspk_bank_id,
+            binding: bindingRequested,
+        });
+
+        const result = await getSbpPaymentLink({
+            paymentId,
+            bankId: bank?.bankId,
+        });
+
+        if (bindingRequested) {
+            const {
+                recordPremiumSbpBindingIdentifiers,
+            } = require("../services/tbankSbpBindingService");
+
+            const binding =
+                await recordPremiumSbpBindingIdentifiers({
+                    userId,
+                    paymentIntentId: Number(intent.id),
+                    paymentId,
+                    requestKey: result.requestKey || null,
+                });
+
+            if (binding.status !== "pending") {
+                return res.status(409).json({
+                    success: false,
+                    error: "Привязка счёта недоступна",
+                });
+            }
+        }
+
+        return res.json({
+            success: true,
+            provider: "tbank",
+            paymentMethod: "sbp",
+            bindingRequested,
+            intentId: Number(intent.id),
+            paymentId,
+            paymentUrl: result.paymentUrl,
+            bankName: bank?.name || null,
+            nspkBankId: bank?.nspkBankId || null,
+        });
+
+    } catch (error) {
+        console.error(
+            "TBank Premium SBP link error:",
+            error?.name || "Error"
+        );
+
+        return res.status(error.httpStatus || 502).json({
+            success: false,
+            error: "Не удалось подготовить оплату через СБП",
+        });
+    }
+});
+
 router.post("/premium/create", authenticateToken, async (req, res) => {
     let intent = null;
     let guard = null;
+    let bankRequestStarted = false;
 
     try {
         const userId = req.user.id;
@@ -130,9 +337,18 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
             paymentMode = "redirect",
             agreementConfirmed = false,
             requestKey,
+            nspkBankId = null,
+            savedPaymentMethodId = null,
         } = req.body || {};
 
-        if (!["redirect", "saved_card", "redirect_bind"].includes(paymentMode)) {
+        if (![
+            "redirect",
+            "saved_card",
+            "redirect_bind",
+            "sbp",
+            "sbp_bind",
+            "saved_sbp",
+        ].includes(paymentMode)) {
             return res.status(400).json({
                 success: false,
                 error: "Неверный способ оплаты",
@@ -140,13 +356,64 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
         }
 
         if (
-            paymentMode === "redirect_bind" &&
+            ["redirect_bind", "sbp_bind"]
+                .includes(paymentMode) &&
             agreementConfirmed !== true
         ) {
             return res.status(400).json({
                 success: false,
-                error: "Подтвердите согласие с условиями привязки карты",
+                error: "Подтвердите согласие с условиями сохранения платёжного средства",
             });
+        }
+
+        if (
+            ["sbp", "sbp_bind"].includes(paymentMode) &&
+            (
+                typeof nspkBankId !== "string" ||
+                !/^\d{12}$/.test(nspkBankId)
+            )
+        ) {
+            return res.status(400).json({
+                success: false,
+                error: "Выберите банк для оплаты через СБП",
+            });
+        }
+
+        if (
+            paymentMode === "sbp_bind" &&
+            process.env.TBANK_SBP_BINDING_ENABLED !== "true"
+        ) {
+            return res.status(503).json({
+                success: false,
+                error: "Сохранение банковского счёта пока недоступно",
+            });
+        }
+
+        if (paymentMode === "saved_sbp") {
+            if (
+                process.env.TBANK_SBP_BINDING_ENABLED !== "true" ||
+                process.env.TBANK_SBP_CHARGE_ENABLED !== "true"
+            ) {
+                return res.status(503).json({
+                    success: false,
+                    error: "Оплата сохранённым счётом пока недоступна",
+                });
+            }
+
+            if (
+                !["string", "number"]
+                    .includes(typeof savedPaymentMethodId) ||
+                !/^[1-9][0-9]{0,15}(?![\\s\\S])/
+                    .test(String(savedPaymentMethodId)) ||
+                !Number.isSafeInteger(
+                    Number(savedPaymentMethodId)
+                )
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    error: "Выберите сохранённый банковский счёт",
+                });
+            }
         }
 
         const prices = {
@@ -192,6 +459,8 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
             paymentMode,
             agreementConfirmed,
             requestKey,
+            nspkBankId,
+            savedPaymentMethodId,
         });
 
         if (!purchase.created) {
@@ -202,6 +471,20 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
 
         const orderId = intent.provider_order_id;
 
+        const sbpBindingService =
+            paymentMode === "sbp_bind"
+                ? require("../services/tbankSbpBindingService")
+                : null;
+
+        if (sbpBindingService) {
+            await sbpBindingService.registerPremiumSbpBinding({
+                userId,
+                paymentIntentId: Number(intent.id),
+                nspkBankId: intent.nspk_bank_id,
+                agreementConfirmed,
+            });
+        }
+
         const bindingGeneration =
             paymentMode === "redirect_bind"
                 ? await require("../services/tbankBindingGenerationService")
@@ -210,10 +493,18 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
 
         const description = `Premium ${duration} для пользователя #${userId}`;
 
+        bankRequestStarted = true;
+
         const payment = await requestTBank("Init", {
             Amount: amountKopecks,
             OrderId: orderId,
             Description: description,
+            Language: "ru",
+            PayType: "O",
+            ...(["sbp_bind", "saved_sbp"]
+                .includes(paymentMode)
+                ? { Recurrent: "Y" }
+                : {}),
             ...(paymentMode === "saved_card"
                 ? {
                     CustomerKey: customerKey(user.id),
@@ -232,6 +523,12 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
                 type: "premium",
                 userId: String(userId),
                 duration,
+                ...(paymentMode === "sbp_bind"
+                    ? { QR: true }
+                    : {}),
+                ...(paymentMode === "saved_sbp"
+                    ? { QR: "true" }
+                    : {}),
             },
             Receipt: buildReceipt({
                 user,
@@ -244,11 +541,20 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
             intent,
             paymentId: String(payment.PaymentId || ""),
             confirmationUrl:
-                paymentMode === "saved_card"
+                ["saved_card", "sbp", "sbp_bind", "saved_sbp"]
+                    .includes(paymentMode)
                     ? null
                     : payment.PaymentURL,
             providerStatus: payment.Status,
         });
+
+        if (sbpBindingService) {
+            await sbpBindingService.recordPremiumSbpBindingIdentifiers({
+                userId,
+                paymentIntentId: Number(intent.id),
+                paymentId: String(payment.PaymentId),
+            });
+        }
 
         if (paymentMode === "redirect_bind") {
             if (!payment.PaymentId || !payment.PaymentURL) {
@@ -284,12 +590,76 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
                 duration,
                 paymentMode,
                 bindingRequested:
-                    paymentMode === "redirect_bind",
+                    ["redirect_bind", "sbp_bind"]
+                        .includes(paymentMode),
                 amount: kopecksToRubString(amountKopecks),
                 status: payment.Status,
                 tbankOrderId: orderId,
             },
         });
+
+        if (paymentMode === "saved_sbp") {
+            const paymentId = String(
+                payment.PaymentId || ""
+            );
+
+            const {
+                chargePremiumSavedSbp,
+            } = require(
+                "../services/tbankPremiumSavedSbpService"
+            );
+
+            // Любой неопределённый результат ChargeQr
+            // требует проверки GetState.
+            // Повторное списание не выполняем.
+            try {
+                await chargePremiumSavedSbp({
+                    userId: Number(userId),
+                    paymentIntentId: Number(intent.id),
+                    paymentId,
+                });
+            } catch {
+                await guard.markPurchaseUnknown(intent);
+            }
+
+            try {
+                const verified = await requestTBank(
+                    "GetState",
+                    { PaymentId: paymentId }
+                );
+
+                const result =
+                    await guard.settleVerifiedPremiumPayment({
+                        intent,
+                        payment: verified,
+                    });
+
+                return res.json({
+                    ...result,
+                    paidBySavedSbp: true,
+                    confirmationUrl: null,
+                    requiresSbpLink: false,
+                });
+
+            } catch {
+                await guard.markPurchaseUnknown(intent);
+
+                return res.json({
+                    success: true,
+                    provider: "tbank",
+                    intentId: Number(intent.id),
+                    requestKey: intent.request_key,
+                    paymentId,
+                    paymentMode: "saved_sbp",
+                    paidBySavedSbp: true,
+                    paymentProcessing: true,
+                    paid: false,
+                    confirmationUrl: null,
+                    requiresSbpLink: false,
+                    status: "UNKNOWN",
+                });
+            }
+        }
 
         if (paymentMode === "saved_card") {
             const paymentId = String(
@@ -374,12 +744,42 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
             requestKey: intent.request_key,
             paymentId: String(payment.PaymentId),
             orderId,
-            confirmationUrl: payment.PaymentURL,
+            paymentMode,
+            nspkBankId:
+                ["sbp", "sbp_bind"].includes(paymentMode)
+                    ? intent.nspk_bank_id
+                    : null,
+            confirmationUrl:
+                ["sbp", "sbp_bind"].includes(paymentMode)
+                    ? null
+                    : payment.PaymentURL,
+            requiresSbpLink:
+                ["sbp", "sbp_bind"].includes(paymentMode),
             status: payment.Status,
         });
     } catch (e) {
         if (intent && guard) {
-            await guard.markPurchaseUnknown(intent);
+            try {
+                if (bankRequestStarted) {
+                    await guard.markPurchaseUnknown(intent);
+                } else {
+                    const {
+                        failPremiumBeforeBankRequest,
+                    } = require(
+                        "../services/premiumPaymentIntentService"
+                    );
+
+                    await failPremiumBeforeBankRequest({
+                        intentId: Number(intent.id),
+                        userId: Number(intent.user_id),
+                    });
+                }
+            } catch (recoveryError) {
+                console.error(
+                    "Premium failure recovery error:",
+                    recoveryError?.name || "Error"
+                );
+            }
         }
 
         if (e.httpStatus) {
@@ -425,6 +825,17 @@ router.post(
     authenticateToken,
     async (req, res) => {
         try {
+            if (
+                ["sbp", "sbp_bind", "saved_sbp"]
+                    .includes(req.body?.paymentMode) &&
+                process.env.TBANK_DEBT_SBP_ENABLED !== "true"
+            ) {
+                return res.status(503).json({
+                    success: false,
+                    error: "Оплата через СБП пока недоступна",
+                });
+            }
+
             const result =
                 await createTbankDebtPayment({
                     userId: req.user.id,
@@ -435,6 +846,15 @@ router.post(
                     expectedAmountKopecks:
                     req.body
                         ?.expectedAmountKopecks,
+
+                    nspkBankId:
+                        req.body?.nspkBankId ?? null,
+
+                    savedPaymentMethodId:
+                        req.body?.savedPaymentMethodId ?? null,
+
+                    agreementConfirmed:
+                        req.body?.agreementConfirmed ?? false,
 
                     request:
                         req.body?.request || null,
@@ -465,6 +885,42 @@ router.post(
                     ? error.message
                     : "Не удалось установить результат " +
                     "платежа. Не повторяйте оплату.",
+            });
+        }
+    }
+);
+
+router.post(
+    "/debt/sbp-link",
+    authenticateToken,
+    async (req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+
+        try {
+            const {
+                createDebtSbpLink,
+            } = require(
+                "../services/tbankDebtSbpLinkService"
+            );
+
+            const result =
+                await createDebtSbpLink({
+                    userId: req.user.id,
+                    intentId: req.body?.intentId,
+                    platform:
+                        req.body?.platform || "web",
+                });
+
+            return res.json(result);
+
+        } catch (error) {
+            return res.status(
+                error.httpStatus || 502
+            ).json({
+                success: false,
+                error: error.httpStatus
+                    ? error.message
+                    : "Не удалось получить ссылку СБП",
             });
         }
     }
@@ -558,7 +1014,47 @@ router.post(
 router.post("/order/promotion/create", authenticateToken, async (req, res) => {
     try {
         const userId = req.user.id;
-        const { orderId } = req.body;
+        const {
+            orderId,
+            paymentMode = "redirect",
+            nspkBankId = null,
+            savedPaymentMethodId = null,
+        } = req.body || {};
+
+        if (!["redirect", "sbp", "saved_sbp"].includes(paymentMode)) {
+            return res.status(400).json({
+                success: false,
+                error: "Недоступный способ оплаты",
+            });
+        }
+
+        const useSbp = paymentMode === "sbp";
+        const useSavedSbp =
+            paymentMode === "saved_sbp";
+
+        if (
+            useSavedSbp &&
+            (
+                process.env.TBANK_PROMOTION_SBP_ENABLED !== "true" ||
+                process.env.TBANK_SBP_BINDING_ENABLED !== "true" ||
+                process.env.TBANK_SBP_CHARGE_ENABLED !== "true"
+            )
+        ) {
+            return res.status(503).json({
+                success: false,
+                error: "Оплата сохранённым счётом недоступна",
+            });
+        }
+
+        if (
+            useSbp &&
+            process.env.TBANK_PROMOTION_SBP_ENABLED !== "true"
+        ) {
+            return res.status(503).json({
+                success: false,
+                error: "Оплата через СБП пока недоступна",
+            });
+        }
 
         if (!orderId) {
             return res.status(400).json({
@@ -601,7 +1097,9 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
             orderId: order.id,
             userId,
             provider: "tbank",
-            mode: "redirect",
+            mode: paymentMode,
+            nspkBankId,
+            savedPaymentMethodId,
         });
 
         if (!intent.created) {
@@ -621,10 +1119,21 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
             Amount: amountKopecks,
             OrderId: tbankOrderId,
             Description: description,
+            ...(useSbp || useSavedSbp ? {
+                    Language: "ru",
+                    PayType: "O",
+                    ...(useSavedSbp
+                        ? { Recurrent: "Y" }
+                        : {}),
+                }
+                : {}),
             SuccessURL: `${process.env.FRONTEND_URL}/my-orders/${userId}?promoReturn=1&orderId=${orderId}&provider=tbank`,
             FailURL: `${process.env.FRONTEND_URL}/my-orders/${userId}?promoReturn=0&orderId=${orderId}&provider=tbank`,
             NotificationURL: `${process.env.BACKEND_URL}/api/tbank-payments/webhook`,
             DATA: {
+                ...(useSavedSbp
+                    ? { QR: "true" }
+                    : {}),
                 type: "order_promotion",
                 orderId: String(orderId),
                 userId: String(userId),
@@ -640,9 +1149,52 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
             orderId: order.id,
             provider: "tbank",
             paymentId: String(payment.PaymentId || ""),
-            confirmationUrl: payment.PaymentURL || null,
+            confirmationUrl:
+                (useSbp || useSavedSbp) ? null : payment.PaymentURL || null,
             paymentStatus: payment.Status,
         });
+
+        if (useSavedSbp) {
+            const paymentId =
+                String(payment.PaymentId || "");
+
+            try {
+                const {
+                    chargePromotionSavedSbp,
+                } = require(
+                    "../services/tbankPromotionSavedSbpService"
+                );
+
+                await chargePromotionSavedSbp({
+                    userId: Number(userId),
+                    orderId: Number(orderId),
+                    paymentId,
+                });
+
+            } catch (error) {
+                console.error(
+                    "Promotion SBP charge requires reconciliation:",
+                    error?.code || error?.name || "Error"
+                );
+            }
+
+            // Публикация заказа выполняется только
+            // существующим механизмом подтверждения
+            // банковского платежа.
+            return res.json({
+                success: true,
+                provider: "tbank",
+                paymentId,
+                promotionOrderId: Number(orderId),
+                paymentMode: "saved_sbp",
+                paidBySavedSbp: true,
+                paid: false,
+                paymentProcessing: true,
+                confirmationUrl: null,
+                requiresSbpLink: false,
+                status: "verification_required",
+            });
+        }
 
         await req.logAction?.({
             req,
@@ -667,11 +1219,27 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
             provider: "tbank",
             paymentId: String(payment.PaymentId),
             orderId: tbankOrderId,
-            confirmationUrl: payment.PaymentURL,
+            confirmationUrl:
+                (useSbp || useSavedSbp) ? null : payment.PaymentURL,
+
+            paymentMode,
+            nspkBankId: intent.nspkBankId || null,
+            requiresSbpLink: useSbp,
+            promotionOrderId: Number(orderId),
             status: payment.Status,
         });
     } catch (e) {
-        console.error("tbank order/promotion/create error:", e);
+        console.error(
+            "tbank order/promotion/create error:",
+            e?.code || e?.name || "Error"
+        );
+
+        if (e.httpStatus) {
+            return res.status(e.httpStatus).json({
+                success: false,
+                error: e.message,
+            });
+        }
 
         notifyPaymentProblem({
             provider: "T-Bank",
@@ -701,6 +1269,39 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
         });
     }
 });
+
+router.post(
+    "/order/promotion/sbp-link",
+    authenticateToken,
+    async (req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+
+        try {
+            const {
+                createPromotionSbpLink,
+            } = require(
+                "../services/tbankPromotionSbpLinkService"
+            );
+
+            const result = await createPromotionSbpLink({
+                userId: req.user.id,
+                orderId: req.body?.orderId,
+                platform: req.body?.platform || "web",
+            });
+
+            return res.json(result);
+        } catch (error) {
+            return res.status(
+                error.httpStatus || 502
+            ).json({
+                success: false,
+                error: error.httpStatus
+                    ? error.message
+                    : "Не удалось получить ссылку СБП",
+            });
+        }
+    }
+);
 
 router.post("/webhook", async (req, res) => {
     const io = req.app.locals.io;
@@ -743,6 +1344,36 @@ router.post("/webhook", async (req, res) => {
             String(body.NotificationType || "") === "LINKCARD"
         ) {
             await processTBankCardNotification(body);
+
+            return res.status(200).send("OK");
+        }
+
+        // Отдельное уведомление
+        // о привязке банковского счёта СБП.
+        if (
+            (
+                body.Status === "ACTIVE" ||
+                body.Status === "INACTIVE"
+            ) &&
+            (
+                Object.hasOwn(body, "AccountToken") ||
+                Object.hasOwn(body, "RequestKey")
+            )
+        ) {
+            if (
+                body.Status === "ACTIVE" &&
+                process.env.TBANK_SBP_BINDING_ENABLED !== "true"
+            ) {
+                return res.status(503).send("ERROR");
+            }
+
+            const {
+                processSbpAccountNotification,
+            } = require(
+                "../services/tbankSbpAccountNotificationService"
+            );
+
+            await processSbpAccountNotification(body);
 
             return res.status(200).send("OK");
         }
@@ -820,7 +1451,7 @@ router.post("/webhook", async (req, res) => {
 
         if (
             type === "premium" &&
-            ["CANCELED", "REJECTED", "AUTH_FAIL"].includes(status)
+            ["CANCELED", "REJECTED", "AUTH_FAIL", "DEADLINE_EXPIRED"].includes(status)
         ) {
             const verified = await requestTBank(
                 "GetState",
@@ -1026,6 +1657,24 @@ router.post("/webhook", async (req, res) => {
                     await settleTbankPremiumIntent(verified);
 
                 if (settled) {
+                    // Premium уже оплачен и активирован.
+                    // Привязка является отдельной операцией.
+                    if (
+                        process.env.TBANK_SBP_BINDING_ENABLED === "true" &&
+                        body.RequestKey != null
+                    ) {
+                        const {
+                            processPremiumSbpRequestKey,
+                        } = require(
+                            "../services/tbankSbpPaymentNotificationService"
+                        );
+
+                        await processPremiumSbpRequestKey({
+                            notification: body,
+                            verifiedPayment: verified,
+                        });
+                    }
+
                     const {
                         processPremiumBindingNotification,
                     } = require("../services/tbankPremiumBindingService");
@@ -1070,6 +1719,23 @@ router.post("/webhook", async (req, res) => {
              * идемпотентность BusinessCash должна
              * обеспечиваться по provider + paymentId.
              */
+            if (
+                isDebtPaymentIntent &&
+                process.env.TBANK_SBP_BINDING_ENABLED === "true" &&
+                body.RequestKey != null
+            ) {
+                const {
+                    processDebtSbpRequestKey,
+                } = require(
+                    "../services/tbankDebtSbpPaymentNotificationService"
+                );
+
+                await processDebtSbpRequestKey({
+                    notification: body,
+                    verifiedPayment: verified,
+                });
+            }
+
             if (!isDebtPaymentIntent) {
                 void sendBusinessCashPayment({
                     provider: "tbank",
@@ -1283,6 +1949,16 @@ router.post("/webhook", async (req, res) => {
 
         if (
             req.body?.NotificationType === "LINKCARD" ||
+            (
+                (
+                    req.body?.Status === "ACTIVE" ||
+                    req.body?.Status === "INACTIVE"
+                ) &&
+                (
+                    req.body?.AccountToken != null ||
+                    req.body?.RequestKey != null
+                )
+            ) ||
             ["premium", "debt"].includes(
                 parseTBankOrderId(
                     req.body?.OrderId

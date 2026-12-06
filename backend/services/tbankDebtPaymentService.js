@@ -24,6 +24,7 @@ const FAILED_STATUSES = [
     "CANCELED",
     "REJECTED",
     "AUTH_FAIL",
+    "DEADLINE_EXPIRED",
 ];
 
 function fail(message, status = 409) {
@@ -38,7 +39,46 @@ async function createTbankDebtPayment({
                                           expectedAmountKopecks,
                                           request = null,
                                           returnPath,
+                                      nspkBankId = null,
+    savedPaymentMethodId = null,
+    agreementConfirmed = false,
                                       }) {
+    if (
+        ["sbp", "sbp_bind", "saved_sbp"].includes(paymentMode) &&
+        process.env.TBANK_DEBT_SBP_ENABLED !== "true"
+    ) {
+        throw fail(
+            "Оплата через СБП пока недоступна",
+            503
+        );
+    }
+
+    if (
+        paymentMode === "sbp_bind" &&
+        (
+            process.env.TBANK_SBP_BINDING_ENABLED !== "true" ||
+            agreementConfirmed !== true
+        )
+    ) {
+        throw fail(
+            "Сохранение банковского счёта недоступно",
+            409
+        );
+    }
+
+    if (
+        paymentMode === "saved_sbp" &&
+        (
+            process.env.TBANK_SBP_BINDING_ENABLED !== "true" ||
+            process.env.TBANK_SBP_CHARGE_ENABLED !== "true"
+        )
+    ) {
+        throw fail(
+            "Оплата сохранённым счётом пока недоступна",
+            503
+        );
+    }
+
     const intent =
         await claimDebtPaymentIntent({
             userId,
@@ -46,6 +86,9 @@ async function createTbankDebtPayment({
             paymentMode,
             expectedAmountKopecks,
             request,
+            nspkBankId,
+            savedPaymentMethodId,
+            agreementConfirmed,
         });
 
     if (intent.noDebt) {
@@ -73,6 +116,15 @@ async function createTbankDebtPayment({
 
         const useSavedCard =
             paymentMode === "saved_card";
+
+        const useSbp =
+            ["sbp", "sbp_bind"].includes(paymentMode);
+
+        const bindSbp =
+            paymentMode === "sbp_bind";
+
+        const useSavedSbp =
+            paymentMode === "saved_sbp";
 
         if (
             useSavedCard &&
@@ -156,6 +208,19 @@ async function createTbankDebtPayment({
         const amount =
             intent.amountKopecks;
 
+        if (bindSbp) {
+            const {
+                registerDebtSbpBinding,
+            } = require("./tbankSbpBindingService");
+
+            await registerDebtSbpBinding({
+                userId: Number(userId),
+                paymentIntentId: Number(intent.id),
+                nspkBankId: intent.nspkBankId,
+                agreementConfirmed,
+            });
+        }
+
         const payment =
             await requestTBank(
                 "Init",
@@ -167,6 +232,25 @@ async function createTbankDebtPayment({
 
                     Description:
                     description,
+
+                    ...(useSbp
+                        ? {
+                            Language: "ru",
+                            PayType: "O",
+
+                            ...(bindSbp
+                                ? { Recurrent: "Y" }
+                                : {}),
+                        }
+                        : {}),
+
+                    ...(useSavedSbp
+                        ? {
+                            Language: "ru",
+                            PayType: "O",
+                            Recurrent: "Y",
+                        }
+                        : {}),
 
                     ...(useSavedCard
                         ? {
@@ -193,6 +277,11 @@ async function createTbankDebtPayment({
                         "/api/tbank-payments/webhook",
 
                     DATA: {
+                        ...(bindSbp
+                            ? { QR: true }
+                            : useSavedSbp
+                                ? { QR: "true" }
+                                : {}),
                         type: "debt",
                         userId: String(userId),
 
@@ -253,7 +342,7 @@ async function createTbankDebtPayment({
                 paymentId,
 
                 confirmationUrl:
-                    useSavedCard
+                    (useSavedCard || useSbp || useSavedSbp)
                         ? null
                         : payment.PaymentURL ||
                         null,
@@ -261,7 +350,19 @@ async function createTbankDebtPayment({
                 status: "pending",
             });
 
-        if (!useSavedCard) {
+        if (bindSbp) {
+            const {
+                recordDebtSbpBindingIdentifiers,
+            } = require("./tbankSbpBindingService");
+
+            await recordDebtSbpBindingIdentifiers({
+                userId: Number(userId),
+                paymentIntentId: Number(intent.id),
+                paymentId,
+            });
+        }
+
+        if (!useSavedCard && !useSavedSbp) {
             return publicDebtPaymentIntent(
                 updated
             );
@@ -277,15 +378,25 @@ async function createTbankDebtPayment({
         }
 
         try {
-            await requestTBank(
-                "Charge",
-                {
-                    PaymentId: paymentId,
+            if (useSavedSbp) {
+                const {
+                    chargeDebtSavedSbp,
+                } = require("./tbankPremiumSavedSbpService");
 
-                    RebillId:
-                    user.tbankRebillId,
-                }
-            );
+                await chargeDebtSavedSbp({
+                    userId: Number(userId),
+                    paymentIntentId: Number(intent.id),
+                    paymentId,
+                });
+            } else {
+                await requestTBank(
+                    "Charge",
+                    {
+                        PaymentId: paymentId,
+                        RebillId: user.tbankRebillId,
+                    }
+                );
+            }
         } catch (error) {
             // Не повторяем Charge.
             // Проверяем результат через GetState.
