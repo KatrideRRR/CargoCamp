@@ -74,7 +74,7 @@ test("существующий пользователь принимает но�
     );
 
     await page.goto(
-        "http://localhost:3000/info?platform=web"
+        "http://localhost:3100/info?platform=web"
     );
 
     const dialog = page.getByRole("dialog", {
@@ -138,7 +138,7 @@ test("уже принявший оферту пользователь работ
     });
 
     await page.goto(
-        "http://localhost:3000/info?platform=web"
+        "http://localhost:3100/info?platform=web"
     );
 
     await expect(
@@ -184,7 +184,7 @@ test("ошибка проверки оферты блокирует рабочи
     );
 
     await page.goto(
-        "http://localhost:3000/info?platform=web"
+        "http://localhost:3100/info?platform=web"
     );
 
     const dialog = page.getByRole("dialog", {

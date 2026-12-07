@@ -254,6 +254,12 @@ test(
 
                     tbankCardId:
                     DataTypes.STRING,
+
+                    autoCommissionProvider: {
+                        type: DataTypes.STRING,
+                        allowNull: false,
+                        defaultValue: "none",
+                    },
                 }
             );
 
@@ -574,6 +580,9 @@ test(
 
                         tbankCardId:
                             "test-tbank-card",
+
+                        autoCommissionProvider:
+                            "tbank",
                     },
 
                     {
@@ -693,6 +702,52 @@ test(
                 );
             }
 
+
+            await t.test(
+                "TBank: saved card without automatic payment consent is rejected",
+                async () => {
+                    const s = await createScenario();
+
+                    await User.update(
+                        {
+                            autoCommissionProvider: "none",
+                        },
+                        {
+                            where: {
+                                id: s.userId,
+                            },
+                        }
+                    );
+
+                    await assert.rejects(
+                        s.claim({
+                            provider: "tbank",
+                            paymentMode: "saved_card",
+                        }),
+                        {
+                            httpStatus: 409,
+                        }
+                    );
+
+                    const user = await User.findByPk(s.userId);
+
+                    assert.equal(user.debt, 25000);
+                    assert.equal(await receiptCount(s.userId), 0);
+                    assert.equal(
+                        (await getRequests(s.orderId)).length,
+                        0
+                    );
+
+                    const intent = await s.claim({
+                        provider: "tbank",
+                        paymentMode: "redirect",
+                    });
+
+                    assert.equal(intent.created, true);
+                    assert.equal(intent.paymentMode, "redirect");
+                    assert.equal(intent.amountKopecks, 25000);
+                }
+            );
 
             await t.test(
                 "Hourly debt payment preserves accepted terms",

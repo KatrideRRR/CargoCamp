@@ -13,7 +13,7 @@ import {
 
 import { mockOrderAssets } from "./utils/mockOrderAssets";
 
-const FRONT_URL = "http://localhost:3000";
+const FRONT_URL = "http://localhost:3100";
 
 const profile = {
     id: 123,
@@ -23,7 +23,10 @@ const profile = {
     userStatus: "verified",
     subscriptionType: "basic",
     subscriptionExpiresAt: null,
-    yookassaPaymentMethodId: "pm_123",
+    yookassaPaymentMethodId: null,
+    tbankCardBound: true,
+    tbankCardMask: "МИР •••• 1234",
+    autoCommissionProvider: "none",
     cardType: "VISA",
     cardLastFour: "1234",
     avatar: "/uploads/avatars/avatar_123.jpg",
@@ -40,6 +43,9 @@ const profile = {
 
 const profileWithoutCard = {
     ...profile,
+    tbankCardBound: false,
+    tbankCardMask: null,
+    autoCommissionProvider: "none",
     yookassaPaymentMethodId: null,
     cardType: null,
     cardLastFour: null,
@@ -416,7 +422,7 @@ async function setupProfileMocks(page, options = {}) {
         });
     });
 
-    await page.route("**/api/payments/card/unbind", async (route) => {
+    await page.route("**/api/payment-cards/tbank/unbind", async (route) => {
         await route.fulfill({
             status: 200,
             contentType: "application/json",
@@ -425,7 +431,7 @@ async function setupProfileMocks(page, options = {}) {
     });
 
     await page.route(
-        "**/api/payments/premium/intent/active",
+        "**/api/payments/premium/intent/active**",
         async route => {
             await route.fulfill({
                 status: 200,
@@ -1202,12 +1208,10 @@ test.describe("ProfilePage", () => {
         async ({ page }) => {
             const dialog = await openProfileSheet(
                 page,
-                /^Способы оплаты/,
-                "Способы оплаты"
+                /^Привязанные карты/,
+                "Привязанные карты"
             );
 
-            await expect(dialog)
-                .toContainText("VISA");
 
             await expect(dialog)
                 .toContainText("•••• 1234");
@@ -1230,8 +1234,8 @@ test.describe("ProfilePage", () => {
 
             const dialog = await openProfileSheet(
                 page,
-                /^Способы оплаты/,
-                "Способы оплаты"
+                /^Привязанные карты/,
+                "Привязанные карты"
             );
 
             await expect(dialog)
@@ -1241,13 +1245,9 @@ test.describe("ProfilePage", () => {
 
             await expect(
                 dialog.getByRole("button", {
-                    name: /Привязать карту/,
+                    name: "Привязать банковскую карту", exact: true,
                 })
-            ).toHaveCount(0);
-
-            await expect(dialog).toContainText(
-                "Сохранить платёжное средство"
-            );
+            ).toBeVisible();
         }
     );
 
@@ -1257,7 +1257,7 @@ test.describe("ProfilePage", () => {
             let unbindCalls = 0;
 
             await page.route(
-                "**/api/payments/card/unbind",
+                "**/api/payment-cards/tbank/unbind",
                 async (route) => {
                     unbindCalls += 1;
 
@@ -1269,8 +1269,8 @@ test.describe("ProfilePage", () => {
 
             const dialog = await openProfileSheet(
                 page,
-                /^Способы оплаты/,
-                "Способы оплаты"
+                /^Привязанные карты/,
+                "Привязанные карты"
             );
 
             await dialog.getByRole("button", {
@@ -1296,7 +1296,7 @@ test.describe("ProfilePage", () => {
 
             await expect(
                 page.getByRole("dialog", {
-                    name: "Способы оплаты",
+                    name: "Привязанные карты",
                     exact: true,
                 })
             ).toBeVisible();
@@ -1323,7 +1323,7 @@ test.describe("ProfilePage", () => {
             );
 
             await page.route(
-                "**/api/payments/card/unbind",
+                "**/api/payment-cards/tbank/unbind",
                 async (route) => {
                     unbindCalls += 1;
 
@@ -1335,8 +1335,8 @@ test.describe("ProfilePage", () => {
 
             const dialog = await openProfileSheet(
                 page,
-                /^Способы оплаты/,
-                "Способы оплаты"
+                /^Привязанные карты/,
+                "Привязанные карты"
             );
 
             await dialog.getByRole("button", {
@@ -1359,7 +1359,7 @@ test.describe("ProfilePage", () => {
             const updatedDialog = page.getByRole(
                 "dialog",
                 {
-                    name: "Способы оплаты",
+                    name: "Привязанные карты",
                     exact: true,
                 }
             );
@@ -1548,7 +1548,7 @@ test.describe("ProfilePage", () => {
                 .toContainText("2 500 ₽");
 
             await expect(paymentDialog)
-                .toContainText("Банковская карта");
+                .toContainText("Оплата через Т-Банк");
 
             await expect(
                 paymentDialog.locator(".cc-payment-submit")
@@ -3403,8 +3403,8 @@ test.describe("ProfilePage", () => {
                     const dialog =
                         await openProfileSheet(
                             page,
-                            /^Способы оплаты/,
-                            "Способы оплаты"
+                            /^Привязанные карты/,
+                            "Привязанные карты"
                         );
 
                     const dialogOverflow =

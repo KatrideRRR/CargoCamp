@@ -17,7 +17,7 @@ import {
 } from "./utils/mockDebtPayment";
 import { createMockJwt } from "./utils/mockAuthSession";
 
-const FRONT_URL = "http://localhost:3000";
+const FRONT_URL = "http://localhost:3100";
 
 const viewer = {
     id: 2,
@@ -2411,7 +2411,7 @@ test.describe("OrdersPage — фильтры, время и ограничени
                     cardLastFour: "4832",
 
                     autoCommissionProvider:
-                        "none",
+                        "tbank",
                 },
             });
 
@@ -2466,15 +2466,17 @@ test.describe("OrdersPage — фильтры, время и ограничени
             ).toBe(0);
 
             await expect(
-                sheet.getByText(
-                    "Включите автосписание комиссии",
-                    {
-                        exact: false,
-                    }
-                )
-            ).toBeVisible();
+                sheet.getByRole("button", {
+                    name: "Оплатить и запросить",
+                    exact: true,
+                })
+            ).toBeEnabled();
 
-            await mockUnifiedPaymentMethods(page);
+            await mockUnifiedPaymentMethods(page, {
+                    autoPaymentCard: {
+                        mask: "МИР •••• 4832",
+                    },
+                });
 
             await sheet.getByRole("button", {
                 name: "Оплатить и запросить",
@@ -2486,13 +2488,8 @@ test.describe("OrdersPage — фильтры, время и ограничени
 
 
             await expect(
-                paymentDialog.getByText(
-                    "Сохранённая карта",
-                    {
-                        exact: true,
-                    }
-                )
-            ).toBeVisible();
+                paymentDialog.locator(".cc-payment-submit")
+            ).toBeEnabled();
 
             await expect(
                 paymentDialog.getByText(
@@ -2646,7 +2643,7 @@ test.describe("OrdersPage — фильтры, время и ограничени
 
             await expect(
                 paymentDialog.getByText(
-                    "Оплата на странице банка",
+                    "Оплата через Т-Банк",
                     {
                         exact: true,
                     }
@@ -3318,7 +3315,7 @@ test.describe(
                         tbankCardMask: "МИР •••• 4832",
 
                     autoCommissionProvider:
-                        "none",
+                        "tbank",
                 },
             });
 
@@ -3439,7 +3436,11 @@ test.describe(
 
                 expect(payment.calls.create).toBe(0);
 
-                await mockUnifiedPaymentMethods(page);
+                await mockUnifiedPaymentMethods(page, {
+                    autoPaymentCard: {
+                        mask: "МИР •••• 4832",
+                    },
+                });
 
             await sheet.getByRole("button", {
                     name: "Оплатить и запросить",

@@ -1,5 +1,4 @@
 import DebtPaymentSheet from "../components/DebtPaymentSheet";
-import SavedPaymentAccounts from "../components/SavedPaymentAccounts";
 import {
     chooseUnifiedPayment,
 } from "../components/chooseUnifiedPayment";
@@ -18,7 +17,6 @@ import {
 
 import {
     validatePremiumPayment,
-    getPremiumAvailableCards,
 } from "../utils/premiumPaymentOptions";
 
 import { parseLocationCoordinates } from "../utils/locationCoordinates";
@@ -46,7 +44,6 @@ import {
     CardBindingAgreement,
 } from "../components/AgreementModal";
 import YandexMapModal from "../components/YandexMapModal";
-import PaymentProviderSelect from "../components/PaymentProviderSelect";
 import SupportPhoneLink from "../components/SupportPhoneLink";
 import {
     CreditCard,
@@ -99,7 +96,6 @@ import "../styles/ProfileRedesign.css";
 const apiUrl = process.env.REACT_APP_API_URL;
 
 // Включать только если нужны демо-скрины привязки карты без реальной ЮKassa
-const CARD_BIND_SCREENSHOT_MODE = false;
 
 function buildFileUrl(path) {
     if (!path) {
@@ -257,11 +253,7 @@ const ProfilePage = () => {
     const backCardScreen = () => {
         setCardDirection(-1);
 
-        setCardScreen((current) =>
-            current === "agreement"
-                ? "bind"
-                : "main"
-        );
+        setCardScreen("main");
 
         setCardAgreementChecked(false);
     };
@@ -270,16 +262,9 @@ const ProfilePage = () => {
         setCardScreen("main");
         setCardDirection(1);
 
-        setPremiumDuration(null);
-        setPremiumPaymentMethod(null);
-        setPremiumDirection(1);
 
         setActiveProfileSheet(sheet);
         setCardAgreementChecked(false);
-        setPremiumStep("plans");
-        setPremiumMode("redirect");
-        setPremiumProvider("yookassa");
-        setPremiumAgreementChecked(false);
         if (sheet === "location") {
             setLocationScreen("main");
             setLocationDirection(1);
@@ -326,7 +311,6 @@ const ProfilePage = () => {
     const [suggestionText, setSuggestionText] = useState("");
     const [suggestionSending, setSuggestionSending] = useState(false);
 
-    const [paymentMethodId, setPaymentMethodId] = useState(null);
     const [cardBinding, setCardBinding] =
         useState(false);
     const cardBindingRef = useRef(false);
@@ -334,10 +318,6 @@ const ProfilePage = () => {
     const [hasDebt, setHasDebt] = useState(false);
     const [debtAmount, setDebtAmount] = useState(0);
 
-    const [debtPayLoading, setDebtPayLoading] =
-        useState(false);
-
-    const debtPayRef = useRef(false);
     const debtSectionRef = useRef(null);
 
     useEffect(() => {
@@ -401,42 +381,12 @@ const ProfilePage = () => {
     const [categoryPick, setCategoryPick] = useState([]);
     const [catSaving, setCatSaving] = useState(false);
 
-    const [premiumDuration, setPremiumDuration] =
-        useState(null);
-
-    const [premiumPaymentMethod, setPremiumPaymentMethod] =
-        useState(null);
-
-    const [premiumStep, setPremiumStep] =
-        useState("plans");
-
-    const [premiumMode, setPremiumMode] =
-        useState("redirect");
-
-    const [
-        premiumAgreementChecked,
-        setPremiumAgreementChecked,
-    ] = useState(false);
-
-    const [
-        premiumProvider,
-        setPremiumProvider,
-    ] = useState("yookassa");
-
-    const [premiumDirection, setPremiumDirection] =
-        useState(1);
-
     const [premiumPayLoading, setPremiumPayLoading] =
         useState(false);
 
     const premiumPayRef = useRef(false);
 
-    const [selectedDebtProvider, setSelectedDebtProvider] = useState("yookassa");
 
-    const [
-        pendingBindProvider,
-        setPendingBindProvider,
-    ] = useState("yookassa");
 
     const [vehicleForm, setVehicleForm] = useState({
         vehicleBrand: "",
@@ -494,11 +444,6 @@ const ProfilePage = () => {
         useState(false);
 
     // Только для демо-режима
-    const [demoCardBound, setDemoCardBound] = useState(false);
-    const [demoCardData, setDemoCardData] = useState({
-        cardType: "Visa",
-        cardLastFour: "1234",
-    });
 
     const getRemainingDays = (expiresAt) => {
         if (!expiresAt) return 0;
@@ -540,49 +485,25 @@ const ProfilePage = () => {
         });
     }, [categories]);
 
-    const isCardBound = CARD_BIND_SCREENSHOT_MODE
-        ? demoCardBound
-        : !!paymentMethodId;
 
-    const cardTypeView = CARD_BIND_SCREENSHOT_MODE
-        ? demoCardData.cardType
-        : profile?.cardType;
 
-    const cardLastFourView = CARD_BIND_SCREENSHOT_MODE
-        ? demoCardData.cardLastFour
-        : profile?.cardLastFour;
 
-    const savedPaymentCards = [
-        ...(isCardBound
-            ? [
-                {
-                    id: "yookassa",
-                    title: [
-                        cardTypeView || "Банковская карта",
-                        cardLastFourView
-                            ? `•••• ${cardLastFourView}`
-                            : "",
-                    ]
-                        .filter(Boolean)
-                        .join(" "),
-                },
-            ]
-            : []),
+    const tbankMask = String(
+        profile?.tbankCardMask || ""
+    ).trim();
 
-        ...(profile?.tbankCardBound
-            ? [
-                {
-                    id: "tbank",
-                    title:
-                        profile.tbankCardMask ||
-                        "Сохранённая карта",
-                },
-            ]
-            : []),
-    ];
+    const tbankLastFour =
+        tbankMask.match(/([0-9]{4})$/)?.[1];
 
-    const premiumAvailableCards =
-        getPremiumAvailableCards(savedPaymentCards);
+    const savedPaymentCards = profile?.tbankCardBound
+        ? [{
+            id: "tbank",
+            title: tbankLastFour
+                ? `•••• ${tbankLastFour}`
+                : "Карта Т-Банка",
+        }]
+        : [];
+
     const cardToUnbind =
         savedPaymentCards.find(
             (card) => card.id === unbindCardId
@@ -664,11 +585,6 @@ const ProfilePage = () => {
             normalizedProfile
         );
 
-        setPaymentMethodId(
-            normalizedProfile
-                .yookassaPaymentMethodId ||
-            null
-        );
 
         return normalizedProfile;
     };
@@ -1191,9 +1107,12 @@ const ProfilePage = () => {
 
                 await loadDebtStatus();
 
+                const pendingPurchase =
+                    readPremiumPurchase(freshProfile.id);
+
                 if (
-                    freshProfile.id &&
-                    readPremiumPurchase(freshProfile.id)
+                    pendingPurchase &&
+                    !premiumPayRef.current
                 ) {
                     try {
                         const token =
@@ -1203,6 +1122,9 @@ const ProfilePage = () => {
                             await axios.get(
                                 `${apiUrl}/api/payments/premium/intent/active`,
                                 {
+                                    params: {
+                                        requestKey: pendingPurchase.requestKey,
+                                    },
                                     headers: {
                                         Authorization:
                                             `Bearer ${token}`,
@@ -1211,10 +1133,17 @@ const ProfilePage = () => {
                             );
 
                         if (
-                            data?.intent?.paid === true ||
+                            !premiumPayRef.current &&
+                            readPremiumPurchase(freshProfile.id)?.requestKey ===
+                                pendingPurchase.requestKey &&
+                            data?.intent?.requestKey ===
+                                pendingPurchase.requestKey &&
                             (
-                                data?.intent?.success === false &&
-                                data?.intent?.paymentProcessing === false
+                                data.intent.paid === true ||
+                                (
+                                    data.intent.success === false &&
+                                    data.intent.paymentProcessing === false
+                                )
                             )
                         ) {
                             clearPremiumPurchase(
@@ -1678,163 +1607,6 @@ const ProfilePage = () => {
         }
     };
 
-    const handlePayDebt = async () => {
-        if (debtPayRef.current) return;
-
-        debtPayRef.current = true;
-        setDebtPayLoading(true);
-
-        try {
-            const currentDebt =
-                await loadDebtStatus();
-
-            if (currentDebt === null) {
-                toast.error(
-                    "Не удалось проверить задолженность"
-                );
-
-                return;
-            }
-
-            if (currentDebt === 0) {
-                toast.info("Задолженности нет");
-                return;
-            }
-
-            const endpoint =
-                selectedDebtProvider === "tbank"
-                    ? "/tbank-payments/debt/create"
-                    : "/payments/debt/create";
-
-            const res =
-                await axiosInstance.post(
-                    endpoint,
-                    {
-                        returnPath:
-                            "/profile?debtReturn=1",
-                    }
-                );
-
-            if (!res.data?.success) {
-                toast.error(
-                    res.data?.error ||
-                    "Не удалось создать платёж"
-                );
-
-                return;
-            }
-
-            if (res.data.noDebt) {
-                await loadDebtStatus();
-
-                toast.info(
-                    "Задолженности нет"
-                );
-
-                return;
-            }
-
-            if (res.data.paidBySavedCard) {
-                toast.info(
-                    "Проверяем подтверждение оплаты..."
-                );
-
-                for (
-                    let attempt = 0;
-                    attempt < 6;
-                    attempt++
-                ) {
-                    if (attempt > 0) {
-                        await new Promise(
-                            (resolve) =>
-                                setTimeout(
-                                    resolve,
-                                    2000
-                                )
-                        );
-                    }
-
-                    const remainingDebt =
-                        await loadDebtStatus();
-
-                    if (remainingDebt === 0) {
-                        await fetchProfileData();
-
-                        toast.success(
-                            "Задолженность погашена"
-                        );
-
-                        return;
-                    }
-                }
-
-                toast.info(
-                    "Подтверждение платежа ещё не получено. Проверьте состояние платежа перед повторной оплатой."
-                );
-
-                return;
-            }
-
-            if (!res.data.confirmationUrl) {
-                toast.error(
-                    "Ссылка на оплату не получена"
-                );
-
-                return;
-            }
-
-            await openPaymentPage(
-                res.data.confirmationUrl
-            );
-        } catch (error) {
-            console.error(
-                "Debt payment error:",
-                error.message
-            );
-
-            toast.error(
-                error.response?.data?.error ||
-                "Не удалось оплатить задолженность"
-            );
-        } finally {
-            debtPayRef.current = false;
-            setDebtPayLoading(false);
-        }
-    };
-
-    const goToPremiumStep = (step) => {
-        setPremiumDirection(1);
-        setPremiumStep(step);
-    };
-
-    const goBackPremium = () => {
-        setPremiumDirection(-1);
-
-        setPremiumStep((current) => {
-            switch (current) {
-                case "agreement":
-                    return "provider";
-
-                case "provider":
-                    return "payment";
-
-                case "payment":
-                    return "plans";
-
-                default:
-                    return "plans";
-            }
-        });
-    };
-
-    const choosePremiumMode = (mode) => {
-        setPremiumMode(mode);
-        setPremiumAgreementChecked(false);
-        setPremiumProvider("yookassa");
-
-        goToPremiumStep("provider");
-    };
-
     const handleBuyPremium = async ({
         duration,
         provider,
@@ -1842,20 +1614,33 @@ const ProfilePage = () => {
     }) => {
         if (premiumPayRef.current) return;
 
-        const selection = await chooseUnifiedPayment({
+        return chooseUnifiedPayment({
             purpose: "premium",
             amount: duration === "7d"
                 ? 2500
                 : 9000,
-            savedCard: profile?.tbankCardBound
-                ? {
+            savedCard: profile?.tbankCardBound && profile?.autoCommissionProvider === "tbank" ? {
                     mask: profile.tbankCardMask,
                 }
                 : null,
-        });
 
+            execute: async selection => {
         if (!selection || premiumPayRef.current) {
             return;
+        }
+
+        const storedPurchase =
+            readPremiumPurchase(profile.id);
+
+        if (
+            storedPurchase?.provider === "tbank" &&
+            storedPurchase.duration === duration &&
+            storedPurchase.paymentMode === "redirect"
+        ) {
+            selection = {
+                ...selection,
+                paymentMode: "redirect",
+            };
         }
 
         provider = selection.provider;
@@ -1935,6 +1720,35 @@ const ProfilePage = () => {
                         duration,
                         requestKey:
                             purchase.requestKey,
+                    },
+
+                    prepareFallbackPayload: async failedPayment => {
+                        const current =
+                            readPremiumPurchase(profile.id);
+
+                        if (
+                            !current ||
+                            current.requestKey !== failedPayment.requestKey
+                        ) {
+                            throw new Error(
+                                "Состояние покупки изменилось"
+                            );
+                        }
+
+                        clearPremiumPurchase(profile.id);
+
+                        const fallback =
+                            preparePremiumPurchase({
+                                userId: profile.id,
+                                provider: "tbank",
+                                duration,
+                                paymentMode: "redirect",
+                            });
+
+                        return {
+                            duration,
+                            requestKey: fallback.requestKey,
+                        };
                     },
                 });
             }
@@ -2028,6 +1842,8 @@ const ProfilePage = () => {
             premiumPayRef.current = false;
             setPremiumPayLoading(false);
         }
+            },
+        });
     };
 
     const handleBindTBankCard = async () => {
@@ -2111,7 +1927,7 @@ const ProfilePage = () => {
             await fetchProfileData();
 
             toast.success(
-                "Настройка автоматической комиссии сохранена"
+                "Карта для автоматической оплаты сохранена"
             );
 
             backCardScreen();
@@ -2122,66 +1938,6 @@ const ProfilePage = () => {
             );
         } finally {
             setAutoCardSaving(false);
-        }
-    };
-
-    const handleBindCard = async () => {
-        if (CARD_BIND_SCREENSHOT_MODE) {
-            setDemoCardBound(true);
-
-            setDemoCardData({
-                cardType: "Visa",
-                cardLastFour: "1234",
-            });
-
-            toast.success("Демо-карта привязана");
-            return;
-        }
-
-        if (cardBindingRef.current) return;
-
-        cardBindingRef.current = true;
-        setCardBinding(true);
-
-        try {
-            const res = await axiosInstance.post(
-                "/payments/card/bind/create",
-                {}
-            );
-
-            if (!res.data?.success) {
-                toast.error(
-                    res.data?.error ||
-                    "Ошибка привязки карты"
-                );
-
-                return;
-            }
-
-            if (!res.data.confirmationUrl) {
-                toast.error(
-                    "Ссылка на привязку карты не получена"
-                );
-
-                return;
-            }
-
-            await openPaymentPage(
-                res.data.confirmationUrl
-            );
-        } catch (error) {
-            console.error(
-                "YooKassa card binding:",
-                error.message
-            );
-
-            toast.error(
-                error.response?.data?.error ||
-                "Не удалось начать привязку карты"
-            );
-        } finally {
-            cardBindingRef.current = false;
-            setCardBinding(false);
         }
     };
 
@@ -2197,19 +1953,6 @@ const ProfilePage = () => {
         setCardUnbinding(true);
 
         try {
-            if (
-                CARD_BIND_SCREENSHOT_MODE &&
-                unbindCardId === "yookassa"
-            ) {
-                setDemoCardBound(false);
-
-                toast.success("Карта удалена");
-
-                setUnbindCardId(null);
-                backCardScreen();
-
-                return;
-            }
 
             const token =
                 localStorage.getItem("authToken");
@@ -2271,11 +2014,7 @@ const ProfilePage = () => {
             return;
         }
 
-        if (pendingBindProvider === "tbank") {
-            await handleBindTBankCard();
-        } else {
-            await handleBindCard();
-        }
+        await handleBindTBankCard();
     };
 
     const handleLogout = async () => {
@@ -2569,10 +2308,10 @@ const ProfilePage = () => {
                 >
                     <SettingsRow
                         icon={<CreditCard />}
-                        title="Способы оплаты"
-                        description="Управление способами оплаты"
+                        title="Привязанные карты"
+                        description="Карты и автоматическое списание"
                         value={
-                            isCardBound || profile?.tbankCardBound
+                            profile?.tbankCardBound
                                 ? "Привязаны"
                                 : "Не привязаны"
                         }
@@ -2608,22 +2347,12 @@ const ProfilePage = () => {
                             {(debtAmount / 100).toFixed(2)} ₽
                         </div>
 
-                        <PaymentProviderSelect
-                            title="Способ погашения"
-                            selectedProvider={selectedDebtProvider}
-                            onSelect={setSelectedDebtProvider}
-                            disabled={loading || debtPayLoading}
-                        />
-
                         <Button
                             variant="danger"
                             fullWidth
-                            loading={debtPayLoading}
-                            onClick={handlePayDebt}
+                            onClick={() => openProfileSheet("debt")}
                         >
-                            {debtPayLoading
-                                ? "Проверяем оплату..."
-                                : "Оплатить задолженность"}
+                            Оплатить задолженность
                         </Button>
                     </div>
                 )}
@@ -2940,12 +2669,12 @@ const ProfilePage = () => {
                 onClose={closeProfileSheet}
                 title={
                     {
-                        main: "Способы оплаты",
+                        main: "Привязанные карты",
                         bind: "Привязать карту",
                         agreement: "Соглашение",
                         auto: "Автоматическое списание",
                         unbind: "Отвязать карту",
-                    }[cardScreen] || "Способы оплаты"
+                    }[cardScreen] || "Привязанные карты"
                 }
                 busy={
                     cardBinding ||
@@ -3000,28 +2729,27 @@ const ProfilePage = () => {
                                     </div>
                                 ))}
 
-                                <SavedPaymentAccounts
-                                    open={
-                                        activeProfileSheet === "cards" &&
-                                        cardScreen === "main"
-                                    }
-                                />
-
-                                <p className="cc-profile-note">
-                                    Сохранить платёжное средство
-                                    можно при оплате.
-                                </p>
+                                {savedPaymentCards.length === 0 && (
+                                    <Button
+                                        fullWidth
+                                        onClick={() => {
+                                            setCardAgreementChecked(false);
+                                            navigateCardScreen("agreement");
+                                        }}
+                                    >
+                                        Привязать банковскую карту
+                                    </Button>
+                                )}
 
                                 <div className="cc-profile-payment-card">
 
                                     <h3 className="cc-profile-section-title">
-                                        Автоматическое списание комиссии
+                                        Автоматическое списание
                                     </h3>
 
                                     <p className="cc-profile-note">
-                                        Выберите сохранённую карту для
-                                        автоматического списания комиссии
-                                        за услуги CargoCamp.
+                                        Выберите карту для оплаты услуг CargoCamp
+                                        и автоматического списания комиссии.
                                     </p>
 
                                     <PaymentCardOption
@@ -3037,57 +2765,6 @@ const ProfilePage = () => {
                                     />
 
                                 </div>
-                            </>
-                        )}
-
-                        {cardScreen === "bind" && (
-                            <>
-                                <p className="cc-profile-note">
-                                    Выберите способ безопасной
-                                    привязки банковской карты.
-                                </p>
-
-                                <PaymentCardOption
-                                    title="ЮKassa"
-                                    description={
-                                        isCardBound
-                                            ? "Карта уже привязана"
-                                            : "Привязать банковскую карту"
-                                    }
-                                    selectable={false}
-                                    showChevron
-                                    disabled={isCardBound}
-                                    onClick={() => {
-                                        if (CARD_BIND_SCREENSHOT_MODE) {
-                                            handleBindCard();
-                                            backCardScreen();
-                                            return;
-                                        }
-
-                                        setPendingBindProvider("yookassa");
-
-                                        setCardAgreementChecked(false);
-                                        navigateCardScreen("agreement");
-                                    }}
-                                />
-
-                                <PaymentCardOption
-                                    title="Т-Банк"
-                                    description={
-                                        profile?.tbankCardBound
-                                            ? "Карта уже привязана"
-                                            : "Привязать банковскую карту"
-                                    }
-                                    selectable={false}
-                                    showChevron
-                                    disabled={!!profile?.tbankCardBound}
-                                    onClick={() => {
-                                        setPendingBindProvider("tbank");
-
-                                        setCardAgreementChecked(false);
-                                        navigateCardScreen("agreement");
-                                    }}
-                                />
                             </>
                         )}
 
@@ -3182,8 +2859,8 @@ const ProfilePage = () => {
 
                                 {savedPaymentCards.length === 0 && (
                                     <p className="cc-profile-note">
-                                        Для автоматической оплаты сохраните карту
-                                        при следующей покупке.
+                                        Для автоматической оплаты привяжите карту
+                                        в профиле.
                                     </p>
                                 )}
                             </>
@@ -3196,35 +2873,18 @@ const ProfilePage = () => {
             <BottomSheet
                 open={activeProfileSheet === "premium"}
                 onClose={closeProfileSheet}
-                title={
-                    {
-                        plans: "CargoCamp Premium",
-                        payment: "Оплата Premium",
-                        provider: "Способ оплаты",
-                        agreement: "Соглашение",
-                    }[premiumStep]
-                }
-                description={
-                    premiumStep === "plans"
-                        ? subscriptionLabel
-                        : undefined
-                }
+                title="CargoCamp Premium"
+                description={subscriptionLabel}
                 busy={premiumPayLoading}
             >
                 <SheetScreen
-                    screen={premiumStep}
-                    direction={premiumDirection}
+                    screen="plans"
+                    direction={1}
                     busy={premiumPayLoading}
-                    onBack={
-                        premiumStep !== "plans"
-                            ? goBackPremium
-                            : undefined
-                    }
                 >
                     <div className="cc-profile-sheet-stack">
 
-                        {premiumStep === "plans" && (
-                            <>
+
                                 <div className="cc-profile-premium-intro">
                                     <div className="cc-profile-premium-icon">
                                         <Sparkles size={28} />
@@ -3257,7 +2917,6 @@ const ProfilePage = () => {
                                         onClick={() => {
                                             if (premiumPayRef.current) return;
 
-                                            setPremiumDuration(plan.id);
 
                                             void handleBuyPremium({
                                                 duration: plan.id,
@@ -3282,224 +2941,6 @@ const ProfilePage = () => {
                                         />
                                     </button>
                                 ))}
-                            </>
-                        )}
-
-                        {premiumStep !== "plans" && (
-                            <div className="cc-profile-premium-plan">
-                                <div className="cc-profile-premium-plan__duration">
-                                    Premium на {
-                                    premiumDuration === "7d"
-                                        ? "7 дней"
-                                        : "30 дней"
-                                }
-                                </div>
-
-                                <div className="cc-profile-premium-plan__price">
-                                    {premiumDuration === "7d"
-                                        ? "2 500 ₽"
-                                        : "9 000 ₽"}
-                                </div>
-                            </div>
-                        )}
-
-                        {premiumStep === "payment" && (
-                            <>
-                                {premiumAvailableCards.map(
-                                    (card) => (
-                                        <PaymentCardOption
-                                            key={card.id}
-                                            title={
-                                                "Оплатить привязанной картой"
-                                            }
-                                            description={card.title}
-                                            selected={
-                                                premiumPaymentMethod ===
-                                                card.id
-                                            }
-                                            disabled={
-                                                premiumPayLoading
-                                            }
-                                            onClick={() => {
-                                                setPremiumPaymentMethod(
-                                                    card.id
-                                                );
-                                            }}
-                                        />
-                                    )
-                                )}
-
-                                {premiumAvailableCards.length > 0 && (
-                                    <Button
-                                        fullWidth
-                                        loading={premiumPayLoading}
-                                        disabled={
-                                            !premiumPaymentMethod
-                                        }
-                                        onClick={() =>
-                                            handleBuyPremium({
-                                                duration:
-                                                premiumDuration,
-
-                                                provider:
-                                                premiumPaymentMethod,
-
-                                                paymentMode:
-                                                    "saved_card",
-                                            })
-                                        }
-                                    >
-                                        Оплатить {
-                                        premiumDuration === "7d"
-                                            ? "2 500 ₽"
-                                            : "9 000 ₽"
-                                    }
-                                    </Button>
-                                )}
-
-                                <Button
-                                    fullWidth
-                                    variant={
-                                        premiumAvailableCards.length
-                                            ? "secondary"
-                                            : "primary"
-                                    }
-                                    disabled={premiumPayLoading}
-                                    onClick={() =>
-                                        choosePremiumMode(
-                                            "redirect"
-                                        )
-                                    }
-                                >
-                                    {savedPaymentCards.length
-                                        ? "Оплатить другой картой"
-                                        : "Оплатить без привязки"}
-                                </Button>
-
-                                {savedPaymentCards.length === 0 && (
-                                    <Button
-                                        variant="secondary"
-                                        fullWidth
-                                        disabled={
-                                            premiumPayLoading
-                                        }
-                                        onClick={() =>
-                                            choosePremiumMode(
-                                                "redirect_bind"
-                                            )
-                                        }
-                                    >
-                                        Оплатить и привязать карту
-                                    </Button>
-                                )}
-                            </>
-                        )}
-
-                        {premiumStep === "provider" && (
-                            <>
-                                <PaymentCardOption
-                                    title="ЮKassa"
-                                    description="Оплата банковской картой"
-                                    selected={
-                                        premiumProvider === "yookassa"
-                                    }
-                                    disabled={premiumPayLoading}
-                                    onClick={() =>
-                                        setPremiumProvider(
-                                            "yookassa"
-                                        )
-                                    }
-                                />
-
-                                <PaymentCardOption
-                                    title="Т-Банк"
-                                    description="Оплата банковской картой"
-                                    selected={
-                                        premiumProvider === "tbank"
-                                    }
-                                    disabled={premiumPayLoading}
-                                    onClick={() =>
-                                        setPremiumProvider(
-                                            "tbank"
-                                        )
-                                    }
-                                />
-
-                                <Button
-                                    fullWidth
-                                    loading={premiumPayLoading}
-                                    onClick={() => {
-                                        if (
-                                            premiumMode ===
-                                            "redirect_bind"
-                                        ) {
-                                            goToPremiumStep(
-                                                "agreement"
-                                            );
-
-                                            return;
-                                        }
-
-                                        handleBuyPremium({
-                                            duration:
-                                            premiumDuration,
-
-                                            provider:
-                                            premiumProvider,
-
-                                            paymentMode:
-                                                "redirect",
-                                        });
-                                    }}
-                                >
-                                    {premiumMode === "redirect_bind"
-                                        ? "Продолжить"
-                                        : `Оплатить ${
-                                            premiumDuration === "7d"
-                                                ? "2 500 ₽"
-                                                : "9 000 ₽"
-                                        }`}
-                                </Button>
-                            </>
-                        )}
-
-                        {premiumStep === "agreement" && (
-                            <>
-                                <CardBindingAgreement
-                                    checked={
-                                        premiumAgreementChecked
-                                    }
-                                    onCheckedChange={
-                                        setPremiumAgreementChecked
-                                    }
-                                    disabled={
-                                        premiumPayLoading
-                                    }
-                                />
-
-                                <Button
-                                    fullWidth
-                                    loading={premiumPayLoading}
-                                    disabled={
-                                        !premiumAgreementChecked
-                                    }
-                                    onClick={() =>
-                                        handleBuyPremium({
-                                            duration:
-                                            premiumDuration,
-
-                                            provider:
-                                            premiumProvider,
-
-                                            paymentMode:
-                                                "redirect_bind",
-                                        })
-                                    }
-                                >
-                                    Оплатить и привязать карту
-                                </Button>
-                            </>
-                        )}
 
                     </div>
                 </SheetScreen>

@@ -5,7 +5,7 @@ const {
 const offerDocument = require(
     "../../src/components/PublicOfferDocument.json"
 );
-const FRONT_ORIGIN = "http://localhost:3000";
+const FRONT_ORIGIN = "http://localhost:3100";
 
 const test = base.extend({
     networkFence: [
@@ -97,7 +97,7 @@ const test = base.extend({
                     const isLocalDevSocket =
                         url.protocol === "ws:" &&
                         url.hostname === "localhost" &&
-                        url.port === "3000" &&
+                        url.port === "3100" &&
                         url.pathname === "/ws";
 
                     if (isLocalDevSocket) {

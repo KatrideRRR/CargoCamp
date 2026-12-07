@@ -43,6 +43,15 @@ export function createUnifiedPaymentService(api) {
             );
         },
 
+        async preparePromotionRetry(orderId) {
+            return unwrap(
+                await api.post(
+                    "/payments/order/promotion/retry/prepare",
+                    { orderId }
+                )
+            );
+        },
+
         async createPayment({
             purpose,
             ...payload
@@ -125,6 +134,7 @@ export async function prepareUnifiedPayment({
     purpose,
     selection,
     payload = {},
+    prepareFallbackPayload,
 }) {
     const {
         platform = "web",
@@ -138,12 +148,83 @@ export async function prepareUnifiedPayment({
         );
     }
 
-    const result =
+    let result =
         await paymentService.createPayment({
             purpose,
             ...payload,
             ...paymentSelection,
         });
+
+    const terminalFailure = [
+        "REJECTED",
+        "CANCELED",
+        "AUTH_FAIL",
+        "DEADLINE_EXPIRED",
+    ].includes(result?.status);
+
+    const savedCardFailed =
+        paymentSelection.paymentMode === "saved_card" &&
+        result?.provider === "tbank" &&
+        result?.paidBySavedCard === true &&
+        result?.paid !== true &&
+        result?.paymentProcessing === false &&
+        Boolean(result?.paymentId) &&
+        (
+            purpose === "debt"
+                ? result.paymentStatus === "failed"
+                : terminalFailure
+        );
+
+    if (savedCardFailed) {
+        let fallbackPayload = { ...payload };
+        let fallbackReady = true;
+
+        if (purpose === "promotion") {
+            const previousPaymentId = result.paymentId;
+
+            const retry =
+                await paymentService.preparePromotionRetry(
+                    payload.orderId
+                );
+
+            fallbackReady =
+                retry?.success === true &&
+                retry?.ready === true &&
+                retry?.restarted === true &&
+                String(retry.previousPaymentId) ===
+                    String(previousPaymentId);
+        }
+
+        if (purpose === "premium") {
+            fallbackReady =
+                typeof prepareFallbackPayload === "function" &&
+                result.requestKey === payload.requestKey;
+
+            if (fallbackReady) {
+                fallbackPayload =
+                    await prepareFallbackPayload(result);
+            }
+        }
+
+        if (fallbackReady) {
+            result = await paymentService.createPayment({
+                purpose,
+                ...fallbackPayload,
+                paymentMode: "redirect",
+                agreementConfirmed: false,
+                nspkBankId: null,
+                savedPaymentMethodId: null,
+            });
+        }
+    }
+
+    if (
+        result?.success === false &&
+        result?.paymentProcessing === false &&
+        result?.paymentId
+    ) {
+        return result;
+    }
 
     if (result?.success === false) {
         const error = new Error(

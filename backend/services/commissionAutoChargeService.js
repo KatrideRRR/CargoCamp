@@ -6,7 +6,10 @@ const {
     User,
 } = require("../models");
 
-const yooKassa = require("../config/yookassaClient");
+const {
+    hasTbankAutoPaymentCard,
+    requireCurrentAutoPaymentCard,
+} = require("./tbankAutoPaymentCard");
 
 const {
     requestTBank,
@@ -35,15 +38,7 @@ const EMPTY_RESULT = {
 };
 
 function hasSelectedCard(user) {
-    if (user.autoCommissionProvider === "yookassa") {
-        return Boolean(user.yookassa_payment_method_id);
-    }
-
-    if (user.autoCommissionProvider === "tbank") {
-        return Boolean(user.tbankRebillId);
-    }
-
-    return false;
+    return hasTbankAutoPaymentCard(user);
 }
 
 function buildTBankOrderId(attempt) {
@@ -403,81 +398,6 @@ async function startCommissionAutoCharge(attemptId) {
             `Комиссия CargoCamp за ${attempt.source_type} ` +
             `заказ #${attempt.source_id}`;
 
-        if (attempt.provider === "yookassa") {
-            const payment = await yooKassa.createPayment(
-                {
-                    amount: {
-                        value: (amount / 100).toFixed(2),
-                        currency: "RUB",
-                    },
-                    capture: true,
-                    payment_method_id:
-                    user.yookassa_payment_method_id,
-                    description,
-                    metadata: {
-                        type: "debt",
-                        userId: String(user.id),
-                        expectedKopecks: String(amount),
-                        autoAttemptId: String(attempt.id),
-                        source: "commission_auto",
-                    },
-                    receipt: {
-                        customer: {
-                            phone: String(
-                                user.phone || ""
-                            ).replace(/[^\d+]/g, ""),
-                        },
-                        items: [
-                            {
-                                description,
-                                quantity: 1,
-                                amount: {
-                                    value:
-                                        (amount / 100).toFixed(2),
-                                    currency: "RUB",
-                                },
-                                vat_code: 1,
-                                payment_mode: "full_payment",
-                                payment_subject: "service",
-                            },
-                        ],
-                        tax_system_code: 2,
-                    },
-                },
-                attempt.idempotency_key
-            );
-
-            paymentId = String(payment.id);
-
-            if (payment.status === "succeeded") {
-                await settleConfirmedAttempt({
-                    attempt,
-                    paymentId,
-                });
-
-                return resultFor({
-                    status: "succeeded",
-                    paymentId,
-                });
-            }
-
-            const status =
-                payment.status === "canceled"
-                    ? "failed"
-                    : "pending";
-
-            await updateAttempt({
-                id,
-                status,
-                paymentId,
-            });
-
-            return resultFor({
-                status,
-                paymentId,
-            });
-        }
-
         if (attempt.provider === "tbank") {
             // Сначала создаём операцию.
             const payment = await requestTBank(
@@ -520,50 +440,68 @@ async function startCommissionAutoCharge(attemptId) {
                 paymentId,
             });
 
-            const charged = await requestTBank(
-                "Charge",
-                {
-                    PaymentId: paymentId,
-                    RebillId: user.tbankRebillId,
-                }
-            );
+            try {
+                const currentUser =
+                    await requireCurrentAutoPaymentCard(user);
 
-            if (charged.Status === "CONFIRMED") {
-                const verified = await requestTBank(
-                    "GetState",
+                await requestTBank(
+                    "Charge",
                     {
                         PaymentId: paymentId,
+                        RebillId: currentUser.tbankRebillId,
                     }
                 );
-
-                if (
-                    verified.Status === "CONFIRMED" &&
-                    String(verified.PaymentId) ===
-                    paymentId &&
-                    String(verified.OrderId) ===
-                    buildTBankOrderId(attempt) &&
-                    Number(verified.Amount) === amount
-                ) {
-                    await settleConfirmedAttempt({
-                        attempt,
-                        paymentId,
-                    });
-
-                    return resultFor({
-                        status: "succeeded",
-                        paymentId,
-                    });
-                }
+            } catch (error) {
+                console.error(
+                    "Commission charge requires reconciliation:",
+                    error?.code || error?.name || "Error"
+                );
             }
+
+            const verified = await requestTBank(
+                "GetState",
+                { PaymentId: paymentId }
+            );
+
+            if (
+                String(verified.PaymentId) !== paymentId ||
+                String(verified.OrderId) !== buildTBankOrderId(attempt) ||
+                Number(verified.Amount) !== amount ||
+                String(verified.TerminalKey) !==
+                    String(process.env.TBANK_TERMINAL_KEY)
+            ) {
+                throw new Error("Параметры платежа не совпадают");
+            }
+
+            if (verified.Status === "CONFIRMED") {
+                await settleConfirmedAttempt({
+                    attempt,
+                    paymentId,
+                });
+
+                return resultFor({
+                    status: "succeeded",
+                    paymentId,
+                });
+            }
+
+            const status = [
+                "REJECTED",
+                "CANCELED",
+                "AUTH_FAIL",
+                "DEADLINE_EXPIRED",
+            ].includes(verified.Status)
+                ? "failed"
+                : "pending";
 
             await updateAttempt({
                 id,
-                status: "pending",
+                status,
                 paymentId,
             });
 
             return resultFor({
-                status: "pending",
+                status,
                 paymentId,
             });
         }

@@ -66,7 +66,7 @@ function validatePremiumBindingNotification({
 }) {
     if (
         !attempt ||
-        attempt.binding_source !== "premium"
+        !["premium", "debt", "promotion"].includes(attempt.binding_source)
     ) {
         throw new Error(
             "Попытка привязки не найдена"
@@ -77,31 +77,43 @@ function validatePremiumBindingNotification({
         attempt.bank_order_id || ""
     );
 
-    const match =
-        /^premium_([1-9]\d*)_(7d|30d)_\d+$/
-            .exec(orderId);
+    let amount = Number(attempt.expected_amount_kopecks);
 
-    if (
-        !match ||
-        Number(match[1]) !==
-            Number(attempt.user_id)
-    ) {
-        throw new Error(
-            "Некорректный заказ Premium"
-        );
+    if (attempt.binding_source === "premium") {
+        const match =
+            /^premium_([1-9]\d*)_(7d|30d)_\d+$/.exec(orderId);
+
+        if (!match || Number(match[1]) !== Number(attempt.user_id)) {
+            throw new Error("Некорректный заказ Premium");
+        }
+
+        amount = PREMIUM_PRICES[match[2]];
     }
 
-    const amount =
-        PREMIUM_PRICES[match[2]];
+    if (attempt.binding_source === "debt") {
+        const match =
+            /^debt_([1-9]\d*)_[a-f0-9]{32}$/i.exec(orderId);
+
+        if (!match || Number(match[1]) !== Number(attempt.user_id)) {
+            throw new Error("Некорректная оплата задолженности");
+        }
+    }
 
     if (
+        attempt.binding_source === "promotion" &&
+        !/^promo_[1-9]\d*_\d+$/.test(orderId)
+    ) {
+        throw new Error("Некорректная оплата продвижения");
+    }
+
+    if (
+        !Number.isSafeInteger(amount) ||
+        amount <= 0 ||
         Number(attempt.expected_amount_kopecks) !== amount ||
         Number(notification.Amount) !== amount ||
         Number(verified.Amount) !== amount
     ) {
-        throw new Error(
-            "Сумма Premium не соответствует тарифу"
-        );
+        throw new Error("Сумма платежа не соответствует привязке");
     }
 
     if (

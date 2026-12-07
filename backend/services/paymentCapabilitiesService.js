@@ -1,44 +1,24 @@
 "use strict";
 
 function getPaymentCapabilities() {
+    const methods = {
+        card: true,
+        savedCard: true,
+        hostedBankPayment: true,
+        sbp: false,
+        sbpBinding: false,
+        savedSbp: false,
+    };
+
     return {
         provider: "tbank",
-
-        methods: {
-            card: true,
-            savedCard: true,
-            sbp: true,
-            sbpBinding: true,
-            savedSbp: true,
-            hostedBankPayment: true,
-        },
-
+        methods,
         purposes: {
-            premium: {
-                card: true,
-                savedCard: true,
-                sbp: true,
-                sbpBinding: true,
-                savedSbp: true,
-            },
-
-            debt: {
-                card: true,
-                savedCard: true,
-                sbp: true,
-                sbpBinding: true,
-                savedSbp: true,
-            },
-
-            promotion: {
-                card: true,
-                savedCard: false,
-                sbp: true,
-                sbpBinding: false,
-                savedSbp: true,
-            },
+            premium: { ...methods },
+            debt: { ...methods },
+            promotion: { ...methods },
+            commission: { ...methods },
         },
-
         autoCommission: {
             card: true,
             sbp: false,

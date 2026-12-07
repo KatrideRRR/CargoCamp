@@ -1890,31 +1890,30 @@ function CreateOrderForm({ draftUserId }) {
             }
 
             if (cleanPromotionTotal > 0) {
-                const selection =
+                const payment =
                     await chooseUnifiedPayment({
                         purpose: "promotion",
+                        savedCard: profile?.tbankCardBound && profile?.autoCommissionProvider === "tbank" ? {
+                                mask: profile.tbankCardMask,
+                            }
+                            : null,
                         amount: cleanPromotionTotal,
+
+                        execute: selection =>
+                            prepareUnifiedPayment({
+                                paymentService: unifiedPaymentService,
+                                purpose: "promotion",
+                                selection,
+                                payload: { orderId },
+                            }),
                     });
 
-                if (!selection) {
-                    openCreatedOrder(
-                        orderId,
-                        "pending"
-                    );
+                if (!payment) {
+                    openCreatedOrder(orderId, "pending");
                     return;
                 }
 
-                const payResp = {
-                    data: await prepareUnifiedPayment({
-                        paymentService:
-                            unifiedPaymentService,
-                        purpose: "promotion",
-                        selection,
-                        payload: {
-                            orderId,
-                        },
-                    }),
-                };
+                const payResp = { data: payment };
 
                 if (!payResp.data?.success) {
                     openCreatedOrder(
@@ -1937,7 +1936,9 @@ function CreateOrderForm({ draftUserId }) {
 
                     openCreatedOrder(
                         orderId,
-                        "processing"
+                        payResp.data.paymentProcessing === false
+                            ? "failed"
+                            : "processing"
                     );
 
                     return;

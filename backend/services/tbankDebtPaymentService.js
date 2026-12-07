@@ -3,6 +3,11 @@
 const { User } = require("../models");
 
 const {
+    hasTbankAutoPaymentCard,
+    requireCurrentAutoPaymentCard,
+} = require("./tbankAutoPaymentCard");
+
+const {
     requestTBank,
 } = require("../config/tbankClient");
 
@@ -125,11 +130,7 @@ async function createTbankDebtPayment({
             paymentMode === "saved_sbp";
 
         if (
-            useSavedCard &&
-            (
-                !user.tbankRebillId ||
-                !user.tbankCardId
-            )
+            useSavedCard && !hasTbankAutoPaymentCard(user)
         ) {
             await recordDebtPaymentIntent({
                 intentId: intent.id,
@@ -387,11 +388,14 @@ async function createTbankDebtPayment({
                     paymentId,
                 });
             } else {
+                const currentUser =
+                    await requireCurrentAutoPaymentCard(user);
+
                 await requestTBank(
                     "Charge",
                     {
                         PaymentId: paymentId,
-                        RebillId: user.tbankRebillId,
+                        RebillId: currentUser.tbankRebillId,
                     }
                 );
             }

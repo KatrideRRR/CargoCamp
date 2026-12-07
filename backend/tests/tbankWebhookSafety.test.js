@@ -9,6 +9,10 @@ const {
     loadIsolatedRouter,
 } = require("./helpers/loadIsolatedRouter");
 
+const {
+    loadIsolatedService,
+} = require("./helpers/loadIsolatedService");
+
 test(
     "TBank webhook verifies payment before accounting",
     async (t) => {
@@ -113,6 +117,22 @@ test(
 
                 "../middlewares/userAuth":
                     (req, res, next) => next(),
+
+                "../services/tbankAutoPaymentCard":
+                    loadIsolatedService(
+                        "tbankAutoPaymentCard.js",
+                        {
+                            "../models": {
+                                User: {
+                                    async findByPk() {
+                                        assert.fail(
+                                            "Unexpected automatic card charge"
+                                        );
+                                    },
+                                },
+                            },
+                        }
+                    ),
 
                 "../config/tbankClient": {
                     verifyNotificationToken() {

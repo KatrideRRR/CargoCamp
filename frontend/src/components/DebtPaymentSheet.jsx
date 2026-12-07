@@ -17,11 +17,9 @@ import React, {
 } from "react";
 
 import {
-    CreditCard,
     CheckCircle2,
     AlertCircle,
     Clock3,
-    Circle,
     Wallet,
     ShieldCheck,
 } from "lucide-react";
@@ -47,45 +45,6 @@ const formatAmount = (kopecks) =>
         minimumFractionDigits: 0,
         maximumFractionDigits: 2,
     }).format(Number(kopecks || 0) / 100);
-
-const getSavedCards = (profile) => {
-    const cards = [];
-
-    if (profile?.yookassaPaymentMethodId) {
-        cards.push({
-            id: "yookassa",
-            provider: "yookassa",
-
-            title: [
-                profile.cardType ||
-                "Банковская карта",
-
-                profile.cardLastFour
-                    ? `•••• ${profile.cardLastFour}`
-                    : "",
-            ]
-                .filter(Boolean)
-                .join(" "),
-
-            paymentMode: "saved_card",
-        });
-    }
-
-    if (profile?.tbankCardBound) {
-        cards.push({
-            id: "tbank",
-            provider: "tbank",
-
-            title:
-                profile.tbankCardMask ||
-                "Сохранённая карта",
-
-            paymentMode: "saved_card",
-        });
-    }
-
-    return cards;
-};
 
 const getErrorMessage = (error) =>
     error?.response?.data?.error ||
@@ -120,8 +79,6 @@ const DebtPaymentSheet = ({
     const [profile, setProfile] =
         useState(null);
 
-    const [selectedMethod, setSelectedMethod] =
-        useState(null);
 
     const [busy, setBusy] =
         useState(false);
@@ -303,7 +260,6 @@ const DebtPaymentSheet = ({
             Number(amount || 0)
         );
 
-        setSelectedMethod(null);
 
         const load = async () => {
             try {
@@ -361,24 +317,6 @@ const DebtPaymentSheet = ({
 
                 setDisplayAmount(
                     freshDebt
-                );
-
-                const cards =
-                    getSavedCards(
-                        freshProfile
-                    );
-
-                const preferredCard =
-                    cards.find(
-                        (card) =>
-                            card.provider ===
-                            freshProfile
-                                .autoCommissionProvider
-                    ) || cards[0];
-
-                setSelectedMethod(
-                    preferredCard?.id ||
-                    "other"
                 );
 
                 const restoredIntent =
@@ -443,14 +381,10 @@ const DebtPaymentSheet = ({
         goTo,
     ]);
 
-    const savedCards =
-        getSavedCards(profile);
-
     const hasAutoCharge =
-        savedCards.some(
-            (card) =>
-                card.provider ===
-                profile?.autoCommissionProvider
+        Boolean(
+            profile?.tbankCardBound &&
+            profile.autoCommissionProvider === "tbank"
         );
 
     const checkPayment = useCallback(
@@ -586,7 +520,7 @@ const DebtPaymentSheet = ({
         checkPayment,
     ]);
 
-    const startPayment = async (selection = null) => {
+    const startPayment = async (selection) => {
         let paymentRequest;
 
         try {
@@ -603,43 +537,13 @@ const DebtPaymentSheet = ({
             operationRef.current ||
             !profile ||
             displayAmount <= 0 ||
-            (!selectedMethod && !selection)
+            !selection
         ) {
             return;
         }
 
         const session =
             sessionRef.current;
-
-        const selectedCard =
-            savedCards.find(
-                (card) =>
-                    card.id ===
-                    selectedMethod
-            );
-
-        if (
-            !selection &&
-            selectedMethod !== "other" &&
-            !selectedCard
-        ) {
-            setError(
-                "Выбранная карта недоступна"
-            );
-
-            return;
-        }
-
-        const provider =
-            selection?.provider ||
-            selectedCard?.provider ||
-            "tbank";
-
-        const paymentMode =
-            selection?.paymentMode ||
-            (selectedCard
-                ? "saved_card"
-                : "redirect");
 
         operationRef.current = true;
 
@@ -649,33 +553,18 @@ const DebtPaymentSheet = ({
         goTo("processing");
 
         try {
-            const response = selection
-                ? {
-                    data: await prepareUnifiedPayment({
-                        paymentService:
-                            unifiedPaymentService,
-                        purpose: "debt",
-                        selection,
-                        payload: {
-                            expectedAmountKopecks:
-                                displayAmount,
-                            request: paymentRequest,
-                            returnPath,
-                        },
-                    }),
-                }
-                : await axiosInstance.post(
-                    provider === "tbank"
-                        ? "/tbank-payments/debt/intent/create"
-                        : "/payments/debt/intent/create",
-                    {
-                        paymentMode,
-                        expectedAmountKopecks:
-                            displayAmount,
+            const response = {
+                data: await prepareUnifiedPayment({
+                    paymentService: unifiedPaymentService,
+                    purpose: "debt",
+                    selection,
+                    payload: {
+                        expectedAmountKopecks: displayAmount,
                         request: paymentRequest,
                         returnPath,
-                    }
-                );
+                    },
+                }),
+            };
 
             if (
                 session !==
@@ -737,24 +626,22 @@ const DebtPaymentSheet = ({
 
         const session = sessionRef.current;
 
-        const selection = await chooseUnifiedPayment({
+        await chooseUnifiedPayment({
             purpose: "debt",
             amount: displayAmount / 100,
-            savedCard: profile.tbankCardBound
-                ? {
+            savedCard: profile.tbankCardBound && profile.autoCommissionProvider === "tbank" ? {
                     mask: profile.tbankCardMask,
                 }
                 : null,
+
+            execute: async selection => {
+                if (session !== sessionRef.current) {
+                    return;
+                }
+
+                await startPayment(selection);
+            },
         });
-
-        if (
-            !selection ||
-            session !== sessionRef.current
-        ) {
-            return;
-        }
-
-        await startPayment(selection);
     };
 
     const resumeRedirect = async () => {
@@ -840,72 +727,10 @@ const DebtPaymentSheet = ({
     const renderHint = () =>
         profile && !hasAutoCharge ? (
             <p className="cc-debt-sheet__hint">
-                {savedCards.length
-                    ? "Включите автосписание комиссии в профиле, чтобы не отвлекаться на оплату задолженности."
-                    : "Вы можете сохранить платёжное средство при оплате."}
+                В профиле можно привязать карту и включить
+                автоматическое списание комиссии.
             </p>
         ) : null;
-
-    const renderMethod = ({
-                              id,
-                              label,
-                              subtitle,
-                          }) => (
-        <button
-            key={id}
-            type="button"
-
-            className={[
-                "cc-debt-sheet__method",
-
-                selectedMethod === id &&
-                "cc-debt-sheet__method--selected",
-            ]
-                .filter(Boolean)
-                .join(" ")}
-
-            aria-pressed={
-                selectedMethod === id
-            }
-
-            disabled={busy}
-
-            onClick={() =>
-                setSelectedMethod(id)
-            }
-        >
-            <span className="cc-debt-sheet__card-icon">
-                <CreditCard
-                    size={23}
-                    aria-hidden="true"
-                />
-            </span>
-
-            <span className="cc-debt-sheet__method-text">
-                <strong>
-                    {label}
-                </strong>
-
-                <small>
-                    {subtitle}
-                </small>
-            </span>
-
-            {selectedMethod === id ? (
-                <CheckCircle2
-                    size={22}
-                    className="cc-debt-sheet__selected-icon"
-                    aria-hidden="true"
-                />
-            ) : (
-                <Circle
-                    size={22}
-                    className="cc-debt-sheet__unselected-icon"
-                    aria-hidden="true"
-                />
-            )}
-        </button>
-    );
 
     const renderResult = ({
                               success = true,
@@ -979,13 +804,7 @@ const DebtPaymentSheet = ({
 
                 busy={busy}
 
-                onBack={
-                    screen === "method" &&
-                    !busy
-                        ? () =>
-                            goTo("debt", -1)
-                        : undefined
-                }
+
             >
                 {screen === "debt" && (
                     <div className="cc-debt-sheet__content">
@@ -1098,79 +917,6 @@ const DebtPaymentSheet = ({
                         </Button>
 
                         {renderHint()}
-
-                    </div>
-                )}
-
-                {screen === "method" && (
-                    <div className="cc-debt-sheet__content">
-
-                        <h3>
-                            Способ оплаты
-                        </h3>
-
-                        <div className="cc-debt-sheet__amount">
-                            {formatAmount(
-                                displayAmount
-                            )}
-                        </div>
-
-                        <div className="cc-debt-sheet__methods">
-
-                            {savedCards.map(
-                                (card) =>
-                                    renderMethod({
-                                        id: card.id,
-
-                                        label:
-                                        card.title,
-
-                                        subtitle:
-                                            "Сохранённая карта",
-                                    })
-                            )}
-
-                            {renderMethod({
-                                id: "other",
-
-                                label:
-                                    savedCards.length
-                                        ? "Другая карта"
-                                        : "Банковская карта",
-
-                                subtitle:
-                                    "Разовая оплата",
-                            })}
-
-                        </div>
-
-                        {renderError()}
-
-                        <Button
-                            fullWidth
-
-                            loading={busy}
-
-                            disabled={
-                                !selectedMethod
-                            }
-
-                            onClick={() => startPayment()}
-                        >
-                            Оплатить{" "}
-                            {formatAmount(
-                                displayAmount
-                            )}
-                        </Button>
-
-                        <div className="cc-debt-sheet__secure">
-                            <ShieldCheck
-                                size={15}
-                                aria-hidden="true"
-                            />
-
-                            Безопасная оплата
-                        </div>
 
                     </div>
                 )}
@@ -1316,7 +1062,7 @@ const DebtPaymentSheet = ({
                                     void selectUnifiedDebtPayment();
                                 }}
                             >
-                                Выбрать способ оплаты
+                                Повторить оплату
                             </Button>
                         ) : (
                             <p className="cc-debt-sheet__description">

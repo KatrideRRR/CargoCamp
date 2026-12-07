@@ -15,7 +15,7 @@ import {
     mockDebtPayment,
 } from "./utils/mockDebtPayment";
 
-const FRONT_URL = "http://localhost:3000";
+const FRONT_URL = "http://localhost:3100";
 
 const creator = {
     id: 1,
@@ -1317,7 +1317,11 @@ test.describe("OrderPage — дополнительные сценарии", () 
 
             await expect(sheet).toBeVisible();
 
-            await mockUnifiedPaymentMethods(page);
+            await mockUnifiedPaymentMethods(page, {
+                    autoPaymentCard: {
+                        mask: "МИР •••• 7788",
+                    },
+                });
 
             await sheet.getByRole("button", {
                 name: "Оплатить и запросить",
@@ -1669,7 +1673,11 @@ test.describe(
 
                 expect(payment.calls.create).toBe(0);
 
-                await mockUnifiedPaymentMethods(page);
+                await mockUnifiedPaymentMethods(page, {
+                    autoPaymentCard: {
+                        mask: "МИР •••• 7788",
+                    },
+                });
 
             await sheet.getByRole("button", {
                     name: "Оплатить и запросить",

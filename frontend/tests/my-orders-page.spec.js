@@ -12,7 +12,7 @@ import {
     mockAnonymousRefresh,
 } from "./utils/mockAuthSession";
 
-const FRONT_URL = "http://localhost:3000";
+const FRONT_URL = "http://localhost:3100";
 
 const testUser = {
     id: 1,
@@ -412,6 +412,7 @@ async function setupMyOrdersMocks(page, options = {}) {
                 json: {
                     success: true,
                     ready: true,
+                    amountKopecks: 5000,
                     restarted: false,
                 },
             });
@@ -1461,12 +1462,15 @@ test.describe("MyOrdersPage — дополнительные сценарии", 
     );
 
     test(
-        "успешно обрабатывает оплату сохранённым счётом СБП",
+        "успешно обрабатывает оплату сохранённой картой Т-Банка",
         async ({ page }) => {
             await openMyOrdersPage(page, {
                 profileBody: {
                     ...testUser,
-                    yookassaPaymentMethodId: "pm_saved_1",
+                    yookassaPaymentMethodId: null,
+                    tbankCardBound: true,
+                    tbankCardMask: "МИР •••• 1234",
+                    autoCommissionProvider: "tbank",
                     cardLastFour: "1234",
                 },
             });
@@ -1482,7 +1486,7 @@ test.describe("MyOrdersPage — дополнительные сценарии", 
                         status: 200,
                         json: {
                             success: true,
-                            paidBySavedSbp: true,
+                            paidBySavedCard: true,
                             paid: true,
                         },
                     });
@@ -1490,13 +1494,10 @@ test.describe("MyOrdersPage — дополнительные сценарии", 
             );
 
             await mockUnifiedPaymentMethods(page, {
-                savedSbp: true,
-                accounts: [{
-                    id: "501",
-                    bankName: "Т-Банк",
-                    nspkBankId: "100000000004",
-                }],
-            });
+                    autoPaymentCard: {
+                        mask: "МИР •••• 1234",
+                    },
+                });
 
             const card = orderCard(page, "Заказ №102");
 
@@ -1506,9 +1507,9 @@ test.describe("MyOrdersPage — дополнительные сценарии", 
 
             const paymentDialog = unifiedPaymentDialog(page);
 
-            await paymentDialog.getByRole("button", {
-                name: /Т-Банк.*Сохранённый счёт СБП/,
-            }).click();
+            await expect(paymentDialog).toContainText(
+                    "МИР •••• 1234"
+                );
 
             await paymentDialog.locator(
                 ".cc-payment-submit"
@@ -1516,8 +1517,7 @@ test.describe("MyOrdersPage — дополнительные сценарии", 
 
             await expect.poll(() => paymentBody).toMatchObject({
                 orderId: 102,
-                paymentMode: "saved_sbp",
-                savedPaymentMethodId: "501",
+                paymentMode: "saved_card",
             });
 
             await expect(
@@ -1656,6 +1656,7 @@ test.describe("MyOrdersPage — дополнительные сценарии", 
                     json: {
                         success: true,
                         ready: true,
+                        amountKopecks: 5000,
                         restarted: true,
                         previousPaymentId: "cancelled_1",
                     },
