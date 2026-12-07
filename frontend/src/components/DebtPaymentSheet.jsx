@@ -36,6 +36,10 @@ import {
     buildDebtPaymentRequest,
 } from "../utils/debtHourlyRequest";
 
+import {
+    rememberExpressDebtAction,
+} from "../utils/expressDebtResume";
+
 import "../styles/debtPaymentSheet.css";
 
 const formatAmount = (kopecks) =>
@@ -59,6 +63,8 @@ const DebtPaymentSheet = ({
                               title,
                               description,
                               request = null,
+                              autoPayOnOpen = false,
+                              expressAction = null,
                               returnPath = "/orders",
                               initialIntentId = null,
                               userId,
@@ -95,6 +101,7 @@ const DebtPaymentSheet = ({
     const operationRef = useRef(false);
 
     const sessionRef = useRef(0);
+    const autoDebtSessionRef = useRef(null);
 
     const onResolvedRef =
         useRef(onResolved);
@@ -149,6 +156,7 @@ const DebtPaymentSheet = ({
                 "failed"
             ) {
                 setError(
+                    result.cardChargeError ||
                     result.error ||
                     "Платёж не прошёл. " +
                     "Вы можете выбрать другой способ оплаты."
@@ -520,7 +528,7 @@ const DebtPaymentSheet = ({
         checkPayment,
     ]);
 
-    const startPayment = async (selection) => {
+    const startPayment = useCallback(async (selection) => {
         let paymentRequest;
 
         try {
@@ -576,7 +584,29 @@ const DebtPaymentSheet = ({
             const result =
                 response.data;
 
+            if (expressAction) {
+                rememberExpressDebtAction({
+                    userId: profile.id,
+                    action: expressAction,
+                    payment: result,
+                });
+            }
+
             applyPaymentState(result);
+
+            // При подтверждённом автосписании закрываем
+            // шторку, если отклик также уже обработан.
+            if (
+                result.paid === true &&
+                result.paymentStatus === "succeeded" &&
+                selection.paymentMode === "saved_card" &&
+                !["pending", "failed", "expired"].includes(
+                    result.requestStatus
+                )
+            ) {
+                onClose?.();
+                return;
+            }
 
             if (
                 result.success &&
@@ -617,9 +647,21 @@ const DebtPaymentSheet = ({
                 setBusy(false);
             }
         }
-    };
+    }, [
+        request,
+        profile,
+        displayAmount,
+        returnPath,
+        expressAction,
+        applyPaymentState,
+        goTo,
+        onClose,
+    ]);
 
-    const selectUnifiedDebtPayment = async () => {
+    const selectUnifiedDebtPayment = useCallback(async ({
+        confirmed = false,
+        redirectOnly = false,
+    } = {}) => {
         if (operationRef.current || !profile) {
             return;
         }
@@ -629,6 +671,8 @@ const DebtPaymentSheet = ({
         await chooseUnifiedPayment({
             purpose: "debt",
             amount: displayAmount / 100,
+            redirectConfirmed: confirmed,
+            redirectOnly,
             savedCard: profile.tbankCardBound && profile.autoCommissionProvider === "tbank" ? {
                     mask: profile.tbankCardMask,
                 }
@@ -642,7 +686,50 @@ const DebtPaymentSheet = ({
                 await startPayment(selection);
             },
         });
-    };
+    }, [
+        profile,
+        displayAmount,
+        startPayment,
+    ]);
+
+    useEffect(() => {
+        if (
+            !open ||
+            (!request && !autoPayOnOpen) ||
+            initialIntentId ||
+            busy ||
+            screen !== "debt" ||
+            payment ||
+            !profile ||
+            !hasAutoCharge ||
+            !validHourlyDebtRequest ||
+            displayAmount <= 0 ||
+            operationRef.current ||
+            autoDebtSessionRef.current === sessionRef.current
+        ) {
+            return;
+        }
+
+        // Пользователь уже подтвердил отправку отклика.
+        // При выбранной карте сразу оплачиваем долг.
+        autoDebtSessionRef.current = sessionRef.current;
+
+        void selectUnifiedDebtPayment();
+
+    }, [
+        open,
+        request,
+        autoPayOnOpen,
+        initialIntentId,
+        busy,
+        screen,
+        payment,
+        profile,
+        hasAutoCharge,
+        validHourlyDebtRequest,
+        displayAmount,
+        selectUnifiedDebtPayment,
+    ]);
 
     const resumeRedirect = async () => {
         if (operationRef.current || !payment) {
@@ -909,7 +996,11 @@ const DebtPaymentSheet = ({
                                 !validHourlyDebtRequest
                             }
 
-                            onClick={selectUnifiedDebtPayment}
+                            onClick={() => {
+                                void selectUnifiedDebtPayment({
+                                    confirmed: true,
+                                });
+                            }}
                         >
                             {request
                                 ? "Оплатить и запросить"
@@ -1059,10 +1150,13 @@ const DebtPaymentSheet = ({
                                     setPayment(null);
                                     setError("");
 
-                                    void selectUnifiedDebtPayment();
+                                    void selectUnifiedDebtPayment({
+                                        confirmed: true,
+                                        redirectOnly: true,
+                                    });
                                 }}
                             >
-                                Повторить оплату
+                                Оплатить другим способом
                             </Button>
                         ) : (
                             <p className="cc-debt-sheet__description">

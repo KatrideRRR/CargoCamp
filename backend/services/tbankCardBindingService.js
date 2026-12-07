@@ -18,7 +18,128 @@ function customerKey(userId) {
     return `cargocamp_${userId}`;
 }
 
-async function createTBankCardBinding(userId) {
+const CARD_BINDING_AGREEMENT_VERSION = "card-binding-v2";
+
+function normalizeBindingConsent(input = {}) {
+    const email = typeof input.notificationEmail === "string"
+        ? input.notificationEmail.trim()
+        : "";
+
+    if (
+        input.agreementConfirmed !== true ||
+        input.agreementVersion !== CARD_BINDING_AGREEMENT_VERSION
+    ) {
+        throw Object.assign(
+            new Error("Подтвердите актуальное соглашение о списаниях"),
+            { httpStatus: 400 }
+        );
+    }
+
+    if (
+        email.length > 254 ||
+        !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(email)
+    ) {
+        throw Object.assign(
+            new Error("Укажите корректный email для уведомлений"),
+            { httpStatus: 400 }
+        );
+    }
+
+    return {
+        notificationEmail: email,
+        agreementVersion: CARD_BINDING_AGREEMENT_VERSION,
+        agreementAcceptedAt: new Date(),
+    };
+}
+
+async function getPaymentNotificationEmail(userId) {
+    const rows = await sequelize.query(`
+        SELECT notification_email
+        FROM (
+            SELECT
+                notification_email,
+                agreement_accepted_at AS accepted_at,
+                0 AS source_priority
+
+            FROM tbank_card_bind_attempts
+
+            WHERE user_id = :userId
+              AND confirmed = 1
+              AND agreement_version = :version
+              AND notification_email IS NOT NULL
+
+            UNION ALL
+
+            SELECT
+                notification_email,
+                agreement_accepted_at AS accepted_at,
+                1 AS source_priority
+
+            FROM payment_notification_preferences
+
+            WHERE user_id = :userId
+              AND agreement_version = :version
+
+        ) AS email_choices
+
+        ORDER BY accepted_at DESC, source_priority DESC
+        LIMIT 1
+    `, {
+        replacements: {
+            userId,
+            version: CARD_BINDING_AGREEMENT_VERSION,
+        },
+        type: QueryTypes.SELECT,
+    });
+
+    return rows[0]?.notification_email || null;
+}
+
+async function savePaymentNotificationEmail(userId, input) {
+    const consent = normalizeBindingConsent(input);
+
+    const user = await User.findByPk(userId);
+
+    if (!user) {
+        throw Object.assign(
+            new Error("Пользователь не найден"),
+            { httpStatus: 404 }
+        );
+    }
+
+    await sequelize.query(`
+        INSERT INTO payment_notification_preferences (
+            user_id,
+            notification_email,
+            agreement_version,
+            agreement_accepted_at
+        )
+        VALUES (
+            :userId,
+            :notificationEmail,
+            :agreementVersion,
+            :agreementAcceptedAt
+        )
+        ON DUPLICATE KEY UPDATE
+            notification_email = VALUES(notification_email),
+            agreement_version = VALUES(agreement_version),
+            agreement_accepted_at = VALUES(agreement_accepted_at)
+    `, {
+        replacements: {
+            userId: user.id,
+            ...consent,
+        },
+    });
+
+    return {
+        success: true,
+        notificationEmail: consent.notificationEmail,
+    };
+}
+
+async function createTBankCardBinding(userId, input) {
+    const consent = normalizeBindingConsent(input);
+
     const user = await User.findByPk(userId);
 
     if (!user) {
@@ -53,9 +174,25 @@ async function createTBankCardBinding(userId) {
     await sequelize.query(
         `
         INSERT INTO tbank_card_bind_attempts
-            (payment_id, user_id, binding_generation, request_key)
+            (
+                payment_id,
+                user_id,
+                binding_generation,
+                request_key,
+                agreement_version,
+                agreement_accepted_at,
+                notification_email
+            )
         VALUES
-            (:paymentId, :userId, :generation, :requestKey)
+            (
+                :paymentId,
+                :userId,
+                :generation,
+                :requestKey,
+                :agreementVersion,
+                :agreementAcceptedAt,
+                :notificationEmail
+            )
         `,
         {
             replacements: {
@@ -63,6 +200,7 @@ async function createTBankCardBinding(userId) {
                 userId: user.id,
                 generation,
                 requestKey,
+                ...consent,
             },
         }
     );
@@ -126,6 +264,8 @@ async function processTBankCardNotification(
                 user_id,
                 confirmed,
                 created_at,
+                agreement_version,
+                agreement_accepted_at,
                 binding_generation,
                 card_id,
                 rebill_id
@@ -217,7 +357,13 @@ async function processTBankCardNotification(
             cardId,
             rebillId,
             cardMask: normalizeCardMask(body.Pan || body.PAN),
-            consentAt: attempt.created_at,
+            consentAt:
+                attempt.agreement_accepted_at ||
+                attempt.created_at,
+
+            consentVersion:
+                attempt.agreement_version ||
+                "card-binding-v1",
         });
 
         await sequelize.query(
@@ -400,6 +546,9 @@ async function reconcileTBankCardBinding(userId) {
 }
 
 module.exports = {
+    normalizeBindingConsent,
+    getPaymentNotificationEmail,
+    savePaymentNotificationEmail,
     createTBankCardBinding,
     reconcileTBankCardBinding,
     processTBankCardNotification,

@@ -14,6 +14,8 @@ export function chooseUnifiedPayment({
     amount,
     savedCard = null,
     execute,
+    redirectConfirmed = false,
+    redirectOnly = false,
 }) {
     if (activeChooser) {
         return Promise.resolve(null);
@@ -52,6 +54,8 @@ export function chooseUnifiedPayment({
                 purpose={purpose}
                 amount={amount}
                 savedCard={savedCard}
+                redirectConfirmed={redirectConfirmed}
+                redirectOnly={redirectOnly}
                 paymentService={unifiedPaymentService}
                 onClose={() => finish(null)}
                 onConfirm={async selection => {

@@ -741,6 +741,25 @@ const OrderPage = () => {
             const code =
                 error.response?.data?.code;
 
+            if (code === "DEBT_EXISTS") {
+                openDebtModal({
+                    title: "Задолженность",
+                    description:
+                        "Погасите задолженность, чтобы принять заказ.",
+                    amount: Number(
+                        error.response?.data?.debtKopecks || 0
+                    ),
+                    returnPath: "/orders",
+                    autoPayOnOpen: true,
+                    expressAction: {
+                        type: "accept",
+                        orderId: order.expressId,
+                    },
+                });
+
+                return;
+            }
+
             if (
                 [
                     "TAXI_VEHICLE_REQUIRED",

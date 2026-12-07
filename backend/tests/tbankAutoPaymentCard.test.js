@@ -201,3 +201,100 @@ test("Payment confirmation is tied to the selected card", t => {
         true
     );
 });
+
+test("Charge is submitted under the user row lock", async () => {
+    let locked = false;
+    let bankCalls = 0;
+
+    const transaction = {
+        LOCK: { UPDATE: "UPDATE" },
+    };
+
+    const service = loadIsolatedService(
+        "tbankAutoPaymentCard.js",
+        {
+            "../models": {
+                sequelize: {
+                    async transaction(callback) {
+                        locked = true;
+
+                        try {
+                            return await callback(transaction);
+                        } finally {
+                            locked = false;
+                        }
+                    },
+                },
+
+                User: {
+                    async findByPk(id, options) {
+                        assert.equal(id, validUser.id);
+                        assert.equal(options.transaction, transaction);
+                        assert.equal(options.lock, "UPDATE");
+                        assert.equal(locked, true);
+
+                        return validUser;
+                    },
+                },
+            },
+        }
+    );
+
+    await service.chargeCurrentAutoPaymentCard({
+        user: validUser,
+        paymentId: "test-payment",
+
+        async requestTBank(method, payload) {
+            assert.equal(locked, true);
+            assert.equal(method, "Charge");
+            assert.equal(payload.PaymentId, "test-payment");
+
+            bankCalls++;
+        },
+    });
+
+    assert.equal(bankCalls, 1);
+    assert.equal(locked, false);
+});
+
+test("Committed card revocation prevents Charge", async () => {
+    const service = loadIsolatedService(
+        "tbankAutoPaymentCard.js",
+        {
+            "../models": {
+                sequelize: {
+                    async transaction(callback) {
+                        return callback({
+                            LOCK: { UPDATE: "UPDATE" },
+                        });
+                    },
+                },
+
+                User: {
+                    async findByPk() {
+                        return {
+                            ...validUser,
+                            autoCommissionProvider: "none",
+                        };
+                    },
+                },
+            },
+        }
+    );
+
+    await assert.rejects(
+        service.chargeCurrentAutoPaymentCard({
+            user: validUser,
+            paymentId: "test-payment",
+
+            async requestTBank() {
+                assert.fail(
+                    "Charge must not be sent after revocation"
+                );
+            },
+        }),
+        {
+            code: "AUTO_PAYMENT_CARD_CHANGED",
+        }
+    );
+});

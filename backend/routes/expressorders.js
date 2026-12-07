@@ -1388,6 +1388,19 @@ router.patch("/express-orders/:id/hide-by-creator", authenticateToken, async (re
 });
 
 router.post("/express-orders/:id/accept", authenticateToken, async (req, res) => {
+
+    if (
+        req.body?.expectedExecutorId !== undefined &&
+        Number(req.body.expectedExecutorId) !==
+            Number(req.user.id)
+    ) {
+        return res.status(403).json({
+            success: false,
+            code: "EXECUTOR_CHANGED",
+            message: "Аккаунт исполнителя изменился",
+        });
+    }
+
     const t = await sequelize.transaction();
     try {
         const executorId = req.user.id;
@@ -1439,6 +1452,8 @@ router.post("/express-orders/:id/accept", authenticateToken, async (req, res) =>
             await t.rollback();
             return res.status(403).json({
                 success: false,
+                code: "DEBT_EXISTS",
+                debtKopecks,
                 message: "У вас есть задолженность по комиссии. Погасите её, чтобы брать экспресс-заказы.",
             });
         }
@@ -1976,6 +1991,19 @@ router.post(
     authenticateToken,
 
     async (req, res) => {
+
+        if (
+            req.body?.expectedExecutorId !== undefined &&
+            Number(req.body.expectedExecutorId) !==
+                Number(req.user.id)
+        ) {
+            return res.status(403).json({
+                success: false,
+                code: "EXECUTOR_CHANGED",
+                message: "Аккаунт исполнителя изменился",
+            });
+        }
+
         try {
             const result =
                 await requestExpressReservation({

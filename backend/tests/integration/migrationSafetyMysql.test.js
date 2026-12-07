@@ -20,6 +20,14 @@ const DB = Object.freeze({
 });
 
 const TABLES = Object.freeze({
+    tbank_rejected_charge_recovery:
+        "cc_stage3_rejected_charge_recovery",
+
+    payment_notification_preferences:
+        "cc_stage3_payment_notification_preferences",
+
+    payment_email_notifications:
+        "cc_stage3_payment_email_notifications",
     user_sbp_commission_consents:
         "cc_stage3_sbp_commission_consents",
 
@@ -61,6 +69,10 @@ const MIGRATIONS = [
     ["045_promotion_sbp_payment_modes.sql", 1],
     ["046_promotion_payment_attempt_identity.sql", 2],
     ["047_sbp_commission_consent.sql", 1],
+    ["048_card_binding_consent_email.sql", 1],
+    ["049_payment_email_notifications.sql", 2],
+    ["050_rejected_card_charge_recovery.sql", 1],
+    ["051_saved_card_removal_state.sql", 1],
 ];
 
 async function verifyDatabase(db) {

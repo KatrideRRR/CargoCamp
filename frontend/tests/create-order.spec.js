@@ -2164,16 +2164,6 @@ test.describe(
 
                 await clickCreateOrderButton(page);
 
-                const paymentDialog =
-                    unifiedPaymentDialog(page);
-
-                await expect(paymentDialog).toContainText(
-                    "МИР •••• 1234"
-                );
-
-                await paymentDialog.locator(
-                    ".cc-payment-submit"
-                ).click();
 
                 await expect.poll(
                     () =>

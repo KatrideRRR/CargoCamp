@@ -12,6 +12,7 @@ export async function requestNextExpressOrder({
                                                   sourceOrderId,
                                                   latitude,
                                                   longitude,
+                                                  expectedExecutorId,
                                               }) {
     const { data } =
         await axiosInstance.post(
@@ -20,6 +21,9 @@ export async function requestNextExpressOrder({
                 sourceOrderId,
                 latitude,
                 longitude,
+                ...(expectedExecutorId !== undefined
+                    ? { expectedExecutorId }
+                    : {}),
             }
         );
 

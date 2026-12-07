@@ -1620,8 +1620,6 @@ test.describe("ProfilePage", () => {
             .getByRole("button", { name: "Оплатить" })
             .click();
 
-        await confirmUnifiedPayment(page);
-
         await expect
             .poll(() => paymentNavigation.getOpenedUrl(), {
                 timeout: 10000,
@@ -1697,12 +1695,27 @@ test.describe("ProfilePage", () => {
             let paymentCalls = 0;
             let submittedBody = null;
 
-            await mockUnifiedPaymentMethods(page, {
-                autoPaymentCard: {
-                    mask: "•••• 1234",
-                    selectionKey: "a".repeat(64),
-                },
-            });
+            let capabilityCalls = 0;
+
+            await page.route(
+                "**/api/payment-cards/capabilities",
+                async route => {
+                    capabilityCalls++;
+
+                    await route.fulfill({
+                        json: {
+                            success: true,
+                            autoPaymentCard: {
+                                mask: "•••• 1234",
+                                selectionKey:
+                                    (capabilityCalls === 1
+                                        ? "a"
+                                        : "b").repeat(64),
+                            },
+                        },
+                    });
+                }
+            );
 
             await page.route(
                 "**/api/tbank-payments/premium/create",
@@ -1737,18 +1750,6 @@ test.describe("ProfilePage", () => {
             await expect(dialog)
                 .toContainText("•••• 1234");
 
-            // Другая карта с такой же маской.
-            await mockUnifiedPaymentMethods(page, {
-                autoPaymentCard: {
-                    mask: "•••• 1234",
-                    selectionKey: "b".repeat(64),
-                },
-            });
-
-            await dialog.locator(
-                ".cc-payment-submit"
-            ).click();
-
             await expect(dialog).toContainText(
                 "Карта для автоматической оплаты изменилась"
             );
@@ -1774,7 +1775,7 @@ test.describe("ProfilePage", () => {
     );
 
     test(
-        "выбор тарифа не инициирует списание",
+        "без выбранной карты выбор тарифа не инициирует списание",
         async ({ page }) => {
             let paymentCalls = 0;
 
@@ -1818,6 +1819,176 @@ test.describe("ProfilePage", () => {
             ).toBeEnabled();
 
             expect(paymentCalls).toBe(0);
+        }
+    );
+
+    test(
+        "не подменяет Premium 7 дней предыдущей оплатой на 30 дней",
+        async ({ page }) => {
+            await openProfilePage(page, {
+                profileBody: profileWithoutCard,
+            });
+
+            const navigation =
+                await mockPaymentNavigation(page);
+
+            let createCalls = 0;
+
+            await page.route(
+                "**/api/payments/premium/intent/active**",
+                async route => {
+                    await route.fulfill({
+                        json: {
+                            success: true,
+                            intent: {
+                                success: true,
+                                provider: "tbank",
+                                duration: "30d",
+                                paymentMode: "redirect",
+                                intentId: 321,
+                                paymentId: "9777874527",
+                                paid: false,
+                                paymentProcessing: true,
+                                status: "NEW",
+                                confirmationUrl:
+                                    "https://payment.example.test/premium-30d",
+                            },
+                        },
+                    });
+                }
+            );
+
+            await page.route(
+                "**/api/tbank-payments/premium/create",
+                async route => {
+                    createCalls += 1;
+
+                    await route.fulfill({
+                        json: {
+                            success: false,
+                            error: "Unexpected payment",
+                        },
+                    });
+                }
+            );
+
+            const dialog = await openProfileSheet(
+                page,
+                /^CargoCamp Premium/,
+                "CargoCamp Premium"
+            );
+
+            await dialog.getByRole("button", {
+                name: /На 7 дней/,
+            }).click();
+
+            await confirmUnifiedPayment(page);
+
+            await expect(
+                page.getByText(
+                    /Завершите или отмените предыдущую оплату/
+                ).first()
+            ).toBeVisible();
+
+            expect(createCalls).toBe(0);
+            expect(navigation.getOpenedUrl()).toBeNull();
+        }
+    );
+
+    test(
+        "автосписание Premium при отказе предлагает оплатить другим способом",
+        async ({ page }) => {
+            const bodies = [];
+
+            const navigation =
+                await mockPaymentNavigation(page);
+
+            await mockUnifiedPaymentMethods(page, {
+                autoPaymentCard: {
+                    mask: "•••• 6707",
+                },
+            });
+
+            await page.route(
+                "**/api/tbank-payments/premium/create",
+                async route => {
+                    const body =
+                        route.request().postDataJSON();
+
+                    bodies.push(body);
+
+                    if (body.paymentMode === "saved_card") {
+                        await route.fulfill({
+                            json: {
+                                success: false,
+                                provider: "tbank",
+                                duration: "7d",
+                                intentId: 321,
+                                requestKey: body.requestKey,
+                                paymentId: "saved-payment",
+                                status: "CANCELED",
+                                paidBySavedCard: true,
+                                paymentProcessing: false,
+                                paid: false,
+                                cardChargeError:
+                                    "Недостаточно средств на выбранной карте",
+                            },
+                        });
+
+                        return;
+                    }
+
+                    await route.fulfill({
+                        json: {
+                            success: true,
+                            provider: "tbank",
+                            duration: "7d",
+                            confirmationUrl:
+                                "https://payment.example.test/premium",
+                        },
+                    });
+                }
+            );
+
+            const premium = await openProfileSheet(
+                page,
+                /^CargoCamp Premium/,
+                "CargoCamp Premium"
+            );
+
+            await premium.getByRole("button", {
+                name: /На 7 дней/,
+            }).click();
+
+            const dialog = unifiedPaymentDialog(page);
+
+            await expect(dialog).toContainText(
+                "Недостаточно средств на выбранной карте"
+            );
+
+            await expect(dialog).toContainText("2 500 ₽");
+
+            expect(bodies).toHaveLength(1);
+            expect(bodies[0].paymentMode).toBe("saved_card");
+            expect(navigation.getOpenedUrl()).toBeNull();
+
+            await dialog.getByRole("button", {
+                name: "Оплатить другим способом",
+                exact: true,
+            }).click();
+
+            await expect.poll(
+                () => navigation.getOpenedUrl()
+            ).toBe(
+                "https://payment.example.test/premium"
+            );
+
+            expect(bodies).toHaveLength(2);
+            expect(bodies[1].paymentMode).toBe("redirect");
+            expect(bodies[1].duration).toBe("7d");
+
+            expect(bodies[1].requestKey)
+                .not.toBe(bodies[0].requestKey);
         }
     );
 

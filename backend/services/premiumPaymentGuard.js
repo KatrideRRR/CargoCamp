@@ -55,6 +55,17 @@ async function beginPremiumPurchase({
             );
     }
 
+    // Нельзя использовать оплату другого тарифа.
+    if (result.intent.duration !== duration) {
+        throw Object.assign(
+            new Error(
+                "Есть предыдущая покупка Premium на другой срок. " +
+                "Завершите или отмените её перед новой оплатой."
+            ),
+            { httpStatus: 409 }
+        );
+    }
+
     return {
         ...result,
         response,

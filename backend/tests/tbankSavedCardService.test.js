@@ -193,7 +193,9 @@ function createCardFixture() {
                 assert.ok(row);
                 assert.equal(row.user_id, p.userId);
 
-                if (sql.includes("status = 'revoked'")) {
+                if (sql.includes("status = 'removing'")) {
+                    row.status = "removing";
+                } else if (sql.includes("status = 'revoked'")) {
                     row.status = "revoked";
                     row.revoked_at = new Date();
                     row.provider_rebill_id_encrypted = null;
@@ -519,8 +521,30 @@ test("Unconfirmed removal disables automatic payment without losing card", async
     });
 
     assert.equal(result.success, false);
-    assert.equal(f.rows[0].status, "active");
+    assert.equal(f.rows[0].status, "removing");
     assert.equal(f.user.autoCommissionProvider, "none");
+
+    await assert.rejects(
+        f.service.selectAutoPaymentCard({
+            userId: 7,
+            paymentMethodId: "1",
+        })
+    );
+
+    const cards = await f.service.listSavedCards(7);
+
+    assert.equal(cards[0].selected, false);
+    assert.equal(cards[0].removalPending, true);
+
+    f.removeFailure = false;
+
+    const retry = await f.service.removeSavedCard({
+        userId: 7,
+        paymentMethodId: "1",
+    });
+
+    assert.equal(retry.success, true);
+    assert.equal(f.rows[0].status, "revoked");
 });
 
 test("Old application cannot remove an ambiguous card", async () => {

@@ -139,6 +139,7 @@ export async function prepareUnifiedPayment({
     const {
         platform = "web",
         provider,
+        confirmFallback,
         ...paymentSelection
     } = selection;
 
@@ -176,6 +177,16 @@ export async function prepareUnifiedPayment({
         );
 
     if (savedCardFailed) {
+        // Не создаём новый банковский платёж, пока
+        // пользователь не выбрал альтернативную оплату.
+        const accepted =
+            typeof confirmFallback === "function" &&
+            await confirmFallback(result);
+
+        if (!accepted) {
+            return result;
+        }
+
         let fallbackPayload = { ...payload };
         let fallbackReady = true;
 

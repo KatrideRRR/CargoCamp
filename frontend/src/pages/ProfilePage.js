@@ -42,6 +42,8 @@ import UserBenefitsSection from "../components/UserBenefitsSection";
 import UserIdentityVerification from "../components/UserIdentityVerification";
 import {
     CardBindingAgreement,
+    CARD_BINDING_AGREEMENT_VERSION,
+    isValidPaymentNotificationEmail,
 } from "../components/AgreementModal";
 import YandexMapModal from "../components/YandexMapModal";
 import SupportPhoneLink from "../components/SupportPhoneLink";
@@ -278,6 +280,7 @@ const ProfilePage = () => {
             setCardsLoading(true);
             setCardsError("");
             setSavedPaymentCards([]);
+            setPaymentNotificationEmail("");
             setCardsRevision(value => value + 1);
         }
 
@@ -308,6 +311,11 @@ const ProfilePage = () => {
         cardAgreementChecked,
         setCardAgreementChecked,
     ] = useState(false);
+
+    const [
+        paymentNotificationEmail,
+        setPaymentNotificationEmail,
+    ] = useState("");
 
     const [
         unbindCardId,
@@ -545,12 +553,17 @@ const ProfilePage = () => {
                     );
                 }
 
+                setPaymentNotificationEmail(
+                    data.notificationEmail || ""
+                );
+
                 setSavedPaymentCards(
                     data.cards.map(card => ({
                         id: String(card.id),
                         title: card.mask ||
                             "Номер уточняется",
                         selected: card.selected === true,
+                        removalPending: card.removalPending === true,
                     }))
                 );
             })
@@ -1697,17 +1710,6 @@ const ProfilePage = () => {
         const storedPurchase =
             readPremiumPurchase(profile.id);
 
-        if (
-            storedPurchase?.provider === "tbank" &&
-            storedPurchase.duration === duration &&
-            storedPurchase.paymentMode === "redirect"
-        ) {
-            selection = {
-                ...selection,
-                paymentMode: "redirect",
-            };
-        }
-
         provider = selection.provider;
         paymentMode = selection.paymentMode;
 
@@ -1752,6 +1754,53 @@ const ProfilePage = () => {
 
             let payment =
                 activeResponse.data?.intent;
+
+            if (payment && payment.duration !== duration) {
+                const previousDays =
+                    payment.duration === "7d" ? 7 : 30;
+
+                const previousAmount =
+                    payment.duration === "7d" ? 2500 : 9000;
+
+                toast.info(
+                    `Предыдущая покупка Premium: ${previousDays} дней, ` +
+                    `${previousAmount.toLocaleString("ru-RU")} ₽. ` +
+                    "Завершите или отмените предыдущую оплату."
+                );
+
+                return;
+            }
+
+            // Проверяем сохранённую покупку после отмены
+            // или завершения предыдущей банковской операции.
+            if (!payment && storedPurchase) {
+                const previousResponse = await axios.get(
+                    `${apiUrl}/api/payments/premium/intent/active`,
+                    {
+                        headers,
+                        params: {
+                            requestKey: storedPurchase.requestKey,
+                        },
+                    }
+                );
+
+                const previous = previousResponse.data?.intent;
+
+                if (
+                    previous?.requestKey === storedPurchase.requestKey &&
+                    (
+                        previous.paid === true ||
+                        (
+                            previous.success === false &&
+                            previous.paymentProcessing === false
+                        )
+                    ) &&
+                    readPremiumPurchase(profile.id)?.requestKey ===
+                        storedPurchase.requestKey
+                ) {
+                    clearPremiumPurchase(profile.id);
+                }
+            }
 
             if (!payment) {
                 const purchase =
@@ -1816,6 +1865,18 @@ const ProfilePage = () => {
                         };
                     },
                 });
+            }
+
+            // Дополнительная проверка ответа после создания оплаты.
+            if (
+                payment?.duration &&
+                payment.duration !== duration
+            ) {
+                toast.error(
+                    "Тариф предыдущего платежа не совпадает " +
+                    "с выбранным тарифом Premium."
+                );
+                return;
             }
 
             if (
@@ -1921,7 +1982,13 @@ const ProfilePage = () => {
             const response =
                 await axiosInstance.post(
                     "/payment-cards/tbank/bind/create",
-                    {}
+                    {
+                        agreementConfirmed: cardAgreementChecked,
+                        agreementVersion:
+                            CARD_BINDING_AGREEMENT_VERSION,
+                        notificationEmail:
+                            paymentNotificationEmail.trim(),
+                    }
                 );
 
             if (
@@ -1959,6 +2026,7 @@ const ProfilePage = () => {
 
     const handleAutoProviderChange = async (card) => {
         if (
+            card.removalPending ||
             cardActionRef.current ||
             cardsLoading ||
             cardsError ||
@@ -2000,6 +2068,7 @@ const ProfilePage = () => {
                     title: item.mask ||
                         "Номер уточняется",
                     selected: item.selected === true,
+                    removalPending: item.removalPending === true,
                 }))
             );
 
@@ -2074,8 +2143,57 @@ const ProfilePage = () => {
     const handleAgree = async () => {
         if (
             !cardAgreementChecked ||
+            !isValidPaymentNotificationEmail(
+                paymentNotificationEmail
+            ) ||
             cardBindingRef.current
         ) {
+            return;
+        }
+
+        if (cardScreen === "email") {
+            cardBindingRef.current = true;
+            setCardBinding(true);
+
+            try {
+                const { data } = await axiosInstance.post(
+                    "/payment-cards/tbank/notification-email",
+                    {
+                        agreementConfirmed: true,
+                        agreementVersion:
+                            CARD_BINDING_AGREEMENT_VERSION,
+                        notificationEmail:
+                            paymentNotificationEmail.trim(),
+                    }
+                );
+
+                if (data?.success !== true) {
+                    throw new Error(
+                        data?.error || "Не удалось сохранить email"
+                    );
+                }
+
+                setPaymentNotificationEmail(
+                    data.notificationEmail
+                );
+
+                backCardScreen();
+
+                toast.success(
+                    "Email для уведомлений сохранён"
+                );
+
+            } catch (error) {
+                toast.error(
+                    error.response?.data?.error ||
+                    "Не удалось сохранить email"
+                );
+
+            } finally {
+                cardBindingRef.current = false;
+                setCardBinding(false);
+            }
+
             return;
         }
 
@@ -2731,6 +2849,7 @@ const ProfilePage = () => {
                     {
                         main: "Привязанные карты",
                         agreement: "Соглашение",
+                        email: "Email для уведомлений",
                         unbind: "Отвязать карту",
                     }[cardScreen] || "Привязанные карты"
                 }
@@ -2822,6 +2941,7 @@ const ProfilePage = () => {
                                                     className="cc-profile-saved-card__select"
                                                     aria-pressed={card.selected}
                                                     disabled={
+                                                        card.removalPending ||
                                                         cardsLoading ||
                                                         autoCardSaving ||
                                                         cardBinding ||
@@ -2849,6 +2969,8 @@ const ProfilePage = () => {
 
                                                     <span>
                                                         {card.title}
+                                                        {card.removalPending &&
+                                                            " — удаление не завершено"}
                                                     </span>
                                                 </button>
 
@@ -2876,11 +2998,57 @@ const ProfilePage = () => {
                                         ))}
                                     </div>
                                 )}
+                                {!cardsError &&
+                                    !cardsLoading &&
+                                    savedPaymentCards.length > 0 && (
+                                        <Button
+                                            fullWidth
+                                            variant="secondary"
+                                            disabled={
+                                                autoCardSaving ||
+                                                cardBinding ||
+                                                cardUnbinding
+                                            }
+                                            onClick={() => {
+                                                setCardAgreementChecked(false);
+                                                navigateCardScreen("email");
+                                            }}
+                                        >
+                                            Email для уведомлений
+                                        </Button>
+                                    )}
                             </>
                         )}
 
-                        {cardScreen === "agreement" && (
+                        {(cardScreen === "agreement" ||
+                            cardScreen === "email") && (
                             <>
+                                <label className="cc-payment-email">
+                                    <span>
+                                        Email для уведомлений об оплате
+                                    </span>
+
+                                    <input
+                                        type="email"
+                                        autoComplete="email"
+                                        inputMode="email"
+                                        placeholder="example@mail.ru"
+                                        maxLength={254}
+                                        value={paymentNotificationEmail}
+                                        disabled={cardBinding}
+                                        onChange={event => {
+                                            setPaymentNotificationEmail(
+                                                event.target.value
+                                            );
+                                        }}
+                                    />
+
+                                    <small>
+                                        На этот адрес будут поступать
+                                        уведомления об успешных списаниях.
+                                    </small>
+                                </label>
+
                                 <CardBindingAgreement
                                     checked={cardAgreementChecked}
                                     onCheckedChange={
@@ -2892,10 +3060,17 @@ const ProfilePage = () => {
                                 <Button
                                     fullWidth
                                     loading={cardBinding}
-                                    disabled={!cardAgreementChecked}
+                                    disabled={
+                                        !cardAgreementChecked ||
+                                        !isValidPaymentNotificationEmail(
+                                            paymentNotificationEmail
+                                        )
+                                    }
                                     onClick={handleAgree}
                                 >
-                                    Подтвердить и привязать карту
+                                    {cardScreen === "email"
+                                        ? "Сохранить email"
+                                        : "Подтвердить и привязать карту"}
                                 </Button>
                             </>
                         )}
