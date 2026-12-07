@@ -330,6 +330,27 @@ async function setupProfileMocks(page, options = {}) {
         }
     });
 
+    await page.route(
+        "**/api/payment-cards/tbank/cards",
+        async route => {
+            expect(route.request().method()).toBe("GET");
+
+            await route.fulfill({
+                json: {
+                    success: true,
+                    cards: profileBody.tbankCardBound
+                        ? [{
+                            id: "1",
+                            mask: "•••• 1234",
+                            selected:
+                                profileBody.autoCommissionProvider === "tbank",
+                        }]
+                        : [],
+                },
+            });
+        }
+    );
+
     await page.route("**/api/auth/profile", async (route) => {
         await route.fulfill({
             status: profileStatus,
@@ -1203,6 +1224,152 @@ test.describe("ProfilePage", () => {
         }
     );
 
+
+    test(
+        "управляет несколькими сохранёнными картами",
+        async ({ page }) => {
+            let cards = [
+                {
+                    id: "1",
+                    mask: "•••• 1234",
+                    selected: true,
+                },
+                {
+                    id: "2",
+                    mask: "•••• 9876",
+                    selected: false,
+                },
+            ];
+
+            const selectionRequests = [];
+            const removalRequests = [];
+
+            await page.route(
+                "**/api/payment-cards/tbank/cards",
+                async route => {
+                    await route.fulfill({
+                        json: {
+                            success: true,
+                            cards,
+                        },
+                    });
+                }
+            );
+
+            await page.route(
+                "**/api/payment-cards/auto-provider",
+                async route => {
+                    const body =
+                        route.request().postDataJSON();
+
+                    selectionRequests.push(body);
+
+                    cards = cards.map(card => ({
+                        ...card,
+                        selected:
+                            body.provider === "tbank" &&
+                            card.id === body.paymentMethodId,
+                    }));
+
+                    await route.fulfill({
+                        json: {
+                            success: true,
+                            cards,
+                        },
+                    });
+                }
+            );
+
+            await page.route(
+                "**/api/payment-cards/tbank/unbind",
+                async route => {
+                    const body =
+                        route.request().postDataJSON();
+
+                    removalRequests.push(body);
+
+                    cards = cards.filter(card =>
+                        card.id !== body.paymentMethodId
+                    );
+
+                    await route.fulfill({
+                        json: { success: true },
+                    });
+                }
+            );
+
+            const dialog = await openProfileSheet(
+                page,
+                /^Привязанные карты/,
+                "Привязанные карты"
+            );
+
+            const first = dialog.getByRole("button", {
+                name: "•••• 1234",
+                exact: true,
+            });
+
+            const second = dialog.getByRole("button", {
+                name: "•••• 9876",
+                exact: true,
+            });
+
+            await expect(first)
+                .toHaveAttribute("aria-pressed", "true");
+
+            await expect(second)
+                .toHaveAttribute("aria-pressed", "false");
+
+            await second.click();
+
+            await expect(second)
+                .toHaveAttribute("aria-pressed", "true");
+
+            await expect(first)
+                .toHaveAttribute("aria-pressed", "false");
+
+            expect(selectionRequests[0]).toEqual({
+                provider: "tbank",
+                paymentMethodId: "2",
+            });
+
+            await second.click();
+
+            await expect(second)
+                .toHaveAttribute("aria-pressed", "false");
+
+            expect(selectionRequests[1]).toEqual({
+                provider: "none",
+                paymentMethodId: null,
+            });
+
+            await dialog.getByRole("button", {
+                name: "Удалить карту •••• 1234",
+                exact: true,
+            }).click();
+
+            await page.getByRole("dialog", {
+                name: "Отвязать карту",
+                exact: true,
+            }).getByRole("button", {
+                name: "Отвязать карту",
+                exact: true,
+            }).click();
+
+            await expect(first).toHaveCount(0);
+            await expect(second).toBeVisible();
+
+            expect(removalRequests).toEqual([
+                { paymentMethodId: "1" },
+            ]);
+
+            await expect(dialog.getByRole("button", {
+                name: "Привязать карту",
+                exact: true,
+            })).toBeEnabled();
+        }
+    );
+
     test(
         "показывает привязанную карту",
         async ({ page }) => {
@@ -1218,7 +1385,7 @@ test.describe("ProfilePage", () => {
 
             await expect(
                 dialog.getByRole("button", {
-                    name: "Отвязать",
+                    name: "Удалить карту •••• 1234",
                     exact: true,
                 })
             ).toBeVisible();
@@ -1238,14 +1405,11 @@ test.describe("ProfilePage", () => {
                 "Привязанные карты"
             );
 
-            await expect(dialog)
-                .toContainText(
-                    "У вас пока нет сохранённых карт"
-                );
+            await expect(dialog.locator(".cc-profile-saved-card")).toHaveCount(0);
 
             await expect(
                 dialog.getByRole("button", {
-                    name: "Привязать банковскую карту", exact: true,
+                    name: "Привязать карту", exact: true,
                 })
             ).toBeVisible();
         }
@@ -1274,7 +1438,7 @@ test.describe("ProfilePage", () => {
             );
 
             await dialog.getByRole("button", {
-                name: "Отвязать",
+                name: "Удалить карту •••• 1234",
                 exact: true,
             }).click();
 
@@ -1311,6 +1475,25 @@ test.describe("ProfilePage", () => {
             let unbindCalls = 0;
 
             await page.route(
+                "**/api/payment-cards/tbank/cards",
+                async route => {
+                    await route.fulfill({
+                        json: {
+                            success: true,
+                            cards: unbindCalls > 0
+                                ? []
+                                : [{
+                                    id: "1",
+                                    mask: "•••• 1234",
+                                    selected: false,
+                                }],
+                        },
+                    });
+                }
+            );
+
+
+            await page.route(
                 "**/api/auth/profile",
                 async (route) => {
                     await route.fulfill({
@@ -1340,7 +1523,7 @@ test.describe("ProfilePage", () => {
             );
 
             await dialog.getByRole("button", {
-                name: "Отвязать",
+                name: "Удалить карту •••• 1234",
                 exact: true,
             }).click();
 
@@ -1364,10 +1547,7 @@ test.describe("ProfilePage", () => {
                 }
             );
 
-            await expect(updatedDialog)
-                .toContainText(
-                    "У вас пока нет сохранённых карт"
-                );
+            await expect(updatedDialog.locator(".cc-profile-saved-card")).toHaveCount(0);
         }
     );
 
@@ -1507,6 +1687,89 @@ test.describe("ProfilePage", () => {
 
             await expect(dialog)
                 .toContainText("Премиум активен");
+        }
+    );
+
+
+    test(
+        "смена карты требует повторного подтверждения оплаты",
+        async ({ page }) => {
+            let paymentCalls = 0;
+            let submittedBody = null;
+
+            await mockUnifiedPaymentMethods(page, {
+                autoPaymentCard: {
+                    mask: "•••• 1234",
+                    selectionKey: "a".repeat(64),
+                },
+            });
+
+            await page.route(
+                "**/api/tbank-payments/premium/create",
+                async route => {
+                    paymentCalls += 1;
+
+                    submittedBody =
+                        route.request().postDataJSON();
+
+                    await route.fulfill({
+                        json: {
+                            success: true,
+                            paid: true,
+                            paymentProcessing: false,
+                        },
+                    });
+                }
+            );
+
+            const premium = await openProfileSheet(
+                page,
+                /^CargoCamp Premium/,
+                "CargoCamp Premium"
+            );
+
+            await premium.getByRole("button", {
+                name: /На 7 дней/,
+            }).click();
+
+            const dialog = unifiedPaymentDialog(page);
+
+            await expect(dialog)
+                .toContainText("•••• 1234");
+
+            // Другая карта с такой же маской.
+            await mockUnifiedPaymentMethods(page, {
+                autoPaymentCard: {
+                    mask: "•••• 1234",
+                    selectionKey: "b".repeat(64),
+                },
+            });
+
+            await dialog.locator(
+                ".cc-payment-submit"
+            ).click();
+
+            await expect(dialog).toContainText(
+                "Карта для автоматической оплаты изменилась"
+            );
+
+            expect(paymentCalls).toBe(0);
+
+            await dialog.locator(
+                ".cc-payment-submit"
+            ).click();
+
+            await expect.poll(
+                () => submittedBody
+            ).toEqual(
+                expect.objectContaining({
+                    paymentMode: "saved_card",
+                    expectedCardSelection:
+                        "b".repeat(64),
+                })
+            );
+
+            expect(paymentCalls).toBe(1);
         }
     );
 

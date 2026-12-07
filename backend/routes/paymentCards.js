@@ -3,21 +3,35 @@ const router = express.Router();
 
 const {
     hasTbankAutoPaymentCard,
+    getAutoPaymentCardSelectionKey,
 } = require("../services/tbankAutoPaymentCard");
 
 const authenticateToken =
     require("../middlewares/userAuth");
 
-const { User, sequelize } =
-    require("../models");
+const { User } = require("../models");
 
-const { requestTBank } =
-    require("../config/tbankClient");
+const {
+    listSavedCards,
+    selectAutoPaymentCard,
+    removeSavedCard,
+} = require("../services/tbankSavedCardService");
+
+function validPaymentMethodId(value) {
+    return (
+        typeof value === "string" ||
+        (
+            typeof value === "number" &&
+            Number.isSafeInteger(value)
+        )
+    ) &&
+        /^[1-9]\d{0,19}$/.test(String(value)) &&
+        BigInt(value) <= 18446744073709551615n;
+}
 
 const {
     createTBankCardBinding,
     reconcileTBankCardBinding,
-    customerKey,
 } = require("../services/tbankCardBindingService");
 
 // Привязка карты Т-Банка
@@ -76,150 +90,127 @@ router.post(
     }
 );
 
-// Отвязка карты Т-Банка
-router.post(
-    "/tbank/unbind",
+// Управление сохранёнными картами Т-Банка.
+
+router.get(
+    "/tbank/cards",
     authenticateToken,
     async (req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+
         try {
-            const user = await User.findByPk(
+            const cards = await listSavedCards(
                 req.user.id
-            );
-
-            if (!user) {
-                return res.sendStatus(404);
-            }
-
-            const {
-                nextBindingGeneration,
-            } = require("../services/tbankBindingGenerationService");
-
-            await nextBindingGeneration(user.id);
-
-            // Немедленно отключаем дальнейшие
-            // автоматические списания.
-            if (
-                user.autoCommissionProvider === "tbank"
-            ) {
-                await user.update({
-                    autoCommissionProvider: "none",
-                });
-            }
-
-            if (user.tbankCardId) {
-                await requestTBank("RemoveCard", {
-                    CustomerKey: customerKey(user.id),
-                    CardId: user.tbankCardId,
-                });
-            }
-
-            await sequelize.transaction(
-                async (transaction) => {
-                    await user.update(
-                        {
-                            tbankRebillId: null,
-                            tbankCardId: null,
-                            tbankCardMask: null,
-                            tbankCardBoundAt: null,
-                        },
-                        { transaction }
-                    );
-
-                    // Старая незавершённая привязка
-                    // не должна восстановить карту.
-                    await sequelize.query(
-                        `
-                        UPDATE tbank_card_bind_attempts
-                        SET confirmed = 1
-                        WHERE user_id = :userId
-                          AND confirmed = 0
-                        `,
-                        {
-                            replacements: {
-                                userId: user.id,
-                            },
-                            transaction,
-                        }
-                    );
-                }
             );
 
             return res.json({
                 success: true,
+                cards,
             });
         } catch (error) {
-            console.error(
-                "TBank card unbind:",
-                error
-            );
-
-            return res.status(503).json({
+            return res.status(
+                error.httpStatus || 503
+            ).json({
                 success: false,
-                error:
-                    "Автосписание отключено, но отвязку карты " +
-                    "не удалось завершить. Повторите попытку.",
+                error: "Не удалось загрузить сохранённые карты",
             });
         }
     }
 );
 
-// Выбор банка для автоматического списания
+router.post(
+    "/tbank/unbind",
+    authenticateToken,
+    async (req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+
+        try {
+            const paymentMethodId =
+                req.body?.paymentMethodId;
+
+            if (
+                paymentMethodId !== undefined &&
+                !validPaymentMethodId(paymentMethodId)
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    error: "Некорректная карта",
+                });
+            }
+
+            const result = await removeSavedCard({
+                userId: req.user.id,
+                paymentMethodId,
+            });
+
+            if (!result.success) {
+                return res.status(503).json(result);
+            }
+
+            return res.json(result);
+        } catch (error) {
+            return res.status(
+                error.httpStatus || 503
+            ).json({
+                success: false,
+                error: error.httpStatus
+                    ? error.message
+                    : "Не удалось удалить карту",
+            });
+        }
+    }
+);
+
 router.post(
     "/auto-provider",
     authenticateToken,
     async (req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+
         try {
-            const provider =
-                String(req.body?.provider || "");
+            const provider = req.body?.provider;
+            const methodId = req.body?.paymentMethodId;
 
             if (
-                !["none", "tbank"]
-                    .includes(provider)
+                !["none", "tbank"].includes(provider) ||
+                (
+                    provider === "tbank" &&
+                    methodId !== undefined &&
+                    !validPaymentMethodId(methodId)
+                )
             ) {
                 return res.status(400).json({
-                    error: "Недопустимый провайдер",
+                    success: false,
+                    error: "Некорректная настройка автосписания",
                 });
             }
 
-            const user = await User.findByPk(
-                req.user.id
-            );
+            const cards = await selectAutoPaymentCard({
+                userId: req.user.id,
 
-            if (!user) {
-                return res.sendStatus(404);
-            }
-
-
-            if (
-                provider === "tbank" &&
-                (!user.tbankRebillId || !user.tbankCardId)
-            ) {
-                return res.status(409).json({
-                    error: "Сначала привяжите карту Т-Банка",
-                });
-            }
-
-            await user.update({
-                autoCommissionProvider: provider,
+                paymentMethodId:
+                    provider === "none"
+                        ? null
+                        : methodId,
             });
 
             return res.json({
                 success: true,
                 provider,
+                cards,
             });
         } catch (error) {
-            console.error(
-                "Auto commission provider:",
-                error
-            );
-
-            return res.status(500).json({
-                error: "Не удалось сохранить выбор банка",
+            return res.status(
+                error.httpStatus || 503
+            ).json({
+                success: false,
+                error: error.httpStatus
+                    ? error.message
+                    : "Не удалось сохранить выбор карты",
             });
         }
     }
 );
-
 
 router.get(
     "/sbp/accounts",
@@ -381,6 +372,8 @@ router.get(
                 autoPaymentCard: hasTbankAutoPaymentCard(user)
                     ? {
                         mask: user.tbankCardMask || null,
+                        selectionKey:
+                            getAutoPaymentCardSelectionKey(user),
                     }
                     : null,
             });

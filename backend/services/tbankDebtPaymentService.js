@@ -46,6 +46,7 @@ async function createTbankDebtPayment({
                                           returnPath,
                                       nspkBankId = null,
     savedPaymentMethodId = null,
+    expectedCardSelection = null,
     agreementConfirmed = false,
                                       }) {
     if (
@@ -130,7 +131,7 @@ async function createTbankDebtPayment({
             paymentMode === "saved_sbp";
 
         if (
-            useSavedCard && !hasTbankAutoPaymentCard(user)
+            useSavedCard && !hasTbankAutoPaymentCard(user, expectedCardSelection)
         ) {
             await recordDebtPaymentIntent({
                 intentId: intent.id,

@@ -7,6 +7,13 @@ const { QueryTypes } = require("sequelize");
 const { sequelize, User } = require("../models");
 const { requestTBank } = require("../config/tbankClient");
 
+const {
+    normalizeCardMask,
+    saveConfirmedCard,
+    assertCardStorageReady,
+} = require("./tbankSavedCardService");
+
+
 function customerKey(userId) {
     return `cargocamp_${userId}`;
 }
@@ -17,6 +24,8 @@ async function createTBankCardBinding(userId) {
     if (!user) {
         throw new Error("Пользователь не найден");
     }
+
+    assertCardStorageReady(userId);
 
     const generation =
         await nextBindingGeneration(userId);
@@ -80,7 +89,36 @@ async function processTBankCardNotification(
         throw new Error("Некорректный PaymentId привязки");
     }
 
+    const owners = await sequelize.query(
+        `
+        SELECT user_id
+        FROM tbank_card_bind_attempts
+        WHERE payment_id = :paymentId
+          AND binding_source = 'add_card'
+        `,
+        {
+            replacements: { paymentId },
+            type: QueryTypes.SELECT,
+        }
+    );
+
+    if (owners.length !== 1) {
+        throw new Error("Запрос привязки карты не найден");
+    }
+
     return sequelize.transaction(async (transaction) => {
+        const user = await User.findByPk(
+            owners[0].user_id,
+            {
+                transaction,
+                lock: transaction.LOCK.UPDATE,
+            }
+        );
+
+        if (!user) {
+            throw new Error("Пользователь не найден");
+        }
+
         const attempts = await sequelize.query(
             `
             SELECT
@@ -88,9 +126,12 @@ async function processTBankCardNotification(
                 user_id,
                 confirmed,
                 created_at,
-                binding_generation
+                binding_generation,
+                card_id,
+                rebill_id
             FROM tbank_card_bind_attempts
             WHERE payment_id = :paymentId
+              AND binding_source = 'add_card'
             FOR UPDATE
             `,
             {
@@ -108,16 +149,8 @@ async function processTBankCardNotification(
             );
         }
 
-        const user = await User.findByPk(
-            attempt.user_id,
-            {
-                transaction,
-                lock: transaction.LOCK.UPDATE,
-            }
-        );
-
-        if (!user) {
-            throw new Error("Пользователь не найден");
+        if (String(attempt.user_id) !== String(user.id)) {
+            throw new Error("Некорректный владелец привязки");
         }
 
         if (
@@ -141,12 +174,12 @@ async function processTBankCardNotification(
 
         if (Number(attempt.confirmed) === 1) {
             const matches =
-                String(user.tbankCardId || "") ===
+                Boolean(attempt.card_id) &&
+                Boolean(attempt.rebill_id) &&
+                String(attempt.card_id) ===
                     String(body.CardId || "") &&
-                String(user.tbankRebillId || "") ===
-                    String(body.RebillId || "") &&
-                Boolean(user.tbankCardId) &&
-                Boolean(user.tbankRebillId);
+                String(attempt.rebill_id) ===
+                    String(body.RebillId || "");
 
             return reportOutcome
                 ? (matches ? "reconciled" : "superseded")
@@ -178,31 +211,14 @@ async function processTBankCardNotification(
             );
         }
 
-        const pan = String(body.Pan || "");
-        const lastFour = pan.replace(/\D/g, "").slice(-4);
-        const cardMask = lastFour
-            ? `•••• ${lastFour}`
-            : null;
-
-        const previousBindAt = user.tbankCardBoundAt
-            ? new Date(user.tbankCardBoundAt)
-            : null;
-
-        const isOlderAttempt =
-            previousBindAt &&
-            new Date(attempt.created_at) <= previousBindAt;
-
-        if (!isOlderAttempt) {
-            await user.update(
-                {
-                    tbankRebillId: rebillId,
-                    tbankCardId: cardId,
-                    tbankCardMask: cardMask,
-                    tbankCardBoundAt: new Date(),
-                },
-                { transaction }
-            );
-        }
+        const cardMask = await saveConfirmedCard({
+            user,
+            transaction,
+            cardId,
+            rebillId,
+            cardMask: normalizeCardMask(body.Pan || body.PAN),
+            consentAt: attempt.created_at,
+        });
 
         await sequelize.query(
             `
@@ -226,7 +242,7 @@ async function processTBankCardNotification(
         );
 
         return reportOutcome
-            ? (isOlderAttempt ? "superseded" : "reconciled")
+            ? "reconciled"
             : true;
     });
 }

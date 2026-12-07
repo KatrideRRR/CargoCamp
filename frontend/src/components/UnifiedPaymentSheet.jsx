@@ -79,15 +79,51 @@ export default function UnifiedPaymentSheet({
                 throw new Error("Не удалось подготовить оплату");
             }
 
+            const currentCard =
+                capabilities.autoPaymentCard || null;
+
+            const cardChanged =
+                Boolean(autoCard) !== Boolean(currentCard) ||
+                (
+                    autoCard &&
+                    currentCard &&
+                    (
+                        autoCard.selectionKey !==
+                            currentCard.selectionKey ||
+                        autoCard.mask !== currentCard.mask
+                    )
+                );
+
+            if (cardChanged) {
+                setAutoCard(currentCard);
+
+                setError(
+                    "Карта для автоматической оплаты изменилась. " +
+                    "Проверьте способ оплаты и нажмите «Оплатить» ещё раз."
+                );
+
+                return;
+            }
+
             await onConfirm({
                 provider: "tbank",
-                paymentMode: capabilities.autoPaymentCard
+
+                paymentMode: currentCard
                     ? "saved_card"
                     : "redirect",
+
                 platform: Capacitor.getPlatform(),
+
                 nspkBankId: null,
                 savedPaymentMethodId: null,
                 agreementConfirmed: false,
+
+                ...(currentCard?.selectionKey
+                    ? {
+                        expectedCardSelection:
+                            currentCard.selectionKey,
+                    }
+                    : {}),
             });
         } catch (error) {
             setError(

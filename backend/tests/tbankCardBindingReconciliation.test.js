@@ -35,7 +35,7 @@ function fixture(t) {
         }],
 
         calls: [],
-        updates: [],
+        savedCards: [],
         writes: [],
     };
 
@@ -48,7 +48,7 @@ function fixture(t) {
         tbankCardBoundAt: null,
 
         async update(values) {
-            state.updates.push(values);
+            assert.fail("Unexpected direct user update");
         },
     };
 
@@ -77,6 +77,15 @@ function fixture(t) {
                 return [{ ...state.attempt }];
             }
 
+            if (
+                sql.includes("SELECT user_id") &&
+                sql.includes("tbank_card_bind_attempts")
+            ) {
+                return state.attempt
+                    ? [{ user_id: state.attempt.user_id }]
+                    : [];
+            }
+
             if (sql.includes("FOR UPDATE")) {
                 return state.attempt
                     ? [{ ...state.attempt }]
@@ -98,6 +107,24 @@ function fixture(t) {
     };
 
     const stubs = {
+
+        "./tbankSavedCardService": {
+            normalizeCardMask(value) {
+                const lastFour = String(value || "")
+                    .match(/([0-9]{4})$/)?.[1];
+
+                return lastFour
+                    ? `•••• ${lastFour}`
+                    : null;
+            },
+
+            async saveConfirmedCard(values) {
+                state.savedCards.push(values);
+
+                return values.cardMask;
+            },
+        },
+
         "./tbankBindingGenerationService": {
             async isCurrentBindingGeneration({
                 generation,
@@ -206,21 +233,21 @@ test("Восстанавливает подтвержденную привязк
         "GetCardList",
     ]);
 
-    assert.equal(state.updates.length, 1);
+    assert.equal(state.savedCards.length, 1);
     assert.equal(state.writes.length, 1);
 
     assert.equal(
-        state.updates[0].tbankCardId,
+        state.savedCards[0].cardId,
         "card-101"
     );
 
     assert.equal(
-        state.updates[0].tbankRebillId,
+        state.savedCards[0].rebillId,
         "rebill-101"
     );
 
     assert.equal(
-        state.updates[0].tbankCardMask,
+        state.savedCards[0].cardMask,
         "•••• 1234"
     );
 });
@@ -236,7 +263,7 @@ test("Не обращается в банк без активной попытк
     );
 
     assert.equal(state.calls.length, 0);
-    assert.equal(state.updates.length, 0);
+    assert.equal(state.savedCards.length, 0);
 });
 
 test("Не восстанавливает старую попытку без RequestKey", async t => {
@@ -250,7 +277,7 @@ test("Не восстанавливает старую попытку без Req
     );
 
     assert.equal(state.calls.length, 0);
-    assert.equal(state.updates.length, 0);
+    assert.equal(state.savedCards.length, 0);
 });
 
 test("Не восстанавливает устаревшее поколение", async t => {
@@ -263,7 +290,7 @@ test("Не восстанавливает устаревшее поколени�
         "no_pending_binding"
     );
 
-    assert.equal(state.updates.length, 0);
+    assert.equal(state.savedCards.length, 0);
 });
 
 test("Повторная сверка не сохраняет карту второй раз", async t => {
@@ -272,7 +299,7 @@ test("Повторная сверка не сохраняет карту вто�
     await reconcile();
     await reconcile();
 
-    assert.equal(state.updates.length, 1);
+    assert.equal(state.savedCards.length, 1);
     assert.equal(state.writes.length, 1);
 });
 
@@ -284,7 +311,7 @@ for (const status of ["NEW", "REJECTED"]) {
 
         await reconcile();
 
-        assert.equal(state.updates.length, 0);
+        assert.equal(state.savedCards.length, 0);
         assert.equal(state.writes.length, 0);
     });
 }
@@ -302,7 +329,7 @@ for (const field of [
 
         await assert.rejects(reconcile());
 
-        assert.equal(state.updates.length, 0);
+        assert.equal(state.savedCards.length, 0);
         assert.equal(state.writes.length, 0);
     });
 }
@@ -314,7 +341,7 @@ test("Не сохраняет другую карту из списка банк
 
     await reconcile();
 
-    assert.equal(state.updates.length, 0);
+    assert.equal(state.savedCards.length, 0);
 });
 
 test("Не сохраняет неактивную карту", async t => {
@@ -324,7 +351,7 @@ test("Не сохраняет неактивную карту", async t => {
 
     await reconcile();
 
-    assert.equal(state.updates.length, 0);
+    assert.equal(state.savedCards.length, 0);
 });
 
 test("Не сохраняет карту без RebillId", async t => {
@@ -334,7 +361,7 @@ test("Не сохраняет карту без RebillId", async t => {
 
     await reconcile();
 
-    assert.equal(state.updates.length, 0);
+    assert.equal(state.savedCards.length, 0);
 });
 
 test("Не сохраняет карту без CardId операции", async t => {
@@ -344,7 +371,7 @@ test("Не сохраняет карту без CardId операции", async 
 
     await assert.rejects(reconcile());
 
-    assert.equal(state.updates.length, 0);
+    assert.equal(state.savedCards.length, 0);
 });
 
 test("Не восстанавливает карту при отвязке во время сверки", async t => {
@@ -361,17 +388,31 @@ test("Не восстанавливает карту при отвязке во 
 
     await reconcile();
 
-    assert.equal(state.updates.length, 0);
+    assert.equal(state.savedCards.length, 0);
     assert.equal(state.writes.length, 0);
 });
 
-test("Не перезаписывает более свежую карту", async t => {
+test("Сохраняет новую карту отдельно от предыдущей", async t => {
     const { state, user, reconcile } = fixture(t);
 
     user.tbankCardBoundAt =
         new Date("2026-02-01");
 
+    user.tbankCardId = "previous-card";
+    user.tbankRebillId = "previous-token";
+    user.autoCommissionProvider = "tbank";
+
     await reconcile();
 
-    assert.equal(state.updates.length, 0);
+    assert.equal(state.savedCards.length, 1);
+
+    assert.equal(
+        state.savedCards[0].cardId,
+        "card-101"
+    );
+
+    assert.equal(
+        user.tbankCardId,
+        "previous-card"
+    );
 });
