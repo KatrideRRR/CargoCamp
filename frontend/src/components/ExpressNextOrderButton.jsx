@@ -1,4 +1,5 @@
 import React, {
+    useEffect,
     useRef,
     useState,
 } from "react";
@@ -42,6 +43,7 @@ export default function ExpressNextOrderButton({
                                                    sourceOrderId,
                                                    disabled = false,
                                                    onRequested,
+                                                   onDebtRequired,
                                                }) {
     const [loading, setLoading] =
         useState(false);
@@ -50,9 +52,19 @@ export default function ExpressNextOrderButton({
         useState("");
 
     const locked = useRef(false);
+    const mounted = useRef(false);
 
-    const submit = async () => {
+    useEffect(() => {
+        mounted.current = true;
+
+        return () => {
+            mounted.current = false;
+        };
+    }, []);
+
+    const submit = async (afterDebtPayment = false) => {
         if (
+            !mounted.current ||
             locked.current ||
             disabled ||
             !sourceOrderId
@@ -70,6 +82,7 @@ export default function ExpressNextOrderButton({
                 await getCurrentReservationLocation();
 
             const confirmed =
+                afterDebtPayment ||
                 window.confirm(
                     "Предложить заказчику принять его заказ после завершения текущей поездки?"
                 );
@@ -106,6 +119,24 @@ export default function ExpressNextOrderButton({
             const code =
                 error.response?.data?.code;
 
+            if (
+                code === "DEBT_EXISTS" &&
+                !afterDebtPayment &&
+                typeof onDebtRequired === "function"
+            ) {
+                onDebtRequired(() => {
+                    if (mounted.current) {
+                        void submit(true);
+                    }
+                }, {
+                    type: "reservation",
+                    orderId,
+                    sourceOrderId,
+                });
+
+                return;
+            }
+
             setError(
                 ERROR_MESSAGES[code] ||
                 error.response?.data?.message ||
@@ -127,7 +158,7 @@ export default function ExpressNextOrderButton({
                     disabled ||
                     loading
                 }
-                onClick={submit}
+                onClick={() => void submit()}
             >
                 {loading
                     ? "Проверяем..."

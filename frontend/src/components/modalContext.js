@@ -23,6 +23,16 @@ import {
     downloadVerifiedContract,
 } from "../utils/downloadVerifiedContract";
 import DebtPaymentSheet from "./DebtPaymentSheet";
+
+import {
+    readExpressDebtAction,
+    consumeExpressDebtAction,
+} from "../utils/expressDebtResume";
+
+import {
+    requestNextExpressOrder,
+    getCurrentReservationLocation,
+} from "../utils/expressReservationApi";
 import {
     Rocket,
     Ban,
@@ -120,6 +130,9 @@ export const ModalProvider = ({ children }) => {
 
     const handledDebtReturnRef =
         useRef(null);
+
+    const handledExpressDebtRestoreRef =
+        useRef(null);
     const [setModalData] = useState(null);
     const [userId, setUserId] = useState(null);
     const [notificationData, setNotificationData] = useState(null);
@@ -151,6 +164,28 @@ export const ModalProvider = ({ children }) => {
             params.get("debtIntentId");
 
         if (!rawIntentId) {
+            const restored = location.pathname === "/orders"
+                ? readExpressDebtAction(userId)
+                : null;
+
+            if (
+                restored &&
+                handledExpressDebtRestoreRef.current !==
+                    restored.intentId
+            ) {
+                handledExpressDebtRestoreRef.current =
+                    restored.intentId;
+
+                setDebtModalData({
+                    title: "Оплата задолженности",
+                    amount: 0,
+                    initialIntentId: restored.intentId,
+                    request: null,
+                    expressAction: restored,
+                    returnPath: "/orders",
+                });
+            }
+
             return;
         }
 
@@ -179,6 +214,9 @@ export const ModalProvider = ({ children }) => {
         handledDebtReturnRef.current =
             returnKey;
 
+        handledExpressDebtRestoreRef.current =
+            intentId;
+
         setDebtModalData({
             title:
                 "Оплата задолженности",
@@ -189,6 +227,9 @@ export const ModalProvider = ({ children }) => {
             intentId,
 
             request: null,
+
+            expressAction:
+                readExpressDebtAction(userId, intentId),
 
             returnPath:
             location.pathname,
@@ -955,6 +996,8 @@ export const ModalProvider = ({ children }) => {
                                amount,
                                returnPath,
                                request = null,
+                               autoPayOnOpen = false,
+                               expressAction = null,
                            }) => {
         setDebtModalData({
             title:
@@ -977,6 +1020,8 @@ export const ModalProvider = ({ children }) => {
                 "/profile?debtReturn=1",
 
             request,
+            autoPayOnOpen,
+            expressAction,
         });
     };
 
@@ -1493,6 +1538,14 @@ export const ModalProvider = ({ children }) => {
                         debtModalData.request
                     }
 
+                    autoPayOnOpen={
+                        debtModalData.autoPayOnOpen === true
+                    }
+
+                    expressAction={
+                        debtModalData.expressAction || null
+                    }
+
                     returnPath={
                         debtModalData.returnPath
                     }
@@ -1520,6 +1573,88 @@ export const ModalProvider = ({ children }) => {
                                     setCurrUser(
                                         response.data
                                     );
+
+                                    const action =
+                                        consumeExpressDebtAction({
+                                            userId,
+                                            profile: response.data,
+                                            payment: result,
+                                        });
+
+                                    if (!action) return;
+
+                                    void (async () => {
+                                        try {
+                                            if (action.type === "reservation") {
+                                                const position =
+                                                    await getCurrentReservationLocation();
+
+                                                const reservation =
+                                                    await requestNextExpressOrder({
+                                                        orderId: action.orderId,
+                                                        sourceOrderId: action.sourceOrderId,
+                                                        expectedExecutorId: action.userId,
+                                                        ...position,
+                                                    });
+
+                                                if (
+                                                    reservation?.success !== true ||
+                                                    !reservation.requestId
+                                                ) {
+                                                    throw new Error(
+                                                        "Запрос не подтверждён"
+                                                    );
+                                                }
+
+                                                window.dispatchEvent(
+                                                    new Event(
+                                                        "cargocamp:express-reservation-resumed"
+                                                    )
+                                                );
+
+                                                toast.success(
+                                                    "Предложение отправлено заказчику"
+                                                );
+
+                                            } else {
+                                                const accepted =
+                                                    await axiosInstance.post(
+                                                        `/express/express-orders/${action.orderId}/accept`,
+                                                        {
+                                                            expectedExecutorId:
+                                                                action.userId,
+                                                        }
+                                                    );
+
+                                                if (
+                                                    accepted.data?.success !== true
+                                                ) {
+                                                    throw new Error(
+                                                        "Заказ не подтверждён"
+                                                    );
+                                                }
+
+                                                toast.success("Заказ принят!");
+                                                navigate("/active-orders");
+                                            }
+
+                                            setDebtModalData(previous =>
+                                                previous === debtModalData
+                                                    ? null
+                                                    : previous
+                                            );
+
+                                        } catch (error) {
+                                            toast.info(
+                                                "Долг погашен. " +
+                                                (
+                                                    error.response?.data?.message ||
+                                                    error.message ||
+                                                    "Запросите заказ повторно."
+                                                )
+                                            );
+                                        }
+                                    })();
                                 })
                                 .catch((error) => {
                                     console.warn(

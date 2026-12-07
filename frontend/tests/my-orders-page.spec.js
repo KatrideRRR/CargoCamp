@@ -1,6 +1,5 @@
 import {
     mockUnifiedPaymentMethods,
-    unifiedPaymentDialog,
     confirmUnifiedPayment,
 } from "./helpers/unifiedPaymentMocks";
 
@@ -1505,15 +1504,6 @@ test.describe("MyOrdersPage — дополнительные сценарии", 
                 name: "Оплатить",
             }).click();
 
-            const paymentDialog = unifiedPaymentDialog(page);
-
-            await expect(paymentDialog).toContainText(
-                    "МИР •••• 1234"
-                );
-
-            await paymentDialog.locator(
-                ".cc-payment-submit"
-            ).click();
 
             await expect.poll(() => paymentBody).toMatchObject({
                 orderId: 102,

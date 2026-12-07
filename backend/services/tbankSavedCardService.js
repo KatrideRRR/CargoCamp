@@ -208,6 +208,9 @@ function publicCard(row, user) {
     return {
         id: String(row.id),
         mask: normalizeCardMask(row.card_mask),
+        ...(row.status === "removing"
+            ? { removalPending: true }
+            : {}),
         selected:
             row.status === "active" &&
             user.autoCommissionProvider === "tbank" &&
@@ -222,6 +225,15 @@ function getActiveCards(rows) {
         !row.revoked_at &&
         row.provider_card_id &&
         row.provider_rebill_id_encrypted
+    );
+}
+
+function getVisibleCards(rows) {
+    const active = new Set(getActiveCards(rows));
+
+    return rows.filter(row =>
+        active.has(row) ||
+        row.status === "removing"
     );
 }
 
@@ -241,7 +253,7 @@ async function listSavedCards(userId) {
                 transaction
             );
 
-            return getActiveCards(rows).map(
+            return getVisibleCards(rows).map(
                 row => publicCard(row, user)
             );
         }
@@ -333,7 +345,7 @@ async function selectAutoPaymentCard({
                 );
             }
 
-            return cards.map(
+            return getVisibleCards(rows).map(
                 row => publicCard(row, user)
             );
         }
@@ -350,6 +362,7 @@ async function saveConfirmedCard({
     rebillId,
     cardMask,
     consentAt,
+    consentVersion = "card-binding-v1",
 }) {
     const card = normalizeCredentials({
         cardId,
@@ -365,6 +378,12 @@ async function saveConfirmedCard({
         String(row.provider_card_id) === card.cardId
     );
 
+    if (existing?.status === "removing") {
+        throw fail(
+            "Сначала необходимо завершить удаление карты"
+        );
+    }
+
     const mask = card.cardMask ||
         normalizeCardMask(existing?.card_mask);
 
@@ -379,7 +398,7 @@ async function saveConfirmedCard({
                 provider_rebill_id_encrypted = :encrypted,
                 status = 'active',
                 revoked_at = NULL,
-                consent_version = 'card-binding-v1',
+                consent_version = :consentVersion,
                 consent_at = :consentAt
             WHERE id = :id
               AND user_id = :userId
@@ -395,6 +414,7 @@ async function saveConfirmedCard({
                         card.rebillId,
                         context
                     ),
+                    consentVersion,
                     consentAt: consentAt || new Date(),
                 },
                 transaction,
@@ -407,7 +427,7 @@ async function saveConfirmedCard({
                 ...card,
                 cardMask: mask,
             },
-            consentVersion: "card-binding-v1",
+            consentVersion,
             consentAt: consentAt || new Date(),
             transaction,
         });
@@ -550,6 +570,28 @@ async function refreshMissingCardMasks(userId) {
     );
 }
 
+async function invalidateCardBindings(userId, transaction) {
+    await sequelize.query(`
+        UPDATE users
+        SET tbank_binding_generation =
+            tbank_binding_generation + 1
+        WHERE id = :userId
+    `, {
+        replacements: { userId },
+        transaction,
+    });
+
+    await sequelize.query(`
+        UPDATE tbank_card_bind_attempts
+        SET confirmed = 1
+        WHERE user_id = :userId
+          AND confirmed = 0
+    `, {
+        replacements: { userId },
+        transaction,
+    });
+}
+
 async function removeSavedCard({
     userId,
     paymentMethodId,
@@ -557,22 +599,19 @@ async function removeSavedCard({
     const { requestTBank } =
         require("../config/tbankClient");
 
-    return withLockedUser(
+    // Этап 1. Окончательно сохраняем отключение
+    // до любого обращения к банку.
+    const prepared = await withLockedUser(
         userId,
         async (user, transaction) => {
-            await importLegacyCard(
-                user,
-                transaction
-            );
+            await importLegacyCard(user, transaction);
 
-            const rows = await readCards(
-                user.id,
-                transaction
-            );
+            const rows =
+                await readCards(user.id, transaction);
 
             if (
                 paymentMethodId === undefined &&
-                getActiveCards(rows).length > 1
+                getVisibleCards(rows).length > 1
             ) {
                 throw fail(
                     "Обновите приложение для удаления карты"
@@ -594,51 +633,77 @@ async function removeSavedCard({
             }
 
             if (card.status === "revoked") {
+                return { completed: true };
+            }
+
+            if (
+                String(user.tbankCardId) ===
+                String(card.provider_card_id)
+            ) {
+                await user.update({
+                    autoCommissionProvider: "none",
+                }, { transaction });
+            }
+
+            await sequelize.query(`
+                UPDATE user_payment_methods
+                SET status = 'removing'
+                WHERE id = :id
+                  AND user_id = :userId
+                  AND provider = 'tbank'
+                  AND method_type = 'card'
+            `, {
+                replacements: {
+                    id: card.id,
+                    userId,
+                },
+                transaction,
+            });
+
+            await invalidateCardBindings(
+                userId,
+                transaction
+            );
+
+            return {
+                id: card.id,
+                cardId: card.provider_card_id,
+            };
+        }
+    );
+
+    if (prepared.completed) {
+        return { success: true };
+    }
+
+    // Первая транзакция уже завершена.
+    // Отключение видно другим процессам.
+
+    return withLockedUser(
+        userId,
+        async (user, transaction) => {
+            const rows =
+                await readCards(user.id, transaction);
+
+            const card = rows.find(row =>
+                String(row.id) === String(prepared.id) &&
+                String(row.provider_card_id) ===
+                    String(prepared.cardId)
+            );
+
+            if (!card) {
+                throw fail("Карта не найдена", 404);
+            }
+
+            if (card.status === "revoked") {
                 return { success: true };
             }
 
-            const currentCard =
-                String(user.tbankCardId) ===
-                String(card.provider_card_id);
-
-            // Запрещаем дальнейшие автосписания
-            // с удаляемой выбранной карты.
-            if (currentCard) {
-                await user.update(
-                    {
-                        autoCommissionProvider: "none",
-                    },
-                    { transaction }
+            if (card.status !== "removing") {
+                throw fail(
+                    "Состояние карты изменилось"
                 );
             }
-
-            // Позднее банковское уведомление
-            // не должно восстанавливать удалённую карту.
-            await sequelize.query(
-                `
-                UPDATE users
-                SET tbank_binding_generation =
-                    tbank_binding_generation + 1
-                WHERE id = :userId
-                `,
-                {
-                    replacements: { userId },
-                    transaction,
-                }
-            );
-
-            await sequelize.query(
-                `
-                UPDATE tbank_card_bind_attempts
-                SET confirmed = 1
-                WHERE user_id = :userId
-                  AND confirmed = 0
-                `,
-                {
-                    replacements: { userId },
-                    transaction,
-                }
-            );
 
             const customerKey =
                 `cargocamp_${userId}`;
@@ -646,35 +711,28 @@ async function removeSavedCard({
             let removed = false;
 
             try {
-                await requestTBank(
-                    "RemoveCard",
-                    {
-                        CustomerKey: customerKey,
-                        CardId: card.provider_card_id,
-                    }
-                );
+                await requestTBank("RemoveCard", {
+                    CustomerKey: customerKey,
+                    CardId: card.provider_card_id,
+                });
 
                 removed = true;
+
             } catch {
-                // Проверяем результат, если ответ
-                // удаления не был получен.
                 try {
                     const bankCards =
-                        await requestTBank(
-                            "GetCardList",
-                            {
-                                CustomerKey:
-                                    customerKey,
-                            }
-                        );
+                        await requestTBank("GetCardList", {
+                            CustomerKey: customerKey,
+                        });
 
                     removed =
                         Array.isArray(bankCards) &&
                         !bankCards.some(item =>
                             String(item.CardId) ===
-                                String(card.provider_card_id) &&
+                            String(card.provider_card_id) &&
                             item.Status === "A"
                         );
+
                 } catch {
                     removed = false;
                 }
@@ -684,13 +742,18 @@ async function removeSavedCard({
                 return {
                     success: false,
                     error:
-                        "Не удалось подтвердить удаление карты. " +
-                        "Повторите попытку.",
+                        "Автосписание с карты отключено. " +
+                        "Банк пока не подтвердил удаление. " +
+                        "Повторите попытку удаления.",
                 };
             }
 
-            await sequelize.query(
-                `
+            await invalidateCardBindings(
+                userId,
+                transaction
+            );
+
+            await sequelize.query(`
                 UPDATE user_payment_methods
                 SET
                     status = 'revoked',
@@ -700,27 +763,27 @@ async function removeSavedCard({
                   AND user_id = :userId
                   AND provider = 'tbank'
                   AND method_type = 'card'
-                `,
-                {
-                    replacements: {
-                        id: card.id,
-                        userId,
-                    },
-                    transaction,
-                }
-            );
+            `, {
+                replacements: {
+                    id: card.id,
+                    userId,
+                },
+                transaction,
+            });
 
-            if (currentCard) {
-                await user.update(
-                    {
-                        tbankCardId: null,
-                        tbankRebillId: null,
-                        tbankCardMask: null,
-                        tbankCardBoundAt: null,
-                        autoCommissionProvider: "none",
-                    },
-                    { transaction }
-                );
+            // Не затрагиваем другую карту,
+            // если пользователь успел её выбрать.
+            if (
+                String(user.tbankCardId) ===
+                String(card.provider_card_id)
+            ) {
+                await user.update({
+                    tbankCardId: null,
+                    tbankRebillId: null,
+                    tbankCardMask: null,
+                    tbankCardBoundAt: null,
+                    autoCommissionProvider: "none",
+                }, { transaction });
             }
 
             return { success: true };

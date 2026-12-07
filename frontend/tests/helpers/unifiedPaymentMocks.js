@@ -25,7 +25,12 @@ export async function mockUnifiedPaymentMethods(
                 json: {
                     success: true,
                     provider: "tbank",
-                    autoPaymentCard,
+                    autoPaymentCard: autoPaymentCard
+                        ? {
+                            selectionKey: "a".repeat(64),
+                            ...autoPaymentCard,
+                        }
+                        : null,
                     methods,
                     purposes: {
                         premium: { ...methods },

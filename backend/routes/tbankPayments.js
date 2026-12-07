@@ -25,7 +25,7 @@ const { Order, User } = require("../models");
 
 const {
     hasTbankAutoPaymentCard,
-    requireCurrentAutoPaymentCard,
+    chargeCurrentAutoPaymentCard,
 } = require("../services/tbankAutoPaymentCard");
 const {
     applyConfirmedPayment,
@@ -525,7 +525,6 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
             ...(paymentMode === "saved_card"
                 ? {
                     CustomerKey: customerKey(user.id),
-                    OperationInitiatorType: "R",
                     PayType: "O",
                 }
                 : {}),
@@ -537,6 +536,9 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
             FailURL: `${process.env.FRONTEND_URL}/profile?premiumReturn=0&provider=tbank`,
             NotificationURL: `${process.env.BACKEND_URL}/api/tbank-payments/webhook`,
             DATA: {
+                ...(paymentMode === "saved_card"
+                    ? { OperationInitiatorType: "2" }
+                    : {}),
                 type: "premium",
                 userId: String(userId),
                 duration,
@@ -689,18 +691,27 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
                 );
             }
 
-            try {
-                const currentUser =
-                    await requireCurrentAutoPaymentCard(user);
+            let cardChargeError = null;
 
-                await requestTBank(
-                    "Charge",
-                    {
-                        PaymentId: paymentId,
-                        RebillId: currentUser.tbankRebillId,
-                    }
-                );
+            try {
+                await chargeCurrentAutoPaymentCard({
+                    user,
+                    paymentId,
+                    requestTBank,
+                });
             } catch (chargeError) {
+                const {
+                    recoverRejectedCardCharge,
+                } = require("../services/tbankCardChargeRecoveryWithQueue");
+
+                cardChargeError = await recoverRejectedCardCharge({
+                    requestTBank,
+                    paymentId,
+                    orderId,
+                    amountKopecks,
+                    error: chargeError,
+                });
+
                 console.error(
                     "TBank Premium charge result unknown:",
                     {
@@ -754,7 +765,14 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
                     payment: verified,
                 });
 
-            return res.json(result);
+            return res.json({
+                ...result,
+                ...(result.paid !== true &&
+                    result.paymentProcessing === false &&
+                    cardChargeError
+                    ? { cardChargeError }
+                    : {}),
+            });
         }
 
         return res.json({
@@ -1155,7 +1173,6 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
             Description: description,
             ...(useSavedCard ? {
                 CustomerKey: customerKey(user.id),
-                OperationInitiatorType: "R",
                 PayType: "O",
                 Language: "ru",
             } : {}),
@@ -1171,6 +1188,9 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
             FailURL: `${process.env.FRONTEND_URL}/my-orders/${userId}?promoReturn=0&orderId=${orderId}&provider=tbank`,
             NotificationURL: `${process.env.BACKEND_URL}/api/tbank-payments/webhook`,
             DATA: {
+                ...(useSavedCard
+                    ? { OperationInitiatorType: "2" }
+                    : {}),
                 ...(useSavedSbp
                     ? { QR: "true" }
                     : {}),
@@ -1196,6 +1216,7 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
 
         if (useSavedCard) {
             const paymentId = String(payment.PaymentId || "");
+            let cardChargeError = null;
 
             try {
                 const {
@@ -1210,23 +1231,24 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
                     amountKopecks,
                 });
 
-                const currentUser = await User.findByPk(userId);
-
-                if (
-                    !hasTbankAutoPaymentCard(currentUser) ||
-                    String(currentUser.tbankCardId) !==
-                        String(user.tbankCardId) ||
-                    String(currentUser.tbankRebillId) !==
-                        String(user.tbankRebillId)
-                ) {
-                    throw new Error("Привязанная карта изменилась");
-                }
-
-                await requestTBank("Charge", {
-                    PaymentId: paymentId,
-                    RebillId: currentUser.tbankRebillId,
+                await chargeCurrentAutoPaymentCard({
+                    user,
+                    paymentId,
+                    requestTBank,
                 });
             } catch (error) {
+                const {
+                    recoverRejectedCardCharge,
+                } = require("../services/tbankCardChargeRecoveryWithQueue");
+
+                cardChargeError = await recoverRejectedCardCharge({
+                    requestTBank,
+                    paymentId,
+                    orderId: tbankOrderId,
+                    amountKopecks,
+                    error,
+                });
+
                 console.error(
                     "Promotion card charge requires reconciliation:",
                     error?.code || error?.name || "Error"
@@ -1318,6 +1340,9 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
                 paidBySavedCard: true,
                 paid,
                 paymentProcessing: !paid && !failed,
+                ...(failed && cardChargeError
+                    ? { cardChargeError }
+                    : {}),
                 status: result?.status || "UNKNOWN",
                 confirmationUrl: null,
                 requiresSbpLink: false,

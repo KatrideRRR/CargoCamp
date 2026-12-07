@@ -96,6 +96,16 @@ test("Multiple saved cards with real MySQL", async () => {
         await db.query(schema);
 
         await db.query(`
+            ALTER TABLE cc_multi_card_methods
+            MODIFY COLUMN status ENUM(
+                'active',
+                'revoked',
+                'invalid',
+                'removing'
+            ) NOT NULL DEFAULT 'active'
+        `);
+
+        await db.query(`
             CREATE TEMPORARY TABLE cc_multi_card_attempts (
                 payment_id VARCHAR(128) PRIMARY KEY,
                 user_id INT NOT NULL,

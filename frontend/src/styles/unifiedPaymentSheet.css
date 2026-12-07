@@ -356,3 +356,30 @@
 .cc-payment-error {
     color: #ef7373;
 }
+
+
+.cc-payment-progress {
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.cc-payment-spinner {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: cc-payment-spin 0.8s linear infinite;
+}
+
+@keyframes cc-payment-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}

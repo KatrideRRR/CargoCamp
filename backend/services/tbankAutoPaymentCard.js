@@ -1,6 +1,6 @@
 "use strict";
 
-const { User } = require("../models");
+const { User, sequelize } = require("../models");
 
 function hasTbankAutoPaymentCard(user, expectedSelection) {
     const available = Boolean(
@@ -60,7 +60,43 @@ async function requireCurrentAutoPaymentCard(user) {
     return current;
 }
 
+async function chargeCurrentAutoPaymentCard({
+    user,
+    paymentId,
+    requestTBank,
+}) {
+    return sequelize.transaction(async transaction => {
+        const current = await User.findByPk(user.id, {
+            transaction,
+            lock: transaction.LOCK.UPDATE,
+        });
+
+        if (
+            !hasTbankAutoPaymentCard(current) ||
+            String(current.tbankCardId) !==
+                String(user.tbankCardId) ||
+            String(current.tbankRebillId) !==
+                String(user.tbankRebillId)
+        ) {
+            throw Object.assign(
+                new Error(
+                    "Карта для автосписания отключена или изменена"
+                ),
+                { code: "AUTO_PAYMENT_CARD_CHANGED" }
+            );
+        }
+
+        // Отключение карты и отправка Charge
+        // используют одну блокировку пользователя.
+        return requestTBank("Charge", {
+            PaymentId: paymentId,
+            RebillId: current.tbankRebillId,
+        });
+    });
+}
+
 module.exports = {
+    chargeCurrentAutoPaymentCard,
     hasTbankAutoPaymentCard,
     requireCurrentAutoPaymentCard,
     getAutoPaymentCardSelectionKey,

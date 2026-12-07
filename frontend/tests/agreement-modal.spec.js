@@ -54,6 +54,7 @@ async function setupProfile(page) {
         bindCalls: 0,
         paymentBodies: [],
         standaloneBindCalls: 0,
+        bindingBodies: [],
         paymentUrl: null,
         bindStatus: 200,
     };
@@ -109,6 +110,9 @@ async function setupProfile(page) {
         "**/api/payment-cards/tbank/bind/create",
         async route => {
             state.standaloneBindCalls += 1;
+            state.bindingBodies.push(
+                route.request().postDataJSON()
+            );
 
             await route.fulfill({
                 status: 200,
@@ -384,6 +388,19 @@ test.describe(
 
             await checkbox(dialog).check();
 
+            // Одного согласия недостаточно: нужен email.
+            await expect(bindButton(dialog)).toBeDisabled();
+
+            await dialog.getByLabel(
+                /Email для уведомлений об оплате/
+            ).fill("invalid-email");
+
+            await expect(bindButton(dialog)).toBeDisabled();
+
+            await dialog.getByLabel(
+                /Email для уведомлений об оплате/
+            ).fill("customer@example.test");
+
             await expect(bindButton(dialog)).toBeEnabled();
 
             expect(state.standaloneBindCalls).toBe(0);
@@ -473,6 +490,10 @@ test.describe(
         test("после согласия открывает банковскую привязку", async ({ page }) => {
             const dialog = await openAgreement(page);
 
+            await dialog.getByLabel(
+                /Email для уведомлений об оплате/
+            ).fill("customer@example.test");
+
             await checkbox(dialog).check();
             await bindButton(dialog).click();
 
@@ -485,6 +506,14 @@ test.describe(
             ).toBe(
                 "https://payment.example.test/bind-card"
             );
+
+            expect(state.bindingBodies).toEqual([
+                {
+                    agreementConfirmed: true,
+                    agreementVersion: "card-binding-v2",
+                    notificationEmail: "customer@example.test",
+                },
+            ]);
 
             expect(state.bindCalls).toBe(0);
         });

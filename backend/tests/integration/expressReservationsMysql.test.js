@@ -607,7 +607,42 @@ test(
             );
 
             await t.test(
-                "Reservation activates after completion",
+                "New reservation requires debt repayment",
+                async () => {
+                    await reset();
+
+                    await User.update(
+                        { debt: 5000 },
+                        { where: { id: 20 } }
+                    );
+
+                    await assert.rejects(
+                        () => request(),
+                        {
+                            httpStatus: 409,
+                            code: "DEBT_EXISTS",
+                        }
+                    );
+
+                    const target =
+                        await ExpressOrder.findByPk(201);
+
+                    assert.equal(target.status, "created");
+
+                    // После погашения долга запрос разрешён.
+                    await User.update(
+                        { debt: 0 },
+                        { where: { id: 20 } }
+                    );
+
+                    const result = await request();
+
+                    assert.ok(result.requestId);
+                }
+            );
+
+            await t.test(
+                "Approved reservation activates despite commission debt",
                 async () => {
                     await reset();
 
@@ -641,6 +676,16 @@ test(
                                         transaction.LOCK.UPDATE,
                                     }
                                 );
+
+                            // Начисление комиссии предыдущего
+                            // заказа. Автосписание не состоялось.
+                            await User.update(
+                                { debt: 5000 },
+                                {
+                                    where: { id: 20 },
+                                    transaction,
+                                }
+                            );
 
                             source.status =
                                 "completed";
@@ -684,6 +729,16 @@ test(
 
                     assert.ok(
                         next.reservationActivatedAt
+                    );
+
+                    const executor =
+                        await User.findByPk(20);
+
+                    // Бронирование активировано,
+                    // задолженность не потеряна.
+                    assert.equal(
+                        Number(executor.debt),
+                        5000
                     );
                 }
             );

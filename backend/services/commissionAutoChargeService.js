@@ -8,7 +8,7 @@ const {
 
 const {
     hasTbankAutoPaymentCard,
-    requireCurrentAutoPaymentCard,
+    chargeCurrentAutoPaymentCard,
 } = require("./tbankAutoPaymentCard");
 
 const {
@@ -411,7 +411,9 @@ async function startCommissionAutoCharge(attemptId) {
                     CustomerKey: customerKey(
                         user.id
                     ),
-                    OperationInitiatorType: "R",
+                    DATA: {
+                        OperationInitiatorType: "R",
+                    },
                     PayType: "O",
                     NotificationURL:
                         `${process.env.BACKEND_URL}` +
@@ -441,17 +443,24 @@ async function startCommissionAutoCharge(attemptId) {
             });
 
             try {
-                const currentUser =
-                    await requireCurrentAutoPaymentCard(user);
-
-                await requestTBank(
-                    "Charge",
-                    {
-                        PaymentId: paymentId,
-                        RebillId: currentUser.tbankRebillId,
-                    }
-                );
+                await chargeCurrentAutoPaymentCard({
+                    user,
+                    paymentId,
+                    requestTBank,
+                });
             } catch (error) {
+                const {
+                    recoverRejectedCardCharge,
+                } = require("./tbankCardChargeRecoveryWithQueue");
+
+                await recoverRejectedCardCharge({
+                    requestTBank,
+                    paymentId,
+                    orderId: buildTBankOrderId(attempt),
+                    amountKopecks: amount,
+                    error,
+                });
+
                 console.error(
                     "Commission charge requires reconciliation:",
                     error?.code || error?.name || "Error"

@@ -223,3 +223,32 @@
         max-height: none;
     }
 }
+
+.cc-payment-email {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 16px;
+    font-size: 14px;
+}
+
+.cc-payment-email > span {
+    font-weight: 600;
+}
+
+.cc-payment-email input {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 46px;
+    padding: 12px;
+    border: 1px solid rgba(128, 128, 128, 0.4);
+    border-radius: 12px;
+    background: transparent;
+    color: inherit;
+    font-size: 16px;
+}
+
+.cc-payment-email small {
+    opacity: 0.7;
+    line-height: 1.4;
+}

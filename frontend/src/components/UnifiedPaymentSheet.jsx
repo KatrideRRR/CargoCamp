@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import BottomSheet from "./ui/BottomSheet";
 
@@ -18,79 +18,79 @@ export default function UnifiedPaymentSheet({
     purpose,
     amount,
     paymentService,
+    redirectConfirmed = false,
+    redirectOnly = false,
 }) {
     const [loading, setLoading] = useState(false);
     const [autoCard, setAutoCard] = useState(null);
     const [ready, setReady] = useState(false);
     const [error, setError] = useState("");
+    const [fallback, setFallback] = useState(false);
+    const [blocked, setBlocked] = useState(false);
+
     const submitLock = useRef(false);
+    const fallbackResolver = useRef(null);
 
-    useEffect(() => {
-        if (!open) return undefined;
+    const confirmFallback = useCallback(result => {
+        return new Promise(resolve => {
+            fallbackResolver.current = resolve;
 
-        let active = true;
+            setError(
+                result.cardChargeError ||
+                "Не удалось списать оплату с выбранной карты"
+            );
 
-        setReady(false);
-        setError("");
-        setAutoCard(null);
+            setFallback(true);
+            setLoading(false);
+        });
+    }, []);
 
-        paymentService.getCapabilities()
-            .then(result => {
-                if (!active) return;
+    const resolveFallback = useCallback(accepted => {
+        const resolve = fallbackResolver.current;
 
-                if (!result || result.success !== true) {
-                    throw new Error("Не удалось подготовить оплату");
-                }
+        if (!resolve) return;
 
-                setAutoCard(result.autoPaymentCard || null);
-                setReady(true);
-            })
-            .catch(error => {
-                if (active) {
-                    setError(
-                        error?.response?.data?.error ||
-                        error.message ||
-                        "Не удалось загрузить оплату"
-                    );
-                }
-            });
+        fallbackResolver.current = null;
 
-        return () => {
-            active = false;
-        };
-    }, [open, paymentService]);
+        setFallback(false);
+        setLoading(true);
 
-    const formattedAmount = amount == null
-        ? null
-        : Number(amount).toLocaleString("ru-RU") + " ₽";
+        if (accepted) setError("");
 
-    async function confirm() {
-        if (submitLock.current || !ready) return;
+        resolve(accepted);
+    }, []);
+
+    const confirm = useCallback(async expectedCard => {
+        if (submitLock.current) return;
 
         submitLock.current = true;
+
         setLoading(true);
         setError("");
+
+        let paymentStarted = false;
 
         try {
             const capabilities =
                 await paymentService.getCapabilities();
 
-            if (!capabilities || capabilities.success === false) {
+            if (!capabilities || capabilities.success !== true) {
                 throw new Error("Не удалось подготовить оплату");
             }
 
-            const currentCard =
-                capabilities.autoPaymentCard || null;
+            const currentCard = redirectOnly
+                ? null
+                : capabilities.autoPaymentCard || null;
 
             const cardChanged =
-                Boolean(autoCard) !== Boolean(currentCard) ||
+                Boolean(expectedCard) !== Boolean(currentCard) ||
                 (
-                    autoCard &&
+                    expectedCard &&
                     currentCard &&
                     (
-                        autoCard.selectionKey !==
+                        expectedCard.selectionKey !==
                             currentCard.selectionKey ||
-                        autoCard.mask !== currentCard.mask
+                        expectedCard.mask !== currentCard.mask
                     )
                 );
 
@@ -99,11 +99,24 @@ export default function UnifiedPaymentSheet({
 
                 setError(
                     "Карта для автоматической оплаты изменилась. " +
-                    "Проверьте способ оплаты и нажмите «Оплатить» ещё раз."
+                    "Проверьте способ оплаты и нажмите «Оплатить»."
                 );
 
                 return;
             }
+
+            if (
+                currentCard &&
+                !/^[a-f0-9]{64}$/.test(
+                    currentCard.selectionKey || ""
+                )
+            ) {
+                throw new Error(
+                    "Не удалось подтвердить выбранную карту"
+                );
+            }
+
+            paymentStarted = true;
 
             await onConfirm({
                 provider: "tbank",
@@ -118,33 +131,120 @@ export default function UnifiedPaymentSheet({
                 savedPaymentMethodId: null,
                 agreementConfirmed: false,
 
-                ...(currentCard?.selectionKey
+                confirmFallback,
+
+                ...(currentCard
                     ? {
                         expectedCardSelection:
                             currentCard.selectionKey,
                     }
                     : {}),
             });
+
         } catch (error) {
             setError(
                 error?.response?.data?.error ||
                 error.message ||
                 "Не удалось выполнить оплату"
             );
+
+            // После неизвестного результата не запускаем
+            // повторное списание из этой шторки.
+            if (paymentStarted) {
+                setBlocked(true);
+            }
+
         } finally {
             submitLock.current = false;
             setLoading(false);
         }
-    }
+
+    }, [
+        paymentService,
+        onConfirm,
+        redirectOnly,
+        confirmFallback,
+    ]);
+
+    useEffect(() => {
+        if (!open) return undefined;
+
+        let active = true;
+
+        setReady(false);
+        setError("");
+        setAutoCard(null);
+        setFallback(false);
+        setBlocked(false);
+
+        paymentService.getCapabilities()
+            .then(result => {
+                if (!active) return;
+
+                if (!result || result.success !== true) {
+                    throw new Error("Не удалось подготовить оплату");
+                }
+
+                const card = redirectOnly
+                    ? null
+                    : result.autoPaymentCard || null;
+
+                setAutoCard(card);
+                setReady(true);
+
+                // При наличии выбранной карты запускаем
+                // автосписание без дополнительной кнопки.
+                //
+                // redirectConfirmed используется только
+                // после явного подтверждения ручной оплаты
+                // в существующей шторке задолженности.
+                if (card || redirectConfirmed) {
+                    void confirm(card);
+                }
+            })
+            .catch(error => {
+                if (active) {
+                    setError(
+                        error?.response?.data?.error ||
+                        error.message ||
+                        "Не удалось загрузить оплату"
+                    );
+                }
+            });
+
+        return () => {
+            active = false;
+        };
+
+    }, [
+        open,
+        paymentService,
+        confirm,
+        redirectConfirmed,
+        redirectOnly,
+    ]);
+
+    const handleClose = () => {
+        if (fallbackResolver.current) {
+            resolveFallback(false);
+            return;
+        }
+
+        if (!submitLock.current) {
+            onClose();
+        }
+    };
+
+    const formattedAmount = amount == null
+        ? null
+        : Number(amount).toLocaleString("ru-RU") + " ₽";
 
     if (!open) return null;
 
     return (
         <BottomSheet
             open={open}
-            onClose={() => {
-                if (!loading) onClose();
-            }}
+            onClose={handleClose}
             busy={loading}
             showCloseButton={false}
             className="cc-unified-payment-panel"
@@ -158,7 +258,7 @@ export default function UnifiedPaymentSheet({
                         type="button"
                         className="cc-payment-close"
                         disabled={loading}
-                        onClick={onClose}
+                        onClick={handleClose}
                         aria-label="Закрыть"
                     >
                         ×
@@ -205,20 +305,39 @@ export default function UnifiedPaymentSheet({
                 </div>
 
                 <footer className="cc-payment-footer">
-                    <button
-                        type="button"
-                        className="cc-payment-submit"
-                        disabled={loading || !ready}
-                        onClick={confirm}
-                    >
-                        {loading
-                            ? "Выполняем оплату…"
-                            : !ready
-                                ? "Подготовка оплаты…"
-                            : formattedAmount
-                                ? "Оплатить " + formattedAmount
-                                : "Оплатить"}
-                    </button>
+                    {loading || !ready ? (
+                        <div
+                            className="cc-payment-progress"
+                            role="status"
+                        >
+                            <span
+                                className="cc-payment-spinner"
+                                aria-hidden="true"
+                            />
+
+                            {loading
+                                ? "Выполняем оплату…"
+                                : "Подготовка оплаты…"}
+                        </div>
+                    ) : !blocked && (
+                        <button
+                            type="button"
+                            className="cc-payment-submit"
+                            onClick={() => {
+                                if (fallback) {
+                                    resolveFallback(true);
+                                } else {
+                                    void confirm(autoCard);
+                                }
+                            }}
+                        >
+                            {fallback
+                                ? "Оплатить другим способом"
+                                : formattedAmount
+                                    ? "Оплатить " + formattedAmount
+                                    : "Оплатить"}
+                        </button>
+                    )}
 
                     <small>
                         Безопасная оплата через Т-Банк

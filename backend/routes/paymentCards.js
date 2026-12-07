@@ -32,6 +32,8 @@ function validPaymentMethodId(value) {
 const {
     createTBankCardBinding,
     reconcileTBankCardBinding,
+    getPaymentNotificationEmail,
+    savePaymentNotificationEmail,
 } = require("../services/tbankCardBindingService");
 
 // Привязка карты Т-Банка
@@ -42,19 +44,22 @@ router.post(
         try {
             const result =
                 await createTBankCardBinding(
-                    req.user.id
+                    req.user.id,
+                    req.body
                 );
 
             return res.json(result);
         } catch (error) {
             console.error(
                 "TBank card binding:",
-                error
+                error?.name || "Error"
             );
 
-            return res.status(503).json({
+            return res.status(error.httpStatus || 503).json({
                 success: false,
-                error: "Не удалось начать привязку карты",
+                error: error.httpStatus
+                    ? error.message
+                    : "Не удалось начать привязку карты",
             });
         }
     }
@@ -90,6 +95,31 @@ router.post(
     }
 );
 
+// Email для уведомлений без повторной привязки карты.
+router.post(
+    "/tbank/notification-email",
+    authenticateToken,
+    async (req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+
+        try {
+            return res.json(
+                await savePaymentNotificationEmail(
+                    req.user.id,
+                    req.body || {}
+                )
+            );
+        } catch (error) {
+            return res.status(error.httpStatus || 503).json({
+                success: false,
+                error: error.httpStatus
+                    ? error.message
+                    : "Не удалось сохранить email",
+            });
+        }
+    }
+);
+
 // Управление сохранёнными картами Т-Банка.
 
 router.get(
@@ -103,9 +133,13 @@ router.get(
                 req.user.id
             );
 
+            const notificationEmail =
+                await getPaymentNotificationEmail(req.user.id);
+
             return res.json({
                 success: true,
                 cards,
+                notificationEmail,
             });
         } catch (error) {
             return res.status(

@@ -624,7 +624,70 @@ const debtBusinessCashTimer =
 
 debtBusinessCashTimer.unref();
 
+const {
+    recoverPaymentEmails,
+} = require("./services/paymentEmailService");
+
+async function runPaymentEmailRecovery() {
+    try {
+        const result = await recoverPaymentEmails();
+
+        if (result.sent || result.errors) {
+            console.info("[PaymentEmail]", {
+                sent: result.sent,
+                errors: result.errors,
+            });
+        }
+    } catch (error) {
+        console.error("[PaymentEmail] Recovery failed");
+
+        void notifySystemError({
+            module: "payments.email",
+            phase: "recovery",
+            severity: "medium",
+            error: {
+                name: "PaymentEmailRecoveryError",
+                code: "PAYMENT_EMAIL_RECOVERY_FAILED",
+            },
+        });
+    }
+}
+
+const paymentEmailTimer = setInterval(
+    () => {
+        void runPaymentEmailRecovery();
+    },
+    30 * 1000
+);
+
+paymentEmailTimer.unref();
+
+const {
+    recoverRejectedCharges,
+} = require("./services/tbankRejectedChargeQueue");
+
+async function runRejectedChargeRecovery() {
+    try {
+        await recoverRejectedCharges();
+    } catch {
+        console.error("[RejectedChargeRecovery] Recovery failed");
+    }
+}
+
+const rejectedChargeTimer = setInterval(
+    () => {
+        void runRejectedChargeRecovery();
+    },
+    60 * 1000
+);
+
+rejectedChargeTimer.unref();
+
 server.listen(PORT, "0.0.0.0", () => {
+    void runRejectedChargeRecovery();
+
+    void runPaymentEmailRecovery();
+
     void runDebtPaymentRecovery();
 
     void runDebtBusinessCashRecovery();

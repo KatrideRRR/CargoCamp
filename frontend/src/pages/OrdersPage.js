@@ -614,6 +614,11 @@ const OrdersPage = () => {
             refreshOnChange
         );
 
+        window.addEventListener(
+            "cargocamp:express-reservation-resumed",
+            refreshOnChange
+        );
+
         return () => {
             clearInterval(interval);
 
@@ -624,6 +629,11 @@ const OrdersPage = () => {
 
             window.removeEventListener(
                 "focus",
+                refreshOnChange
+            );
+
+            window.removeEventListener(
+                "cargocamp:express-reservation-resumed",
                 refreshOnChange
             );
         };
@@ -1864,6 +1874,25 @@ const OrdersPage = () => {
                                                                 const code =
                                                                     error.response?.data?.code;
 
+                                                                if (code === "DEBT_EXISTS") {
+                                                                    openDebtModal({
+                                                                        title: "Задолженность",
+                                                                        description:
+                                                                            "Погасите задолженность, чтобы принять заказ.",
+                                                                        amount: Number(
+                                                                            error.response?.data?.debtKopecks || 0
+                                                                        ),
+                                                                        returnPath: "/orders",
+                                                                        autoPayOnOpen: true,
+                                                                        expressAction: {
+                                                                            type: "accept",
+                                                                            orderId: order.expressId,
+                                                                        },
+                                                                    });
+
+                                                                    return;
+                                                                }
+
                                                                 if (
                                                                     [
                                                                         "TAXI_VEHICLE_REQUIRED",
@@ -1908,6 +1937,18 @@ const OrdersPage = () => {
                                                             Boolean(expressReservationError) ||
                                                             Boolean(pendingExpressReservation)
                                                         }
+
+                                                        onDebtRequired={(_, action) => {
+                                                            openDebtModal({
+                                                                title: "Задолженность",
+                                                                description:
+                                                                    "Погасите задолженность, чтобы запросить следующий заказ.",
+                                                                amount: 0,
+                                                                returnPath: "/orders",
+                                                                autoPayOnOpen: true,
+                                                                expressAction: action,
+                                                            });
+                                                        }}
 
                                                         onRequested={(request) => {
                                                             setPendingExpressReservation(

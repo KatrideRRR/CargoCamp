@@ -4,7 +4,7 @@ const { User } = require("../models");
 
 const {
     hasTbankAutoPaymentCard,
-    requireCurrentAutoPaymentCard,
+    chargeCurrentAutoPaymentCard,
 } = require("./tbankAutoPaymentCard");
 
 const {
@@ -259,8 +259,6 @@ async function createTbankDebtPayment({
                                     user.id
                                 ),
 
-                            OperationInitiatorType:
-                                "R",
 
                             PayType: "O",
                         }
@@ -277,6 +275,9 @@ async function createTbankDebtPayment({
                         "/api/tbank-payments/webhook",
 
                     DATA: {
+                        ...(useSavedCard
+                            ? { OperationInitiatorType: "2" }
+                            : {}),
                         ...(bindSbp
                             ? { QR: true }
                             : useSavedSbp
@@ -377,6 +378,8 @@ async function createTbankDebtPayment({
             );
         }
 
+        let cardChargeError = null;
+
         try {
             if (useSavedSbp) {
                 const {
@@ -389,18 +392,27 @@ async function createTbankDebtPayment({
                     paymentId,
                 });
             } else {
-                const currentUser =
-                    await requireCurrentAutoPaymentCard(user);
-
-                await requestTBank(
-                    "Charge",
-                    {
-                        PaymentId: paymentId,
-                        RebillId: currentUser.tbankRebillId,
-                    }
-                );
+                await chargeCurrentAutoPaymentCard({
+                    user,
+                    paymentId,
+                    requestTBank,
+                });
             }
         } catch (error) {
+            if (useSavedCard) {
+                const {
+                    recoverRejectedCardCharge,
+                } = require("./tbankCardChargeRecoveryWithQueue");
+
+                cardChargeError = await recoverRejectedCardCharge({
+                    requestTBank,
+                    paymentId,
+                    orderId: intent.bankOrderId,
+                    amountKopecks: amount,
+                    error,
+                });
+            }
+
             // Не повторяем Charge.
             // Проверяем результат через GetState.
 
@@ -484,9 +496,13 @@ async function createTbankDebtPayment({
                         : "pending",
             });
 
-        return publicDebtPaymentIntent(
-            finalIntent
-        );
+        return {
+            ...publicDebtPaymentIntent(finalIntent),
+            ...(FAILED_STATUSES.includes(verified.Status) &&
+                cardChargeError
+                ? { cardChargeError }
+                : {}),
+        };
 
     } catch (error) {
         await recordDebtPaymentIntent({
