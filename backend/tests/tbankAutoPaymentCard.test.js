@@ -11,6 +11,9 @@ function setup(currentUser) {
     return loadIsolatedService(
         "tbankAutoPaymentCard.js",
         {
+            "./paymentTokenCrypto":
+                require("../services/paymentTokenCrypto"),
+
             "../models": {
                 User: {
                     async findByPk() {
@@ -119,5 +122,82 @@ test("Revoked automatic payment prevents charge", async () => {
     await assert.rejects(
         service.requireCurrentAutoPaymentCard(validUser),
         { code: "AUTO_PAYMENT_CARD_CHANGED" }
+    );
+});
+
+
+test("Payment confirmation is tied to the selected card", t => {
+    const oldKey =
+        process.env.PAYMENT_TOKEN_ENCRYPTION_KEY;
+
+    process.env.PAYMENT_TOKEN_ENCRYPTION_KEY =
+        "ab".repeat(32);
+
+    t.after(() => {
+        if (oldKey === undefined) {
+            delete process.env.PAYMENT_TOKEN_ENCRYPTION_KEY;
+        } else {
+            process.env.PAYMENT_TOKEN_ENCRYPTION_KEY =
+                oldKey;
+        }
+    });
+
+    const service = setup(validUser);
+
+    const key =
+        service.getAutoPaymentCardSelectionKey(validUser);
+
+    assert.match(key, /^[a-f0-9]{64}$/);
+
+    assert.equal(
+        service.hasTbankAutoPaymentCard(validUser, key),
+        true
+    );
+
+    assert.equal(
+        service.hasTbankAutoPaymentCard({
+            ...validUser,
+            tbankCardId: "999",
+        }, key),
+        false
+    );
+
+    assert.equal(
+        service.hasTbankAutoPaymentCard({
+            ...validUser,
+            tbankRebillId: "999",
+        }, key),
+        false
+    );
+
+    assert.equal(
+        service.hasTbankAutoPaymentCard({
+            ...validUser,
+            id: 2,
+        }, key),
+        false
+    );
+
+    assert.equal(
+        service.hasTbankAutoPaymentCard({
+            ...validUser,
+            autoCommissionProvider: "none",
+        }, key),
+        false
+    );
+
+    assert.equal(
+        service.hasTbankAutoPaymentCard(validUser, null),
+        false
+    );
+
+    assert.equal(
+        service.hasTbankAutoPaymentCard(validUser, "invalid"),
+        false
+    );
+
+    assert.equal(
+        service.hasTbankAutoPaymentCard(validUser),
+        true
     );
 });

@@ -47,6 +47,7 @@ import YandexMapModal from "../components/YandexMapModal";
 import SupportPhoneLink from "../components/SupportPhoneLink";
 import {
     CreditCard,
+    X,
     Sparkles,
     ShieldCheck,
     CarFront,
@@ -81,7 +82,6 @@ import {
     SettingsRow,
     LoadingState,
     SheetScreen,
-    PaymentCardOption,
     TextField,
     ConfirmSheet,
     StatusBadge,
@@ -245,6 +245,21 @@ const ProfilePage = () => {
     const [autoCardSaving, setAutoCardSaving] =
         useState(false);
 
+    const [savedPaymentCards, setSavedPaymentCards] =
+        useState([]);
+
+    const [cardsLoading, setCardsLoading] =
+        useState(true);
+
+    const [cardsError, setCardsError] =
+        useState("");
+
+    const [cardsRevision, setCardsRevision] =
+        useState(0);
+
+    const cardActionRef = useRef(false);
+
+
     const navigateCardScreen = (screen) => {
         setCardDirection(1);
         setCardScreen(screen);
@@ -259,6 +274,14 @@ const ProfilePage = () => {
     };
 
     const openProfileSheet = (sheet) => {
+        if (sheet === "cards") {
+            setCardsLoading(true);
+            setCardsError("");
+            setSavedPaymentCards([]);
+            setCardsRevision(value => value + 1);
+        }
+
+
         setCardScreen("main");
         setCardDirection(1);
 
@@ -488,32 +511,74 @@ const ProfilePage = () => {
 
 
 
-    const tbankMask = String(
-        profile?.tbankCardMask || ""
-    ).trim();
-
-    const tbankLastFour =
-        tbankMask.match(/([0-9]{4})$/)?.[1];
-
-    const savedPaymentCards = profile?.tbankCardBound
-        ? [{
-            id: "tbank",
-            title: tbankLastFour
-                ? `•••• ${tbankLastFour}`
-                : "Карта Т-Банка",
-        }]
-        : [];
-
     const cardToUnbind =
         savedPaymentCards.find(
-            (card) => card.id === unbindCardId
+            card => card.id === unbindCardId
         );
 
-    const autoCommissionCard =
-        savedPaymentCards.find(
-            (card) =>
-                card.id === profile?.autoCommissionProvider
-        );
+    useEffect(() => {
+        if (
+            activeProfileSheet !== "cards" ||
+            !profile?.id ||
+            cardBinding ||
+            autoCardSaving ||
+            cardUnbinding
+        ) {
+            return undefined;
+        }
+
+        let active = true;
+
+        setCardsLoading(true);
+        setCardsError("");
+
+        axiosInstance.get("/payment-cards/tbank/cards")
+            .then(({ data }) => {
+                if (!active) return;
+
+                if (
+                    data?.success !== true ||
+                    !Array.isArray(data.cards)
+                ) {
+                    throw new Error(
+                        "Не удалось получить список карт"
+                    );
+                }
+
+                setSavedPaymentCards(
+                    data.cards.map(card => ({
+                        id: String(card.id),
+                        title: card.mask ||
+                            "Номер уточняется",
+                        selected: card.selected === true,
+                    }))
+                );
+            })
+            .catch(error => {
+                if (!active) return;
+
+                setCardsError(
+                    error.response?.data?.error ||
+                    "Не удалось загрузить карты"
+                );
+            })
+            .finally(() => {
+                if (active) {
+                    setCardsLoading(false);
+                }
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [
+        activeProfileSheet,
+        profile,
+        cardBinding,
+        autoCardSaving,
+        cardUnbinding,
+        cardsRevision,
+    ]);
 
     const fetchProfileData = async () => {
         const token = localStorage.getItem("authToken");
@@ -1876,6 +1941,8 @@ const ProfilePage = () => {
                 String(profile.id)
             );
 
+            backCardScreen();
+
             await openPaymentPage(
                 response.data.confirmationUrl
             );
@@ -1890,119 +1957,117 @@ const ProfilePage = () => {
         }
     };
 
-    const handleAutoProviderChange = async (provider) => {
-        if (autoCardSaving) return;
-
+    const handleAutoProviderChange = async (card) => {
         if (
-            provider !== "none" &&
-            !savedPaymentCards.some(
-                (card) => card.id === provider
-            )
+            cardActionRef.current ||
+            cardsLoading ||
+            cardsError ||
+            cardBinding ||
+            cardUnbinding
         ) {
-            toast.error("Сохранённая карта недоступна");
             return;
         }
 
+        cardActionRef.current = true;
+        setAutoCardSaving(true);
+
         try {
-            setAutoCardSaving(true);
+            const { data } = await axiosInstance.post(
+                "/payment-cards/auto-provider",
+                {
+                    provider: card.selected
+                        ? "none"
+                        : "tbank",
 
-            const token =
-                localStorage.getItem("authToken");
+                    paymentMethodId: card.selected
+                        ? null
+                        : card.id,
+                }
+            );
 
-            if (!token) {
-                toast.error("Вы не авторизованы");
-                return;
+            if (
+                data?.success !== true ||
+                !Array.isArray(data.cards)
+            ) {
+                throw new Error(
+                    "Не удалось сохранить выбор карты"
+                );
             }
 
-            await axios.post(
-                `${apiUrl}/api/payment-cards/auto-provider`,
-                { provider },
-                {
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
-                }
+            setSavedPaymentCards(
+                data.cards.map(item => ({
+                    id: String(item.id),
+                    title: item.mask ||
+                        "Номер уточняется",
+                    selected: item.selected === true,
+                }))
             );
 
             await fetchProfileData();
 
-            toast.success(
-                "Карта для автоматической оплаты сохранена"
-            );
-
-            backCardScreen();
         } catch (error) {
             toast.error(
                 error.response?.data?.error ||
-                "Не удалось сохранить настройку"
+                error.message ||
+                "Не удалось сохранить выбор карты"
             );
         } finally {
+            cardActionRef.current = false;
             setAutoCardSaving(false);
+            setCardsRevision(value => value + 1);
         }
     };
 
     const handleUnbindSavedCard = async () => {
         if (
+            cardActionRef.current ||
             cardUnbindingRef.current ||
             !cardToUnbind
         ) {
             return;
         }
 
+        cardActionRef.current = true;
         cardUnbindingRef.current = true;
         setCardUnbinding(true);
 
         try {
-
-            const token =
-                localStorage.getItem("authToken");
-
-            if (!token) {
-                toast.error("Вы не авторизованы");
-                return;
-            }
-
-            const endpoint =
-                unbindCardId === "tbank"
-                    ? "/api/payment-cards/tbank/unbind"
-                    : "/api/payments/card/unbind";
-
-            const response = await axios.post(
-                `${apiUrl}${endpoint}`,
-                {},
+            const { data } = await axiosInstance.post(
+                "/payment-cards/tbank/unbind",
                 {
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
+                    paymentMethodId: cardToUnbind.id,
                 }
             );
 
-            if (response.data?.success === false) {
+            if (data?.success !== true) {
                 throw new Error(
-                    response.data?.error ||
-                    "Не удалось отвязать карту"
+                    data?.error ||
+                    "Не удалось удалить карту"
                 );
             }
 
-            await fetchProfileData();
-
-            toast.success(
-                "Банковская карта отвязана"
+            setSavedPaymentCards(previous =>
+                previous.filter(
+                    card => card.id !== unbindCardId
+                )
             );
 
-            setUnbindCardId(null);
+            await fetchProfileData();
 
+            setUnbindCardId(null);
             backCardScreen();
 
         } catch (error) {
             toast.error(
                 error.response?.data?.error ||
                 error.message ||
-                "Не удалось отвязать карту"
+                "Не удалось удалить карту"
             );
         } finally {
+            cardActionRef.current = false;
             cardUnbindingRef.current = false;
             setCardUnbinding(false);
+            setCardsRevision(value => value + 1);
         }
     };
 
@@ -2310,11 +2375,6 @@ const ProfilePage = () => {
                         icon={<CreditCard />}
                         title="Привязанные карты"
                         description="Карты и автоматическое списание"
-                        value={
-                            profile?.tbankCardBound
-                                ? "Привязаны"
-                                : "Не привязаны"
-                        }
                         onClick={() => openProfileSheet("cards")}
                     />
 
@@ -2670,9 +2730,7 @@ const ProfilePage = () => {
                 title={
                     {
                         main: "Привязанные карты",
-                        bind: "Привязать карту",
                         agreement: "Соглашение",
-                        auto: "Автоматическое списание",
                         unbind: "Отвязать карту",
                     }[cardScreen] || "Привязанные карты"
                 }
@@ -2680,6 +2738,28 @@ const ProfilePage = () => {
                     cardBinding ||
                     autoCardSaving ||
                     cardUnbinding
+                }
+                footer={
+                    cardScreen === "main"
+                        ? (
+                            <Button
+                                fullWidth
+                                disabled={
+                                    cardsLoading ||
+                                    Boolean(cardsError) ||
+                                    autoCardSaving ||
+                                    cardBinding ||
+                                    cardUnbinding
+                                }
+                                onClick={() => {
+                                    setCardAgreementChecked(false);
+                                    navigateCardScreen("agreement");
+                                }}
+                            >
+                                Привязать карту
+                            </Button>
+                        )
+                        : undefined
                 }
             >
                 <SheetScreen
@@ -2700,71 +2780,102 @@ const ProfilePage = () => {
 
                         {cardScreen === "main" && (
                             <>
-                                {savedPaymentCards.length === 0 && (
-                                    <p className="cc-profile-note">
-                                        У вас пока нет сохранённых карт.
+                                {cardsLoading && (
+                                    <p
+                                        className="cc-profile-note"
+                                        role="status"
+                                    >
+                                        Загрузка карт…
                                     </p>
                                 )}
 
-                                {savedPaymentCards.map((card) => (
-                                    <div
-                                        key={card.id}
-                                        className="cc-profile-payment-card"
-                                    >
-                                        <div className="cc-profile-card-mask">
-                                            {card.title}
-                                        </div>
+                                {cardsError && (
+                                    <div role="alert">
+                                        <p className="cc-profile-note">
+                                            {cardsError}
+                                        </p>
 
                                         <Button
-                                            variant="outline"
+                                            variant="secondary"
                                             fullWidth
-                                            onClick={() => {
-                                                setUnbindCardId(card.id);
-
-                                                navigateCardScreen("unbind");
-                                            }}
+                                            onClick={() =>
+                                                setCardsRevision(
+                                                    value => value + 1
+                                                )
+                                            }
                                         >
-                                            Отвязать
+                                            Повторить
                                         </Button>
                                     </div>
-                                ))}
-
-                                {savedPaymentCards.length === 0 && (
-                                    <Button
-                                        fullWidth
-                                        onClick={() => {
-                                            setCardAgreementChecked(false);
-                                            navigateCardScreen("agreement");
-                                        }}
-                                    >
-                                        Привязать банковскую карту
-                                    </Button>
                                 )}
 
-                                <div className="cc-profile-payment-card">
+                                {!cardsError &&
+                                    savedPaymentCards.length > 0 && (
+                                    <div className="cc-profile-saved-cards">
+                                        {savedPaymentCards.map(card => (
+                                            <div
+                                                key={card.id}
+                                                className="cc-profile-saved-card"
+                                            >
+                                                <button
+                                                    type="button"
+                                                    className="cc-profile-saved-card__select"
+                                                    aria-pressed={card.selected}
+                                                    disabled={
+                                                        cardsLoading ||
+                                                        autoCardSaving ||
+                                                        cardBinding ||
+                                                        cardUnbinding
+                                                    }
+                                                    onClick={() =>
+                                                        handleAutoProviderChange(card)
+                                                    }
+                                                >
+                                                    <span
+                                                        aria-hidden="true"
+                                                        className={
+                                                            "cc-profile-saved-card__check" +
+                                                            (
+                                                                card.selected
+                                                                    ? " is-selected"
+                                                                    : ""
+                                                            )
+                                                        }
+                                                    >
+                                                        {card.selected && (
+                                                            <Check size={16} />
+                                                        )}
+                                                    </span>
 
-                                    <h3 className="cc-profile-section-title">
-                                        Автоматическое списание
-                                    </h3>
+                                                    <span>
+                                                        {card.title}
+                                                    </span>
+                                                </button>
 
-                                    <p className="cc-profile-note">
-                                        Выберите карту для оплаты услуг CargoCamp
-                                        и автоматического списания комиссии.
-                                    </p>
-
-                                    <PaymentCardOption
-                                        title={
-                                            autoCommissionCard?.title ||
-                                            "Не списывать автоматически"
-                                        }
-                                        selectable={false}
-                                        showChevron
-                                        onClick={() =>
-                                            navigateCardScreen("auto")
-                                        }
-                                    />
-
-                                </div>
+                                                <button
+                                                    type="button"
+                                                    className="cc-profile-saved-card__remove"
+                                                    aria-label={
+                                                        "Удалить карту " +
+                                                        card.title
+                                                    }
+                                                    disabled={
+                                                        cardsLoading ||
+                                                        autoCardSaving ||
+                                                        cardBinding ||
+                                                        cardUnbinding
+                                                    }
+                                                    onClick={() => {
+                                                        setUnbindCardId(card.id);
+                                                        navigateCardScreen("unbind");
+                                                    }}
+                                                >
+                                                    <X size={20} />
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
                             </>
                         )}
 
@@ -2826,43 +2937,6 @@ const ProfilePage = () => {
                                     Отмена
                                 </Button>
 
-                            </>
-                        )}
-
-                        {cardScreen === "auto" && (
-                            <>
-                                <PaymentCardOption
-                                    title="Не списывать автоматически"
-                                    selected={
-                                        !autoCommissionCard
-                                    }
-                                    disabled={autoCardSaving}
-                                    onClick={() =>
-                                        handleAutoProviderChange("none")
-                                    }
-                                />
-
-                                {savedPaymentCards.map((card) => (
-                                    <PaymentCardOption
-                                        key={card.id}
-                                        title={card.title}
-                                        description="Сохранённая карта"
-                                        selected={
-                                            autoCommissionCard?.id === card.id
-                                        }
-                                        disabled={autoCardSaving}
-                                        onClick={() =>
-                                            handleAutoProviderChange(card.id)
-                                        }
-                                    />
-                                ))}
-
-                                {savedPaymentCards.length === 0 && (
-                                    <p className="cc-profile-note">
-                                        Для автоматической оплаты привяжите карту
-                                        в профиле.
-                                    </p>
-                                )}
                             </>
                         )}
 

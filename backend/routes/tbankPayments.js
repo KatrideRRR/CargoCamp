@@ -364,6 +364,7 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
             requestKey,
             nspkBankId = null,
             savedPaymentMethodId = null,
+            expectedCardSelection = null,
         } = req.body || {};
 
         if (![
@@ -456,11 +457,11 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
 
         if (
             paymentMode === "saved_card" &&
-            !hasTbankAutoPaymentCard(user)
+            !hasTbankAutoPaymentCard(user, expectedCardSelection)
         ) {
             return res.status(409).json({
                 success: false,
-                error: "Сохранённая карта недоступна",
+                error: "Карта для оплаты изменилась. Откройте оплату заново или обновите приложение.",
             });
         }
 
@@ -857,6 +858,8 @@ router.post(
 
             const result =
                 await createTbankDebtPayment({
+                    expectedCardSelection:
+                        req.body?.expectedCardSelection ?? null,
                     userId: req.user.id,
 
                     paymentMode:
@@ -985,6 +988,8 @@ router.post(
 
             const result =
                 await createTbankDebtPayment({
+                    expectedCardSelection:
+                        req.body?.expectedCardSelection ?? null,
                     userId,
                     paymentMode,
 
@@ -1038,6 +1043,7 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
             paymentMode = "redirect",
             nspkBankId = null,
             savedPaymentMethodId = null,
+            expectedCardSelection = null,
         } = req.body || {};
 
         if (!["redirect", "saved_card", "sbp", "saved_sbp"].includes(paymentMode)) {
@@ -1091,11 +1097,11 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
 
         if (
             useSavedCard &&
-            !hasTbankAutoPaymentCard(user)
+            !hasTbankAutoPaymentCard(user, expectedCardSelection)
         ) {
             return res.status(400).json({
                 success: false,
-                error: "Нет привязанной карты Т-Банка",
+                error: "Карта для оплаты изменилась. Откройте оплату заново или обновите приложение.",
             });
         }
 

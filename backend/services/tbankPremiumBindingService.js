@@ -7,6 +7,11 @@ const {
 const { QueryTypes } = require("sequelize");
 
 const {
+    saveConfirmedCard,
+} = require("./tbankSavedCardService");
+
+
+const {
     sequelize,
     User,
 } = require("../models");
@@ -260,37 +265,14 @@ async function processPremiumBindingNotification(
             );
 
             if (ready) {
-                const previousBindingAt =
-                    user.tbankCardBoundAt
-                        ? new Date(
-                            user.tbankCardBoundAt
-                        ).getTime()
-                        : 0;
-
-                const attemptCreatedAt =
-                    new Date(
-                        attempt.created_at
-                    ).getTime();
-
-                if (
-                    Number.isFinite(attemptCreatedAt) &&
-                    attemptCreatedAt > previousBindingAt
-                ) {
-                    await user.update(
-                        {
-                            ...(user.autoCommissionProvider === "tbank" &&
-                                String(user.tbankCardId || "") !== cardId
-                                ? { autoCommissionProvider: "none" }
-                                : {}),
-                            tbankRebillId: rebillId,
-                            tbankCardId: cardId,
-                            tbankCardMask: cardMask,
-                            tbankCardBoundAt:
-                                new Date(),
-                        },
-                        { transaction }
-                    );
-                }
+                await saveConfirmedCard({
+                    user,
+                    transaction,
+                    cardId,
+                    rebillId,
+                    cardMask,
+                    consentAt: attempt.created_at,
+                });
             }
 
             await sequelize.query(

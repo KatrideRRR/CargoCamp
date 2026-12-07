@@ -81,6 +81,19 @@ async function setupProfile(page) {
     await mockUnifiedPaymentMethods(page);
 
     await page.route(
+        "**/api/payment-cards/tbank/cards",
+        async route => {
+            await route.fulfill({
+                json: {
+                    success: true,
+                    cards: [],
+                },
+            });
+        }
+    );
+
+
+    await page.route(
         "**/api/payments/premium/intent/active**",
         async route => {
             await route.fulfill({
@@ -258,7 +271,7 @@ async function openAgreement(page) {
     });
 
     await cards.getByRole("button", {
-        name: "Привязать банковскую карту", exact: true,
+        name: "Привязать карту", exact: true,
     }).click();
 
     const dialog = page.getByRole("dialog", {

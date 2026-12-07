@@ -2,12 +2,44 @@
 
 const { User } = require("../models");
 
-function hasTbankAutoPaymentCard(user) {
-    return Boolean(
+function hasTbankAutoPaymentCard(user, expectedSelection) {
+    const available = Boolean(
         user &&
         user.autoCommissionProvider === "tbank" &&
         user.tbankCardId &&
         user.tbankRebillId
+    );
+
+    if (!available || expectedSelection === undefined) {
+        return available;
+    }
+
+    return (
+        typeof expectedSelection === "string" &&
+        /^[a-f0-9]{64}$/.test(expectedSelection) &&
+        expectedSelection === getAutoPaymentCardSelectionKey(user)
+    );
+}
+
+function getAutoPaymentCardSelectionKey(user) {
+    if (!hasTbankAutoPaymentCard(user)) {
+        return null;
+    }
+
+    const {
+        fingerprintPaymentToken,
+    } = require("./paymentTokenCrypto");
+
+    return fingerprintPaymentToken(
+        JSON.stringify([
+            "auto-payment-selection-v1",
+            String(user.tbankCardId),
+            String(user.tbankRebillId),
+        ]),
+        {
+            userId: Number(user.id),
+            methodType: "card",
+        }
     );
 }
 
@@ -31,4 +63,5 @@ async function requireCurrentAutoPaymentCard(user) {
 module.exports = {
     hasTbankAutoPaymentCard,
     requireCurrentAutoPaymentCard,
+    getAutoPaymentCardSelectionKey,
 };
