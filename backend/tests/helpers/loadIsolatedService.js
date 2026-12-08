@@ -25,6 +25,10 @@ function loadIsolatedService(filename, dependencies) {
     };
 
     const isolatedRequire = (name) => {
+        if (name === "./paymentReturnUrl") {
+            return require("../../services/paymentReturnUrl");
+        }
+
         if (name === "./tbankReconciledAmount") {
             return require("../../services/tbankReconciledAmount");
         }

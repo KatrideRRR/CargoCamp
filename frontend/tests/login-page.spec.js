@@ -263,6 +263,18 @@ test.describe("LoginPage", () => {
     test("успешно входит по паролю", async ({ page }) => {
         let loginRequestBody = null;
 
+        await page.route(
+            "**/api/orders/active-orders",
+            async (route) => {
+                await route.fulfill({
+                    status: 200,
+                    contentType: "application/json",
+                    body: JSON.stringify([]),
+                });
+            }
+        );
+
+
         await page.route("**/api/auth/login", async (route) => {
             loginRequestBody = route.request().postDataJSON();
 

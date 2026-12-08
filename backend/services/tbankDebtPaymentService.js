@@ -1,3 +1,7 @@
+const {
+    buildPaymentReturnUrl,
+} = require("./paymentReturnUrl");
+
 "use strict";
 
 const { matchesTbankReconciledAmount } = require("./tbankReconciledAmount");
@@ -47,6 +51,7 @@ async function createTbankDebtPayment({
                                           paymentMode,
                                           expectedAmountKopecks,
                                           request = null,
+                                          platform = "web",
                                           returnPath,
                                       nspkBankId = null,
     savedPaymentMethodId = null,
@@ -269,10 +274,22 @@ async function createTbankDebtPayment({
                         : {}),
 
                     SuccessURL:
-                        successUrl.toString(),
+                        ["ios", "android"].includes(platform)
+                            ? buildPaymentReturnUrl({
+                                platform,
+                                target: successUrl.pathname,
+                                params: successUrl.searchParams,
+                            })
+                            : successUrl.toString(),
 
                     FailURL:
-                        failUrl.toString(),
+                        ["ios", "android"].includes(platform)
+                            ? buildPaymentReturnUrl({
+                                platform,
+                                target: failUrl.pathname,
+                                params: failUrl.searchParams,
+                            })
+                            : failUrl.toString(),
 
                     NotificationURL:
                         `${process.env.BACKEND_URL}` +

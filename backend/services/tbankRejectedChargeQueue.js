@@ -74,7 +74,13 @@ async function cancelVerifiedNewPayment(input) {
 
     // Не отменяем подтверждённые или авторизованные
     // платежи. Не выполняем возврат денег.
-    if (verified.Status !== "NEW") {
+    if (
+        verified.Status !== "NEW" &&
+        !(
+            input.allowFormShowed === true &&
+            verified.Status === "FORM_SHOWED"
+        )
+    ) {
         return verified.Status;
     }
 

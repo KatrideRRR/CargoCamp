@@ -174,6 +174,39 @@ router.get(
     }
 );
 
+router.post(
+    "/premium/intent/:intentId/cancel",
+    authenticateToken,
+    async (req, res) => {
+        try {
+            const {
+                cancelPremiumPayment,
+            } = require(
+                "../services/premiumPaymentReconciliationService"
+            );
+
+            const result = await cancelPremiumPayment({
+                intentId: req.params.intentId,
+                userId: req.user.id,
+            });
+
+            res.setHeader("Cache-Control", "no-store");
+
+            return res.json(result);
+
+        } catch (error) {
+            return res.status(
+                error.httpStatus || 503
+            ).json({
+                success: false,
+                error: error.httpStatus
+                    ? error.message
+                    : "Не удалось проверить отмену платежа",
+            });
+        }
+    }
+);
+
 router.get(
     "/premium/intent/:intentId",
     authenticateToken,

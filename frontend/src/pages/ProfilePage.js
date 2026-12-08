@@ -416,6 +416,8 @@ const ProfilePage = () => {
         useState(false);
 
     const premiumPayRef = useRef(false);
+    const premiumBrowserPaymentRef = useRef(null);
+
 
 
 
@@ -1132,6 +1134,23 @@ const ProfilePage = () => {
             params.has("debtReturn") ||
             params.has("premiumReturn");
 
+        const closeConfirmedPaymentBrowser = async () => {
+            if (
+                !Capacitor.isNativePlatform() ||
+                Capacitor.getPlatform() !== "ios"
+            ) {
+                return;
+            }
+
+            premiumBrowserPaymentRef.current = null;
+
+            try {
+                await Browser.close();
+            } catch {
+                // Подтверждённая операция уже учтена.
+            }
+        };
+
         const refreshFinance = async () => {
             if (disposed || running) return false;
 
@@ -1169,6 +1188,14 @@ const ProfilePage = () => {
                             localStorage.removeItem(
                                 "cc_pending_tbank_binding"
                             );
+
+                            if (
+                                data.status === "reconciled" &&
+                                !premiumPayRef.current &&
+                                !premiumBrowserPaymentRef.current
+                            ) {
+                                await closeConfirmedPaymentBrowser();
+                            }
                         }
                     } catch {
                         // Повторим сверку при следующем
@@ -1227,6 +1254,14 @@ const ProfilePage = () => {
                             clearPremiumPurchase(
                                 freshProfile.id
                             );
+
+                            if (
+                                premiumBrowserPaymentRef.current?.requestKey ===
+                                    pendingPurchase.requestKey &&
+                                data.intent.paid === true
+                            ) {
+                                await closeConfirmedPaymentBrowser();
+                            }
 
                             await fetchProfileData();
                         }
@@ -1317,6 +1352,28 @@ const ProfilePage = () => {
             }
         };
 
+        const handlePaymentReturn = (event) => {
+            const target = event.detail?.target;
+
+            if (typeof target !== "string") return;
+
+            const url = new URL(
+                target,
+                "https://cargocamp.ru"
+            );
+
+            if (url.searchParams.has("premiumReturn")) {
+                premiumBrowserPaymentRef.current = null;
+            }
+
+            startRefresh();
+        };
+
+        window.addEventListener(
+            "cargocamp:payment-return",
+            handlePaymentReturn
+        );
+
         window.addEventListener(
             "focus",
             startRefresh
@@ -1330,7 +1387,47 @@ const ProfilePage = () => {
         if (Capacitor.isNativePlatform()) {
             Browser.addListener(
                 "browserFinished",
-                startRefresh
+                async () => {
+                    const pending =
+                        premiumBrowserPaymentRef.current;
+
+                    premiumBrowserPaymentRef.current = null;
+
+                    try {
+                        if (pending) {
+                            const result =
+                                await unifiedPaymentService
+                                    .cancelPremiumPayment(
+                                        pending.intentId
+                                    );
+
+                            if (
+                                result?.requestKey ===
+                                    pending.requestKey &&
+                                result.paymentProcessing === false &&
+                                (
+                                    result.paid === true ||
+                                    result.success === false
+                                ) &&
+                                readPremiumPurchase(
+                                    pending.userId
+                                )?.requestKey ===
+                                    pending.requestKey
+                            ) {
+                                clearPremiumPurchase(
+                                    pending.userId
+                                );
+                            }
+                        }
+                    } catch (error) {
+                        console.warn(
+                            "Premium cancellation reconciliation:",
+                            error?.name
+                        );
+                    } finally {
+                        startRefresh();
+                    }
+                }
             ).then((handle) => {
                 if (disposed) {
                     void handle.remove();
@@ -1381,6 +1478,11 @@ const ProfilePage = () => {
             disposed = true;
 
             clearTimeout(retryTimer);
+
+            window.removeEventListener(
+                "cargocamp:payment-return",
+                handlePaymentReturn
+            );
 
             window.removeEventListener(
                 "focus",
@@ -1931,9 +2033,36 @@ const ProfilePage = () => {
             }
 
             if (payment.confirmationUrl) {
-                await openPaymentPage(
-                    payment.confirmationUrl
-                );
+                const trackedPayment =
+                    Capacitor.isNativePlatform() &&
+                    payment.provider === "tbank" &&
+                    payment.paymentMode === "redirect" &&
+                    payment.intentId &&
+                    payment.requestKey
+                        ? {
+                            intentId: payment.intentId,
+                            requestKey: payment.requestKey,
+                            userId: profile.id,
+                        }
+                        : null;
+
+                premiumBrowserPaymentRef.current =
+                    trackedPayment;
+
+                try {
+                    await openPaymentPage(
+                        payment.confirmationUrl
+                    );
+                } catch (error) {
+                    if (
+                        premiumBrowserPaymentRef.current ===
+                        trackedPayment
+                    ) {
+                        premiumBrowserPaymentRef.current = null;
+                    }
+
+                    throw error;
+                }
 
                 closeProfileSheet();
                 return;
@@ -3146,6 +3275,18 @@ const ProfilePage = () => {
                                         CargoCamp Premium.
                                     </p>
                                 </div>
+
+                                <p style={{
+                                    fontSize: 13,
+                                    lineHeight: 1.5,
+                                    margin: "8px 0 16px",
+                                }}>
+                                    <strong>Важно:</strong>{" "}
+                                    Если у вас выбрана карта для автосписания,
+                                    при нажатии на тариф сразу будет предпринята
+                                    попытка списания указанной суммы без
+                                    дополнительного подтверждения.
+                                </p>
 
                                 {[
                                     {
