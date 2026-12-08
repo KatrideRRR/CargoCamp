@@ -65,6 +65,11 @@ async function getPaymentNotificationEmail(userId) {
 
             WHERE user_id = :userId
               AND confirmed = 1
+              AND binding_source = 'add_card'
+              AND card_id IS NOT NULL
+              AND card_id <> ''
+              AND rebill_id IS NOT NULL
+              AND rebill_id <> ''
               AND agreement_version = :version
               AND notification_email IS NOT NULL
 
