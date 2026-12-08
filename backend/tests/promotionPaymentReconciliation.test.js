@@ -219,3 +219,49 @@ test("Т-Банк без сохранённого intent требует свер
     assert.equal(result.needsReview, true);
     assert.equal(applied.length, 0);
 });
+test("Canceled promotion with zero amount is not a mismatch", async () => {
+    const terminalKey = process.env.TBANK_TERMINAL_KEY;
+    process.env.TBANK_TERMINAL_KEY = "TEST_TERMINAL";
+
+    try {
+        const { service, applied } = createService({
+            order: {
+                id: 30,
+                creatorId: 1,
+                promotionPaymentId: "9784317864",
+                promotionPaymentProvider: "tbank",
+            },
+
+            intent: {
+                provider: "tbank",
+                payment_id: "9784317864",
+                bank_order_id: "promo_30_1796734765371",
+                amount_kopecks: 5000,
+            },
+
+            tbankPayment: {
+                Success: true,
+                ErrorCode: "0",
+                Status: "CANCELED",
+                PaymentId: "9784317864",
+                OrderId: "promo_30_1796734765371",
+                TerminalKey: "TEST_TERMINAL",
+                Amount: 0,
+            },
+        });
+
+        const result = await service.reconcilePromotionPayment({
+            orderId: 30,
+        });
+
+        assert.equal(result.status, "CANCELED");
+        assert.equal(result.newlyApplied, false);
+        assert.equal(applied.length, 0);
+    } finally {
+        if (terminalKey === undefined) {
+            delete process.env.TBANK_TERMINAL_KEY;
+        } else {
+            process.env.TBANK_TERMINAL_KEY = terminalKey;
+        }
+    }
+});

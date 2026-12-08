@@ -149,9 +149,19 @@ router.get(
                     existingPremiumPaymentResponse(intent);
             }
 
+            // Отменённая покупка больше не занимает активный слот.
+            // По конкретному requestKey сохраняем доступ к истории.
+            const failed =
+                result.success === false &&
+                result.paymentProcessing === false &&
+                result.paid !== true;
+
             return res.json({
                 success: true,
-                intent: result,
+                intent:
+                    !req.query.requestKey && failed
+                        ? null
+                        : result,
             });
 
         } catch (error) {

@@ -1,3 +1,5 @@
+const { matchesTbankReconciledAmount } = require("./tbankReconciledAmount");
+
 const { QueryTypes } = require("sequelize");
 
 const { sequelize, Order } = require("../models");
@@ -122,8 +124,7 @@ async function preparePromotionPaymentRetry({ orderId, userId }) {
             String(payment?.OrderId) !== String(intent.bank_order_id) ||
             String(payment?.TerminalKey) !==
             String(process.env.TBANK_TERMINAL_KEY) ||
-            !Number.isSafeInteger(Number(payment?.Amount)) ||
-            Number(payment.Amount) !== amountKopecks
+            !matchesTbankReconciledAmount(payment, amountKopecks)
         ) {
             throw fail("Т-Банк вернул несоответствующий платёж");
         }

@@ -1,3 +1,5 @@
+const { matchesTbankReconciledAmount } = require("./tbankReconciledAmount");
+
 const { QueryTypes } = require("sequelize");
 
 const {
@@ -169,8 +171,7 @@ async function reconcilePromotionPayment({
             String(intent.bank_order_id) ||
             String(payment.TerminalKey) !==
             String(process.env.TBANK_TERMINAL_KEY) ||
-            Number(payment.Amount) !==
-            Number(intent.amount_kopecks)
+            !matchesTbankReconciledAmount(payment, intent.amount_kopecks)
         ) {
             throw fail(
                 "Ответ Т-Банка не соответствует платежу"

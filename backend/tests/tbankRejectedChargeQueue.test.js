@@ -34,6 +34,10 @@ function setup(status, afterCancel, cancelError = false) {
                 if (method === "Cancel") {
                     payment.Status = afterCancel;
 
+                    if (afterCancel === "CANCELED") {
+                        payment.Amount = 0;
+                    }
+
                     if (cancelError) {
                         throw new Error("Timeout");
                     }

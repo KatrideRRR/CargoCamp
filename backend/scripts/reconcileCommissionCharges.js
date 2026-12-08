@@ -1,3 +1,5 @@
+const { matchesTbankReconciledAmount } = require("../services/tbankReconciledAmount");
+
 const path = require("path");
 const fs = require("fs");
 
@@ -146,8 +148,10 @@ async function main() {
                     String(payment.PaymentId) !== paymentId ||
                     String(payment.OrderId) !==
                     expectedOrderId ||
-                    Number(payment.Amount) !==
-                    Number(attempt.amount_kopecks)
+                    !process.env.TBANK_TERMINAL_KEY ||
+                    String(payment.TerminalKey) !==
+                    String(process.env.TBANK_TERMINAL_KEY) ||
+                    !matchesTbankReconciledAmount(payment, attempt.amount_kopecks)
                 ) {
                     throw new Error(
                         "Данные платежа Т-Банка не совпадают"
