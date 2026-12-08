@@ -17,6 +17,18 @@ const {
 } = require("../services/tbankPremiumBindingValidation");
 
 async function setup(t) {
+    const oldFrontendUrl = process.env.FRONTEND_URL;
+
+    process.env.FRONTEND_URL = "https://cargocamp.example";
+
+    t.after(() => {
+        if (oldFrontendUrl === undefined) {
+            delete process.env.FRONTEND_URL;
+        } else {
+            process.env.FRONTEND_URL = oldFrontendUrl;
+        }
+    });
+
     const oldTerminal =
         process.env.TBANK_TERMINAL_KEY;
 

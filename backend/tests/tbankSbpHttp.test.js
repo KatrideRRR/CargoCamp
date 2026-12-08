@@ -6,6 +6,21 @@ const express = require("express");
 const fs = require("node:fs");
 const path = require("node:path");
 
+const originalFrontendUrl = process.env.FRONTEND_URL;
+
+test.before(() => {
+    process.env.FRONTEND_URL = "https://cargocamp.example";
+});
+
+test.after(() => {
+    if (originalFrontendUrl === undefined) {
+        delete process.env.FRONTEND_URL;
+    } else {
+        process.env.FRONTEND_URL = originalFrontendUrl;
+    }
+});
+
+
 const {
     loadIsolatedRouter,
 } = require("./helpers/loadIsolatedRouter");
@@ -704,7 +719,7 @@ function setupPremiumCreate(options = {}) {
         },
     };
 
-    const factory = new Function(
+    const createFactory = new Function(
         "router",
         "authenticateToken",
         "User",
@@ -713,9 +728,19 @@ function setupPremiumCreate(options = {}) {
         "kopecksToRubString",
         "buildReceipt",
         "notifyPaymentProblem",
+        "buildPaymentReturnUrl",
         "require",
         source.slice(start, end)
     );
+
+    const factory = (...args) => {
+        args.splice(args.length - 1, 0,
+            require("../services/paymentReturnUrl")
+                .buildPaymentReturnUrl
+        );
+
+        return createFactory(...args);
+    };
 
     factory(
         router,

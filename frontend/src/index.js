@@ -277,6 +277,12 @@ function PaymentReturnLifecycle() {
             lastHandledUrl = rawUrl;
             lastHandledAt = now;
 
+            window.dispatchEvent(
+                new CustomEvent("cargocamp:payment-return", {
+                    detail: { target },
+                })
+            );
+
             try {
                 await Browser.close();
             } catch {

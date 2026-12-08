@@ -311,7 +311,89 @@ async function reconcilePremiumPayment({
     });
 }
 
+
+// Отмена ручной покупки после закрытия банковской страницы.
+// Автосписания и авторизованные операции не отменяем.
+async function cancelPremiumPayment({
+    intentId,
+    userId,
+}) {
+    const intent = await getPremiumIntent({
+        intentId,
+        userId,
+    });
+
+    if (["succeeded", "failed"].includes(
+        intent.payment_status
+    )) {
+        return existingPremiumPaymentResponse(intent);
+    }
+
+    if (
+        intent.provider !== "tbank" ||
+        intent.payment_mode !== "redirect" ||
+        !intent.provider_payment_id
+    ) {
+        return reconcilePremiumPayment({
+            intentId,
+            userId,
+        });
+    }
+
+    const paymentId = String(
+        intent.provider_payment_id
+    );
+
+    const payment = await requestTBank(
+        "GetState",
+        { PaymentId: paymentId }
+    );
+
+    if (payment?.Success !== true) {
+        throw fail(
+            "Не удалось проверить состояние платежа",
+            503
+        );
+    }
+
+    verifyPremiumPayment({
+        intent,
+        payment,
+        terminalKey: process.env.TBANK_TERMINAL_KEY,
+    });
+
+    if (["NEW", "FORM_SHOWED"].includes(payment.Status)) {
+        const {
+            cancelVerifiedNewPayment,
+        } = require("./tbankRejectedChargeQueue");
+
+        await cancelVerifiedNewPayment({
+            allowFormShowed: true,
+            requestTBank,
+            paymentId,
+            orderId: intent.provider_order_id,
+            terminalKey:
+                process.env.TBANK_TERMINAL_KEY,
+            amountKopecks:
+                Number(intent.amount_kopecks),
+        });
+
+        return reconcilePremiumPayment({
+            intentId,
+            userId,
+        });
+    }
+
+    // Не считаем закрытие окна доказательством отмены.
+    // Остальные состояния обрабатываем штатной сверкой.
+    return settleVerifiedPremiumPayment({
+        intent,
+        payment,
+    });
+}
+
 module.exports = {
+    cancelPremiumPayment,
     getPremiumIntent,
     updateVerifiedPremiumIntent,
     settleVerifiedPremiumPayment,

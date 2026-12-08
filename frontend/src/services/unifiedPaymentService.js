@@ -1,4 +1,5 @@
 import axiosInstance from "../utils/axiosInstance";
+import { Capacitor } from "@capacitor/core";
 
 export function createUnifiedPaymentService(api) {
     const base = "/tbank-payments";
@@ -76,6 +77,17 @@ export function createUnifiedPaymentService(api) {
             );
         },
 
+        async cancelPremiumPayment(intentId) {
+            return unwrap(
+                await api.post(
+                    "/payments/premium/intent/" +
+                    encodeURIComponent(intentId) +
+                    "/cancel",
+                    {}
+                )
+            );
+        },
+
         async getSbpLink({
             purpose,
             ...payload
@@ -137,7 +149,7 @@ export async function prepareUnifiedPayment({
     prepareFallbackPayload,
 }) {
     const {
-        platform = "web",
+        platform = Capacitor.getPlatform(),
         provider,
         confirmFallback,
         ...paymentSelection
@@ -153,6 +165,7 @@ export async function prepareUnifiedPayment({
         await paymentService.createPayment({
             purpose,
             ...payload,
+            platform,
             ...paymentSelection,
         });
 
@@ -221,6 +234,7 @@ export async function prepareUnifiedPayment({
             result = await paymentService.createPayment({
                 purpose,
                 ...fallbackPayload,
+                platform,
                 paymentMode: "redirect",
                 agreementConfirmed: false,
                 nspkBankId: null,

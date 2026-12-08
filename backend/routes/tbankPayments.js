@@ -1,3 +1,7 @@
+const {
+    buildPaymentReturnUrl,
+} = require("../services/paymentReturnUrl");
+
 const { matchesTbankReconciledAmount } = require("../services/tbankReconciledAmount");
 
 const express = require("express");
@@ -534,8 +538,22 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
                 ? require("../services/tbankPremiumBindingValidation")
                     .getPremiumBindingInitFields(userId)
                 : {}),
-            SuccessURL: `${process.env.FRONTEND_URL}/profile?premiumReturn=1&provider=tbank`,
-            FailURL: `${process.env.FRONTEND_URL}/profile?premiumReturn=0&provider=tbank`,
+            SuccessURL: buildPaymentReturnUrl({
+                platform: req.body?.platform,
+                target: "/profile",
+                params: {
+                    premiumReturn: "1",
+                    provider: "tbank",
+                },
+            }),
+            FailURL: buildPaymentReturnUrl({
+                platform: req.body?.platform,
+                target: "/profile",
+                params: {
+                    premiumReturn: "0",
+                    provider: "tbank",
+                },
+            }),
             NotificationURL: `${process.env.BACKEND_URL}/api/tbank-payments/webhook`,
             DATA: {
                 ...(paymentMode === "saved_card"
@@ -901,6 +919,8 @@ router.post(
                     request:
                         req.body?.request || null,
 
+                    platform:
+                    req.body?.platform || "web",
                     returnPath:
                     req.body?.returnPath,
                 });
@@ -1018,6 +1038,8 @@ router.post(
                             user.debt || 0
                         ),
 
+                    platform:
+                    req.body?.platform || "web",
                     returnPath:
                     req.body?.returnPath,
                 });
@@ -1186,8 +1208,24 @@ router.post("/order/promotion/create", authenticateToken, async (req, res) => {
                         : {}),
                 }
                 : {}),
-            SuccessURL: `${process.env.FRONTEND_URL}/my-orders/${userId}?promoReturn=1&orderId=${orderId}&provider=tbank`,
-            FailURL: `${process.env.FRONTEND_URL}/my-orders/${userId}?promoReturn=0&orderId=${orderId}&provider=tbank`,
+            SuccessURL: buildPaymentReturnUrl({
+                platform: req.body?.platform,
+                target: `/my-orders/${userId}`,
+                params: {
+                    promoReturn: "1",
+                    orderId: String(orderId),
+                    provider: "tbank",
+                },
+            }),
+            FailURL: buildPaymentReturnUrl({
+                platform: req.body?.platform,
+                target: `/my-orders/${userId}`,
+                params: {
+                    promoReturn: "0",
+                    orderId: String(orderId),
+                    provider: "tbank",
+                },
+            }),
             NotificationURL: `${process.env.BACKEND_URL}/api/tbank-payments/webhook`,
             DATA: {
                 ...(useSavedCard
