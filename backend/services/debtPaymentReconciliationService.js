@@ -1,5 +1,9 @@
 "use strict";
 
+const { matchesTbankReconciledAmount } = require("./tbankReconciledAmount");
+
+
+
 const { QueryTypes } = require("sequelize");
 
 const {
@@ -151,8 +155,7 @@ async function reconcileDebtPayment({
             String(payment?.OrderId) !==
             String(intent.bankOrderId) ||
 
-            Number(payment?.Amount) !==
-            intent.amountKopecks ||
+            !matchesTbankReconciledAmount(payment, intent.amountKopecks) ||
 
             !process.env.TBANK_TERMINAL_KEY ||
 

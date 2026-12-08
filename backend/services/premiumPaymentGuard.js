@@ -55,6 +55,35 @@ async function beginPremiumPurchase({
             );
     }
 
+    // Предыдущая попытка окончательно завершилась без оплаты.
+    // Разрешаем зарегистрировать новое намерение с новым requestKey.
+    if (
+        result.conflict === true &&
+        response.success === false &&
+        response.paymentProcessing === false &&
+        response.paid !== true
+    ) {
+        const next = await claimPremiumPaymentIntent({
+            userId,
+            provider,
+            duration,
+            paymentMode,
+            requestKey,
+            agreementConfirmed,
+            nspkBankId,
+            savedPaymentMethodId,
+        });
+
+        if (next.created) {
+            return next;
+        }
+
+        throw Object.assign(
+            new Error("Состояние покупки изменилось. Повторите попытку."),
+            { httpStatus: 409 }
+        );
+    }
+
     // Нельзя использовать оплату другого тарифа.
     if (result.intent.duration !== duration) {
         throw Object.assign(

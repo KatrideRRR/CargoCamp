@@ -1,5 +1,9 @@
 "use strict";
 
+const { matchesTbankReconciledAmount } = require("./tbankReconciledAmount");
+
+
+
 const FAILED = new Set([
     "CANCELED",
     "REJECTED",
@@ -51,7 +55,7 @@ async function verifyPayment(requestTBank, input) {
         String(payment.PaymentId) !== input.paymentId ||
         String(payment.OrderId) !== input.orderId ||
         String(payment.TerminalKey) !== input.terminalKey ||
-        Number(payment.Amount) !== input.amountKopecks
+        !matchesTbankReconciledAmount(payment, input.amountKopecks)
     ) {
         throw new Error("RECOVERY_PAYMENT_MISMATCH");
     }

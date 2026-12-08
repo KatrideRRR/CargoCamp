@@ -1,5 +1,9 @@
 "use strict";
 
+const { matchesTbankReconciledAmount } = require("./tbankReconciledAmount");
+
+
+
 const { User } = require("../models");
 
 const {
@@ -437,8 +441,7 @@ async function createTbankDebtPayment({
             String(verified.OrderId) !==
             intent.bankOrderId ||
 
-            Number(verified.Amount) !==
-            amount ||
+            !matchesTbankReconciledAmount(verified, amount) ||
 
             String(verified.TerminalKey) !==
             String(

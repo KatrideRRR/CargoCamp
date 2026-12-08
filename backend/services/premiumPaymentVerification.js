@@ -1,5 +1,9 @@
 "use strict";
 
+const { matchesTbankReconciledAmount } = require("./tbankReconciledAmount");
+
+
+
 const {
     PREMIUM_PRICES,
     classifyProviderStatus,
@@ -127,8 +131,7 @@ function verifyPremiumPayment({
         }
 
         if (
-            Number(payment.Amount) !==
-                expectedAmount
+            !matchesTbankReconciledAmount(payment, expectedAmount)
         ) {
             throw fail(
                 "Сумма Т-Банка не соответствует тарифу"

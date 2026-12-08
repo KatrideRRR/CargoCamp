@@ -1,3 +1,5 @@
+const { matchesTbankReconciledAmount } = require("./tbankReconciledAmount");
+
 const { randomUUID } = require("crypto");
 const { QueryTypes } = require("sequelize");
 
@@ -475,7 +477,7 @@ async function startCommissionAutoCharge(attemptId) {
             if (
                 String(verified.PaymentId) !== paymentId ||
                 String(verified.OrderId) !== buildTBankOrderId(attempt) ||
-                Number(verified.Amount) !== amount ||
+                !matchesTbankReconciledAmount(verified, amount) ||
                 String(verified.TerminalKey) !==
                     String(process.env.TBANK_TERMINAL_KEY)
             ) {

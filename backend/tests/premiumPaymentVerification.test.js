@@ -327,3 +327,32 @@ test("Неизвестный статус сохраняет блокировк�
         "unknown"
     );
 });
+
+test("Canceled 30-day Premium with zero amount releases payment", () => {
+    const data = tbankFixture();
+
+    data.intent.duration = "30d";
+    data.intent.amount_kopecks = 900000;
+    data.intent.provider_order_id =
+        "premium_7_30d_123456789";
+
+    data.payment.OrderId = data.intent.provider_order_id;
+    data.payment.Success = true;
+    data.payment.Status = "CANCELED";
+    data.payment.Amount = 0;
+
+    const result = verifyPremiumPayment(data);
+
+    assert.equal(result.paymentStatus, "failed");
+});
+
+test("Canceled zero amount does not bypass payment identity", () => {
+    const data = tbankFixture();
+
+    data.payment.Success = true;
+    data.payment.Status = "CANCELED";
+    data.payment.Amount = 0;
+    data.payment.PaymentId = "another-payment";
+
+    assert.throws(() => verifyPremiumPayment(data));
+});

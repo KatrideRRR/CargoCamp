@@ -1,3 +1,5 @@
+const { matchesTbankReconciledAmount } = require("../services/tbankReconciledAmount");
+
 const express = require("express");
 const router = express.Router();
 
@@ -750,7 +752,7 @@ router.post("/premium/create", authenticateToken, async (req, res) => {
             if (
                 String(verified.PaymentId) !== paymentId ||
                 String(verified.OrderId) !== orderId ||
-                Number(verified.Amount) !== amountKopecks ||
+                !matchesTbankReconciledAmount(verified, amountKopecks) ||
                 String(verified.TerminalKey) !==
                 String(process.env.TBANK_TERMINAL_KEY)
             ) {

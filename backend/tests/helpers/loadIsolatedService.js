@@ -25,6 +25,10 @@ function loadIsolatedService(filename, dependencies) {
     };
 
     const isolatedRequire = (name) => {
+        if (name === "./tbankReconciledAmount") {
+            return require("../../services/tbankReconciledAmount");
+        }
+
         if (
             !Object.prototype.hasOwnProperty.call(
                 dependencies,
