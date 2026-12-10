@@ -76,6 +76,7 @@ import InfoPage from "./InfoPage";
 import "../styles/ProfileUtilitySheets.css";
 import { App as CapacitorApp } from "@capacitor/app";
 import { openPaymentPage } from "../utils/openPaymentPage";
+import { recoverPreviousPremiumPayment } from "../utils/premiumPaymentRecovery";
 
 import {
     BottomSheet,
@@ -1466,6 +1467,10 @@ const ProfilePage = () => {
             hasPaymentReturn ||
             (
                 profile?.id &&
+                readPremiumPurchase(profile.id)
+            ) ||
+            (
+                profile?.id &&
                 localStorage.getItem(
                     "cc_pending_tbank_binding"
                 ) === String(profile.id)
@@ -1856,6 +1861,74 @@ const ProfilePage = () => {
 
             let payment =
                 activeResponse.data?.intent;
+
+            if (Capacitor.isNativePlatform()) {
+                const recovered =
+                    await recoverPreviousPremiumPayment({
+                        payment,
+                        confirmReplacement: () =>
+                            window.confirm(
+                                "Предыдущая оплата Premium не завершена. " +
+                                "Отменить её и начать новую покупку?"
+                            ),
+                        cancelPayment: intentId =>
+                            unifiedPaymentService
+                                .cancelPremiumPayment(intentId),
+                    });
+
+                if (recovered) {
+                    if (
+                        recovered.paymentProcessing === false &&
+                        (
+                            recovered.paid === true ||
+                            recovered.success === false
+                        )
+                    ) {
+                        if (
+                            readPremiumPurchase(profile.id)?.requestKey ===
+                            recovered.requestKey
+                        ) {
+                            clearPremiumPurchase(profile.id);
+                        }
+
+                        if (
+                            premiumBrowserPaymentRef.current?.requestKey ===
+                            recovered.requestKey
+                        ) {
+                            premiumBrowserPaymentRef.current = null;
+                        }
+                    }
+
+                    if (recovered.paid === true) {
+                        toast.success(
+                            "Предыдущая покупка Premium оплачена"
+                        );
+                        closeProfileSheet();
+                        await fetchProfileData();
+                        return;
+                    }
+
+                    if (
+                        recovered.success === false &&
+                        recovered.paymentProcessing === false &&
+                        recovered.paid === false &&
+                        [
+                            "CANCELED",
+                            "REJECTED",
+                            "AUTH_FAIL",
+                            "DEADLINE_EXPIRED",
+                        ].includes(recovered.status)
+                    ) {
+                        payment = null;
+                    } else {
+                        toast.info(
+                            "Банк ещё не подтвердил завершение предыдущей оплаты."
+                        );
+                        await fetchProfileData();
+                        return;
+                    }
+                }
+            }
 
             if (payment && payment.duration !== duration) {
                 const previousDays =
