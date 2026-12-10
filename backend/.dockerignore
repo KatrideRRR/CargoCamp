@@ -20,3 +20,4 @@ coverage/
 *.keystore
 *.p12
 *.pfx
+operational-logs/

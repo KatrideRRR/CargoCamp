@@ -44,16 +44,195 @@ function classify({ severity, status, module }) {
 
 function createErrorMonitor({
     send,
+    log = () => {},
+    saveState = () => {},
+    retentionMs = 7 * 24 * 60 * 60_000,
     now = () => Date.now(),
-    windowMs = 5 * 60_000,
+    windowMs = 60 * 60_000,
     retryMs = 60_000,
     maxGroups = 500,
     maxPerMinute = 10,
 } = {}) {
     if (typeof send !== "function") throw new TypeError("send is required");
     const groups = new Map();
+
+    function prune() {
+        let changed = false;
+
+        for (const [key, group] of groups) {
+            if (
+                !group.inFlight &&
+                group.pending === 0 &&
+                now() - group.lastAt > retentionMs
+            ) {
+                groups.delete(key);
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
+    function persist() {
+        try {
+            saveState(
+                [...groups.entries()].map(
+                    ([fingerprint, group]) => ({
+                        fingerprint,
+                        incidentId: group.incidentId,
+                        module: group.module,
+                        phase: group.phase,
+                        level: group.level,
+                        errorType: group.errorType,
+                        errorCode: group.errorCode,
+                        httpStatus: group.httpStatus,
+                        method: group.method,
+                        userId: group.userId,
+                        orderId: group.orderId,
+                        firstAt: group.firstAt,
+                        lastAt: group.lastAt,
+                        nextAt: group.nextAt,
+                        total: group.total,
+                        pending: group.pending,
+                    })
+                )
+            );
+        } catch {
+            // Persistence failure must not block alerts.
+        }
+    }
+
+    function restore(entries) {
+        if (!Array.isArray(entries)) return 0;
+
+        let restored = 0;
+
+        for (const entry of entries.slice(0, maxGroups)) {
+            if (!entry || typeof entry !== "object") {
+                continue;
+            }
+
+            if (
+                typeof entry.fingerprint !== "string" ||
+                !/^[a-f0-9]{64}$/.test(entry.fingerprint) ||
+                typeof entry.incidentId !== "string" ||
+                !/^CC-[a-f0-9]{8}$/.test(entry.incidentId) ||
+                !LEVELS.has(entry.level) ||
+                entry.level === "expected"
+            ) {
+                continue;
+            }
+
+            const numbers = [
+                entry.firstAt,
+                entry.lastAt,
+                entry.nextAt,
+                entry.total,
+                entry.pending,
+            ];
+
+            if (
+                !numbers.every(value =>
+                    Number.isSafeInteger(value) &&
+                    value >= 0
+                ) ||
+                entry.total < 1 ||
+                entry.pending > entry.total ||
+                entry.firstAt > entry.lastAt ||
+                entry.lastAt > now() ||
+                (
+                    entry.pending === 0 &&
+                    now() - entry.lastAt > retentionMs
+                )
+            ) {
+                continue;
+            }
+
+            const group = {
+                incidentId: entry.incidentId,
+                module: safeTag(entry.module),
+                phase: safeTag(entry.phase),
+                level: entry.level,
+                errorType: safeTag(entry.errorType, "Error"),
+                errorCode: safeTag(
+                    entry.errorCode,
+                    "UNSPECIFIED"
+                ),
+                httpStatus:
+                    Number.isInteger(entry.httpStatus) &&
+                    entry.httpStatus >= 100 &&
+                    entry.httpStatus <= 599
+                        ? entry.httpStatus
+                        : null,
+                method: safeTag(entry.method, ""),
+                userId: safeId(entry.userId),
+                orderId: safeId(entry.orderId),
+                firstAt: entry.firstAt,
+                lastAt: entry.lastAt,
+                nextAt: Math.min(
+                    entry.nextAt,
+                    now() + Math.max(windowMs, retryMs)
+                ),
+                total: entry.total,
+                pending: entry.pending,
+                inFlight: false,
+            };
+
+            const expectedFingerprint = createHash("sha256")
+                .update(JSON.stringify([
+                    group.module,
+                    group.phase,
+                    group.level,
+                    group.errorType,
+                    group.errorCode,
+                    group.httpStatus,
+                    group.method,
+                ]))
+                .digest("hex");
+
+            if (
+                expectedFingerprint !== entry.fingerprint ||
+                groups.has(expectedFingerprint) ||
+                groups.size >= maxGroups
+            ) {
+                continue;
+            }
+
+            groups.set(expectedFingerprint, group);
+            restored += 1;
+        }
+
+        return restored;
+    }
     let bucketTime = now();
     let bucketUsed = 0;
+    let overflowCriticalNextAt = 0;
+
+    function findEvictionCandidate() {
+        let candidate = null;
+
+        for (const [key, group] of groups) {
+            if (
+                group.inFlight ||
+                group.pending > 0 ||
+                group.level === "critical"
+            ) {
+                continue;
+            }
+
+            if (
+                !candidate ||
+                group.lastAt < candidate.lastAt
+            ) {
+                candidate = {
+                    key,
+                    lastAt: group.lastAt,
+                };
+            }
+        }
+
+        return candidate?.key ?? null;
+    }
 
     function takeRateSlot() {
         const time = now();
@@ -70,8 +249,9 @@ function createErrorMonitor({
         if (group.inFlight || group.pending === 0 || now() < group.nextAt) {
             return { skipped: true };
         }
-        if (!takeRateSlot()) {
+        if (group.level !== "critical" && !takeRateSlot()) {
             group.nextAt = now() + 60_000;
+            persist();
             return { skipped: true, rateLimited: true };
         }
 
@@ -113,6 +293,7 @@ function createErrorMonitor({
             return { success: false };
         } finally {
             group.inFlight = false;
+            persist();
         }
     }
 
@@ -127,7 +308,13 @@ function createErrorMonitor({
     } = {}) {
         const moduleKey = safeTag(module || requestModule(req));
         const errorType = safeTag(error?.name, "Error");
-        const errorCode = safeTag(error?.code, "UNSPECIFIED");
+        const errorCode = safeTag(
+            error?.code ??
+            error?.original?.code ??
+            error?.parent?.code ??
+            error?.cause?.code,
+            "UNSPECIFIED"
+        );
         const numericStatus = Number(
             error?.httpStatus ?? error?.status ?? error?.statusCode ?? 0
         );
@@ -148,10 +335,71 @@ function createErrorMonitor({
             .update(JSON.stringify([moduleKey, operation, level, errorType, errorCode, httpStatus, method]))
             .digest("hex");
 
+        prune();
+
         let group = groups.get(fingerprint);
         if (!group) {
             if (groups.size >= maxGroups) {
-                groups.delete(groups.keys().next().value);
+                const candidate = findEvictionCandidate();
+
+                if (candidate !== null) {
+                    groups.delete(candidate);
+                } else {
+                    const incidentId =
+                        `CC-${randomUUID().slice(0, 8)}`;
+
+                    try {
+                        log({
+                            event: "operational_error",
+                            timestamp:
+                                new Date(now()).toISOString(),
+                            incidentId,
+                            severity: level,
+                            module: moduleKey,
+                            phase: operation,
+                            errorType,
+                            errorCode,
+                            httpStatus,
+                            method,
+                            occurrence: 1,
+                        });
+                    } catch {
+                        // Monitoring must not block requests.
+                    }
+
+                    if (
+                        level === "critical" &&
+                        now() >= overflowCriticalNextAt
+                    ) {
+                        overflowCriticalNextAt =
+                            now() + 60_000;
+
+                        try {
+                            await send({
+                                topic: "system",
+                                title:
+                                    "CargoCamp: КРИТИЧЕСКАЯ ошибка",
+                                message: [
+                                    `Инцидент: ${incidentId}`,
+                                    `Модуль: ${moduleKey}`,
+                                    `Операция: ${operation}`,
+                                    `Тип: ${errorType}`,
+                                    `Код: ${errorCode}`,
+                                    "Очередь мониторинга переполнена.",
+                                    "Подробности: журнал инцидентов.",
+                                ].join("\\n"),
+                            });
+                        } catch {
+                            // Existing incidents remain preserved.
+                        }
+                    }
+
+                    return {
+                        skipped: true,
+                        reason: "group_capacity",
+                        incidentId,
+                    };
+                }
             }
             group = {
                 incidentId: `CC-${randomUUID().slice(0, 8)}`,
@@ -165,6 +413,7 @@ function createErrorMonitor({
                 userId: safeId(userId ?? req?.user?.id),
                 orderId: safeId(orderId),
                 firstAt: now(),
+                lastAt: now(),
                 nextAt: 0,
                 total: 0,
                 pending: 0,
@@ -174,16 +423,40 @@ function createErrorMonitor({
         }
         group.total += 1;
         group.pending += 1;
+        group.lastAt = now();
+
+        persist();
+
+        try {
+            log({
+                event: "operational_error",
+                timestamp: new Date(now()).toISOString(),
+                incidentId: group.incidentId,
+                severity: level,
+                module: moduleKey,
+                phase: operation,
+                errorType,
+                errorCode,
+                httpStatus,
+                method,
+                occurrence: group.total,
+            });
+        } catch {
+            // Ошибка журнала не должна ломать
+            // основной запрос или отправку Telegram.
+        }
+
         return deliver(group);
     }
 
     async function flush() {
+        if (prune()) persist();
         // Сервер вызывает flush раз в минуту: так отправляется
         // сводка повторов даже при отсутствии новых ошибок.
         return Promise.all([...groups.values()].map(deliver));
     }
 
-    return { record, flush };
+    return { record, flush, restore };
 }
 
 function createHttpErrorObserver({ notifySystemError }) {

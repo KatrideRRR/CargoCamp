@@ -161,8 +161,81 @@ function adminExpressOrderUrl(orderId) {
 }
 
 
+let incidentJournal = null;
+
+function initializeIncidentJournal() {
+    try {
+        const path = require("node:path");
+        const {
+            createIncidentJournal,
+        } = require("./operationalIncidentJournal");
+
+        incidentJournal = createIncidentJournal({
+            directory:
+                process.env.OPERATIONAL_LOGS_DIR ||
+                path.resolve(
+                    __dirname,
+                    "..",
+                    "operational-logs"
+                ),
+        });
+
+        try {
+            const restored = operationalMonitor.restore(
+                incidentJournal.loadState()
+            );
+
+            console.info(
+                "[OperationalJournal] restored groups:",
+                restored
+            );
+        } catch {
+            console.error(
+                "[OperationalJournal] state restore failed"
+            );
+        }
+
+        console.info("[OperationalJournal] initialized");
+
+        return true;
+    } catch {
+        console.error(
+            "[OperationalJournal] initialization failed"
+        );
+
+        return false;
+    }
+}
+
 const operationalMonitor = createErrorMonitor({
     send: sendAdminNotification,
+    saveState: (groups) => {
+        if (incidentJournal) {
+            try {
+                incidentJournal.saveState(groups);
+            } catch {
+                console.error(
+                    "[OperationalJournal] state save failed"
+                );
+            }
+        }
+    },
+    log: (event) => {
+        console.error(
+            "[OperationalIncident]",
+            JSON.stringify(event)
+        );
+
+        if (incidentJournal) {
+            try {
+                incidentJournal.append(event);
+            } catch {
+                console.error(
+                    "[OperationalJournal] write failed"
+                );
+            }
+        }
+    },
 });
 
 function notifySystemError(options = {}) {
@@ -181,5 +254,6 @@ module.exports = {
     adminOrderUrl,
     adminExpressOrderUrl,
     notifySystemError,
-    flushSystemErrorSummaries
+    flushSystemErrorSummaries,
+    initializeIncidentJournal,
 };

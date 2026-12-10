@@ -23,7 +23,41 @@ const axios = require("axios");
 const fs = require('fs');
 const SECRET_KEY = process.env.RECAPTCHA_SECRET_KEY;
 const {notifyUser} = require("../services/notificationService");
-const {sendAdminNotification, adminUserUrl, adminUsersUrl,} = require("../services/adminNotificationService");
+const {
+    sendAdminNotification,
+    adminUserUrl,
+    adminUsersUrl,
+    notifySystemError,
+} = require("../services/adminNotificationService");
+
+const {
+    safeOperationalError,
+    smsProviderFailureCode,
+    smsTransportFailureCode,
+} = require("../utils/safeOperationalError");
+
+function reportSmsIncident(req, res, phase, code) {
+    if (typeof notifySystemError !== "function") return;
+
+    try {
+        const result = notifySystemError({
+            module: "sms.auth",
+            phase,
+            severity: "normal",
+            error: {
+                name: "SmsServiceError",
+                code,
+            },
+            req,
+        });
+
+        res.locals.cargoCampErrorReported = true;
+
+        void Promise.resolve(result).catch(() => {});
+    } catch {
+        // HTTP observer remains available as fallback.
+    }
+}
 const {createAuthSession, refreshAuthSession, revokeAuthSession,} = require("../services/authSessionService");
 const {
     getSessionClient,
@@ -240,7 +274,7 @@ router.post("/upload-avatar", authenticateToken, uploadAvatar.single("avatar"), 
             avatar: avatarPath,
         });
     } catch (error) {
-        console.error("Ошибка загрузки аватара:", error);
+        console.error("Ошибка загрузки аватара:", safeOperationalError(error));
         return res.status(500).json({message: "Ошибка сервера"});
     }
 });
@@ -329,6 +363,13 @@ router.post("/send-sms", async (req, res) => {
         const apiId = process.env.SMS_RU_API_ID;
 
         if (!apiId) {
+            reportSmsIncident(
+                req,
+                res,
+                "configuration",
+                "SMS_RU_NOT_CONFIGURED"
+            );
+
             return res.status(500).json({
                 message: "Сервис SMS не настроен",
             });
@@ -342,6 +383,7 @@ router.post("/send-sms", async (req, res) => {
         });
 
         let accepted = false;
+        let failureCode = null;
 
         try {
             const form = new URLSearchParams({
@@ -375,12 +417,21 @@ router.post("/send-sms", async (req, res) => {
                 recipient?.status === "OK" &&
                 Number(recipient?.status_code) === 100;
 
+            if (!accepted) {
+                failureCode = smsProviderFailureCode(
+                    response.data,
+                    recipient
+                );
+            }
+
         } catch (error) {
             // Не выводим axios.config:
             // там могут находиться API-ключ и SMS-код.
+            failureCode = smsTransportFailureCode(error);
+
             console.error(
                 "Auth SMS transport error:",
-                error.code || "PROVIDER_UNAVAILABLE"
+                failureCode
             );
         }
 
@@ -393,6 +444,25 @@ router.post("/send-sms", async (req, res) => {
         });
 
         if (!accepted || !finalized) {
+            if (!accepted) {
+                reportSmsIncident(
+                    req,
+                    res,
+                    "provider_send",
+                    failureCode ||
+                        "SMS_RU_INVALID_RESPONSE"
+                );
+            }
+
+            if (!finalized) {
+                reportSmsIncident(
+                    req,
+                    res,
+                    "reservation_finalize",
+                    "SMS_RESERVATION_FINALIZE_FAILED"
+                );
+            }
+
             return res.status(502).json({
                 message:
                     "Не удалось подтвердить отправку SMS. " +
@@ -481,7 +551,7 @@ router.post("/password-reset/confirm", async (req, res) => {
 
         console.error(
             "Password reset error:",
-            error
+            safeOperationalError(error)
         );
 
         return res.status(500).json({
@@ -646,7 +716,7 @@ router.post('/register', async (req, res) => {
         });
 
     } catch (e) {
-        console.error("Register error:", e);
+        console.error("Register error:", safeOperationalError(e));
 
         return res.status(e.status || 500).json({
             message: e.status
@@ -699,7 +769,7 @@ router.post("/session/refresh", async (req, res) => {
         if (!error.status) {
             console.error(
                 "User session refresh error:",
-                error
+                safeOperationalError(error)
             );
         }
 
@@ -743,7 +813,7 @@ router.post("/session/logout", async (req, res) => {
         if (!error.status) {
             console.error(
                 "User session logout error:",
-                error
+                safeOperationalError(error)
             );
         }
 
@@ -813,7 +883,7 @@ router.post("/login", async (req, res) => {
             },
         });
     } catch (e) {
-        console.error("Login error:", e);
+        console.error("Login error:", safeOperationalError(e));
 
         return res.status(e.status || 500).json({
             message: e.status
@@ -907,7 +977,7 @@ router.post("/login-sms", async (req, res) => {
             },
         });
     } catch (e) {
-        console.error("Login sms error:", e);
+        console.error("Login sms error:", safeOperationalError(e));
 
         return res.status(e.status || 500).json({
             message: e.status
@@ -1007,7 +1077,7 @@ router.get('/profile', authenticateToken, async (req, res) => {
             user.vehicleVerificationNote,
         });
     } catch (error) {
-        console.error('Error fetching profile:', error);
+        console.error('Error fetching profile:', safeOperationalError(error));
         return res.status(500).json({message: 'Server error'});
     }
 });
@@ -1054,7 +1124,7 @@ router.put('/profile', authenticateToken, async (req, res) => {
             },
         });
     } catch (error) {
-        console.error('Error updating profile:', error);
+        console.error('Error updating profile:', safeOperationalError(error));
         res.status(500).json({message: 'Server error'});
     }
 });
@@ -1097,7 +1167,7 @@ router.get("/:id", async (req, res) => {
     } catch (error) {
         console.error(
             "Ошибка получения публичного профиля:",
-            error
+            safeOperationalError(error)
         );
 
         return res.status(500).json({
@@ -1123,7 +1193,7 @@ router.get('/user/:id', async (req, res) => {
             reviewsCount,
         });
     } catch (err) {
-        console.error('GET /auth/user/:id error:', err);
+        console.error('GET /auth/user/:id error:', safeOperationalError(err));
         return res.status(500).json({message: 'Ошибка сервера'});
     }
 });
@@ -1147,7 +1217,7 @@ router.get("/reviews/user/:userId", async (req, res) => {
 
         return res.json({reviews});
     } catch (e) {
-        console.error(e);
+        console.error(safeOperationalError(e));
         return res.status(500).json({message: "Ошибка сервера"});
     }
 });
@@ -1449,8 +1519,7 @@ router.post("/review", authenticateToken, async (req, res) => {
             console.error(
                 "Ошибка отправки уведомления о новом отзыве:",
                 {
-                    message:
-                    notificationError?.message,
+                    error: safeOperationalError(notificationError),
                     reviewId: review.id,
                     orderId: normalizedOrderId,
                     orderType,
@@ -1493,7 +1562,7 @@ router.post("/review", authenticateToken, async (req, res) => {
             });
         }
 
-        console.error("review error:", e);
+        console.error("review error:", safeOperationalError(e));
 
         return res.status(500).json({
             message: "Ошибка сервера",
@@ -1513,7 +1582,7 @@ router.get("/reviews/my", authenticateToken, async (req, res) => {
 
         return res.json({reviews});
     } catch (e) {
-        console.error(e);
+        console.error(safeOperationalError(e));
         return res.status(500).json({message: "Ошибка сервера"});
     }
 });
@@ -1526,7 +1595,7 @@ router.get("/location/me", authenticateToken, async (req, res) => {
         if (!user) return res.status(404).json({message: "Пользователь не найден"});
         return res.json({location: user});
     } catch (e) {
-        console.error(e);
+        console.error(safeOperationalError(e));
         return res.status(500).json({message: "Ошибка сервера"});
     }
 });
@@ -1565,7 +1634,7 @@ router.post("/location/me", authenticateToken, async (req, res) => {
 
         return res.json({success: true, location: updated});
     } catch (e) {
-        console.error(e);
+        console.error(safeOperationalError(e));
         return res.status(500).json({message: "Ошибка сервера"});
     }
 });
@@ -1598,7 +1667,7 @@ router.post("/categories/me", authenticateToken, async (req, res) => {
         const updated = await User.findByPk(userId);
         return res.json({success: true, preferredCategoryIds: updated.preferredCategoryIds});
     } catch (e) {
-        console.error(e);
+        console.error(safeOperationalError(e));
         return res.status(500).json({message: "Ошибка сервера"});
     }
 });
@@ -1741,7 +1810,7 @@ router.post("/vehicle/me", authenticateToken, async (req, res) => {
         }
         console.error(
             "Ошибка сохранения автомобиля:",
-            error
+            safeOperationalError(error)
         );
 
         return res.status(500).json({
@@ -1850,10 +1919,10 @@ router.post("/vehicle/photo", authenticateToken, (req, res, next) => {vehiclePho
             } catch (cleanupError) {
                 console.error(
                     "Ошибка очистки фотографии:",
-                    cleanupError
+                    safeOperationalError(cleanupError)
                 );
             }
-        }console.error("Ошибка загрузки фото автомобиля:", error);
+        }console.error("Ошибка загрузки фото автомобиля:", safeOperationalError(error));
     if (error.httpStatus) {
         return res.status(error.httpStatus).json({
             success: false,
