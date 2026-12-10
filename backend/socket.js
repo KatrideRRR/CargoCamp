@@ -1,3 +1,4 @@
+const { safeOperationalError } = require("./utils/safeOperationalError");
 const socketIo = require("socket.io");
 const {
     notifySystemError,
@@ -72,7 +73,7 @@ async function sendNotifications(userId) {
 
         console.error(
             "Ошибка отправки уведомлений:",
-            error
+            safeOperationalError(error)
         );
     }
 }
@@ -182,7 +183,7 @@ function initializeSocket(server) {
 
                     console.error(
                         "Socket session validation error:",
-                        error
+                        safeOperationalError(error)
                     );
 
                     socket.disconnect(true);
@@ -455,7 +456,7 @@ function initializeSocket(server) {
                     if (error.status && error.status < 500) return;
                     console.error(
                         "Ошибка обновления уведомлений:",
-                        error
+                        safeOperationalError(error)
                     );
 
                     void notifySystemError({
@@ -534,7 +535,7 @@ function initializeSocket(server) {
                 } catch (error) {
                     console.error(
                         "Order notification read error:",
-                        error.message
+                        safeOperationalError(error)
                     );
 
                     reply({ ok: false });

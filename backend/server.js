@@ -21,7 +21,10 @@ console.log(
 const {
     notifySystemError,
     flushSystemErrorSummaries,
+    initializeIncidentJournal,
 } = require("./services/adminNotificationService");
+
+initializeIncidentJournal?.();
 
 const {
     createHttpErrorObserver,

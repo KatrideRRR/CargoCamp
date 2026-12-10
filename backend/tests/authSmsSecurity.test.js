@@ -362,6 +362,8 @@ async function createHarness() {
                 notifyUser: async () => {},
             },
 
+            "../utils/safeOperationalError":
+                require("../utils/safeOperationalError"),
             "../services/adminNotificationService": {
                 sendAdminNotification: async () => {},
                 adminUserUrl: () => "",

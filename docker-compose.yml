@@ -1,5 +1,10 @@
 services:
   backend:
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     build: ./backend
     container_name: cargo_camp_backend
     restart: always
@@ -9,15 +14,22 @@ services:
     environment:
       CONTRACTS_DIR: /data/contracts
       PRIVATE_DOCUMENTS_DIR: /data/private-documents
+      OPERATIONAL_LOGS_DIR: /data/operational-logs
 
     volumes:
       - ./uploads:/app/uploads
       - /var/lib/cargocamp/contracts:/data/contracts
       - /root/cargocamp-secrets/firebase-service-account.json:/app/secrets/firebase-service-account.json:ro
       - /var/lib/cargocamp/private-documents:/data/private-documents
+      - /var/lib/cargocamp/operational-logs:/data/operational-logs
     command: ["npm", "start"]
 
   frontend:
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     build: ./frontend
     container_name: cargo_camp_frontend
     restart: always
@@ -32,6 +44,11 @@ services:
       - cargo_camp_net
 
   admin-panel:
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     build: ./admin-panel
     container_name: cargo_camp_admin-panel
     restart: always

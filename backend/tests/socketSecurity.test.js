@@ -200,6 +200,8 @@ async function createSocketHarness() {
         {
             "./chatOrderAccess": accessService,
 
+            "../utils/safeOperationalError":
+                require("../utils/safeOperationalError"),
             "./adminNotificationService":
             monitoringStub,
 
@@ -229,6 +231,8 @@ async function createSocketHarness() {
             "./services/chatTypingEvents":
             typingService,
 
+            "./utils/safeOperationalError":
+                require("../utils/safeOperationalError"),
             "./services/adminNotificationService":
             monitoringStub,
         }

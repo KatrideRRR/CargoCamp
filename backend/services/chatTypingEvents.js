@@ -1,3 +1,4 @@
+const { safeOperationalError } = require("../utils/safeOperationalError");
 const {
     requireChatOrderAccess,
 } = require("./chatOrderAccess");
@@ -178,7 +179,7 @@ function registerChatTypingEvents({
             if (!error.status) {
                 console.error(
                     "Ошибка индикатора набора:",
-                    error
+                    safeOperationalError(error)
                 );
 
                 void notifySystemError({

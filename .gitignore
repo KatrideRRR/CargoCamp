@@ -61,3 +61,6 @@ yarn-error.log*
 # OS
 .DS_Store
 Thumbs.db
+
+# Private operational incidents
+backend/operational-logs/
