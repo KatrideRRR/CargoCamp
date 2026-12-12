@@ -148,7 +148,7 @@ async function sendPushToUser({
             );
 
             // Не отправляем токен устройства
-            // или текст сообщения в Telegram.
+            // или текст сообщения в административный мониторинг.
             void notifySystemError({
                 module: "push",
                 phase: "firebase_delivery",

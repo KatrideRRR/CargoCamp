@@ -91,7 +91,7 @@ module.exports = function makeActionLogger({
                 "Error"
             );
 
-            // Telegram-монитор сгруппирует
+            // Монитор системных ошибок сгруппирует
             // повторяющиеся сбои записи.
             void notifySystemError({
                 module: "mysql",

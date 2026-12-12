@@ -313,7 +313,7 @@ main().catch(async (error) => {
     );
 
     // Режим --status — ручная проверка.
-    // Не отправляем Telegram при её ошибке.
+    // Не отправляем уведомление при её ошибке.
     if (isStatusMode) {
         return;
     }

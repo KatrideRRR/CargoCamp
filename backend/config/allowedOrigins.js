@@ -8,6 +8,7 @@ const allowedOrigins = [
 
     // Capacitor mobile apps
     "capacitor://localhost",
+    "https://localhost",
     "ionic://localhost",
 
     // Old / direct IP access

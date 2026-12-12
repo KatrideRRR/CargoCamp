@@ -279,6 +279,12 @@ function createErrorMonitor({
         try {
             const response = await send({
                 topic: "system",
+                severity:
+                    group.level === "critical"
+                        ? "critical"
+                        : group.level === "high"
+                            ? "warning"
+                            : "info",
                 title: `CargoCamp: ${LABELS[group.level]} ошибка`,
                 message: body,
             });
@@ -443,7 +449,7 @@ function createErrorMonitor({
             });
         } catch {
             // Ошибка журнала не должна ломать
-            // основной запрос или отправку Telegram.
+            // основной запрос или отправку уведомлений.
         }
 
         return deliver(group);
