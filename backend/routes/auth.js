@@ -837,6 +837,16 @@ router.post("/login", async (req, res) => {
         const isPasswordValid = await bcrypt.compare(password, user.password);
         if (!isPasswordValid) return res.status(401).json({message: "Invalid password"});
 
+        if (
+            user.accountDeletionState === "deleting" ||
+            user.accountDeletionState === "deleted"
+        ) {
+            return res.status(403).json({
+                message: "Аккаунт удалён или удаляется",
+                code: "ACCOUNT_DELETION",
+            });
+        }
+
         if (user.role === "banned") return res.status(403).json({message: "Ваш аккаунт заблокирован"});
 
         const client = getSessionClient(req);
@@ -910,6 +920,16 @@ router.post("/login-sms", async (req, res) => {
         if (!user) {
             return res.status(404).json({
                 message: "Пользователь не найден",
+            });
+        }
+
+        if (
+            user.accountDeletionState === "deleting" ||
+            user.accountDeletionState === "deleted"
+        ) {
+            return res.status(403).json({
+                message: "Аккаунт удалён или удаляется",
+                code: "ACCOUNT_DELETION",
             });
         }
 

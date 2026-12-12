@@ -44,6 +44,16 @@ module.exports = async function authenticateToken(
             });
         }
 
+        if (
+            user.accountDeletionState === "deleting" ||
+            user.accountDeletionState === "deleted"
+        ) {
+            return res.status(403).json({
+                message: "Аккаунт удалён или удаляется",
+                code: "ACCOUNT_DELETION",
+            });
+        }
+
         if (user.role === "banned") {
             return res.status(403).json({
                 message: "Ваш аккаунт заблокирован",

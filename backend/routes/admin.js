@@ -1244,7 +1244,17 @@ router.post('/create-user', authMiddleware, adminMiddleware, async (req, res) =>
 
 router.get('/users', authMiddleware, adminMiddleware, async (req, res) => {
     try {
-        const users = await User.findAll();
+        const users = await User.findAll({
+            attributes: {
+                exclude: [
+                    "password",
+                    "tbankRebillId",
+                    "tbankCardId",
+                    "yookassa_payment_method_id",
+                    "documentPhotos",
+                ],
+            },
+        });
         res.json(users);
     } catch (error) {
         res.status(500).json({ message: 'Ошибка сервера' });
@@ -1268,10 +1278,32 @@ router.put('/users/:id/block', authMiddleware, adminMiddleware, async (req, res)
             });
         }
 
-        user.role = 'banned';
-        await user.save();
+        const [updated] = await User.update(
+            { role: "banned" },
+            {
+                where: {
+                    id: user.id,
+                    role: user.role,
+                    accountDeletionState: "active",
+                },
+            }
+        );
 
-        res.json({ message: 'Пользователь заблокирован', user });
+        if (updated !== 1) {
+            return res.status(409).json({
+                message: "Состояние аккаунта изменилось",
+            });
+        }
+
+        user.role = "banned";
+
+        res.json({
+            message: 'Пользователь заблокирован',
+            user: {
+                id: user.id,
+                role: user.role,
+            },
+        });
     } catch (error) {
         res.status(500).json({ message: 'Ошибка сервера' });
     }
@@ -1282,10 +1314,41 @@ router.put('/users/:id/unblock', authMiddleware, adminMiddleware, async (req, re
         const user = await User.findByPk(req.params.id);
         if (!user) return res.status(404).json({ message: 'Пользователь не найден' });
 
-        user.role = 'user'; // Меняем статус на обычного пользователя
-        await user.save();
+        if (
+            user.accountDeletionState === "deleting" ||
+            user.accountDeletionState === "deleted"
+        ) {
+            return res.status(409).json({
+                message: "Удалённый аккаунт нельзя восстановить",
+            });
+        }
 
-        res.json({ message: 'Пользователь разблокирован', user });
+        const [updated] = await User.update(
+            { role: "user" },
+            {
+                where: {
+                    id: user.id,
+                    role: user.role,
+                    accountDeletionState: "active",
+                },
+            }
+        );
+
+        if (updated !== 1) {
+            return res.status(409).json({
+                message: "Состояние аккаунта изменилось",
+            });
+        }
+
+        user.role = "user";
+
+        res.json({
+            message: 'Пользователь разблокирован',
+            user: {
+                id: user.id,
+                role: user.role,
+            },
+        });
     } catch (error) {
         res.status(500).json({ message: 'Ошибка сервера' });
     }
@@ -1310,6 +1373,15 @@ router.put("/users/:id/role", authMiddleware, adminMiddleware, async (req, res) 
                 });
             }
 
+            if (
+                user.accountDeletionState === "deleting" ||
+                user.accountDeletionState === "deleted"
+            ) {
+                return res.status(409).json({
+                    message: "Изменение роли недоступно",
+                });
+            }
+
             if (user.role === "banned") {
                 return res.status(400).json({
                     message:
@@ -1329,9 +1401,24 @@ router.put("/users/:id/role", authMiddleware, adminMiddleware, async (req, res) 
                 });
             }
 
-            user.role = role;
+            const [updated] = await User.update(
+                { role },
+                {
+                    where: {
+                        id: user.id,
+                        role: user.role,
+                        accountDeletionState: "active",
+                    },
+                }
+            );
 
-            await user.save();
+            if (updated !== 1) {
+                return res.status(409).json({
+                    message: "Состояние аккаунта изменилось",
+                });
+            }
+
+            user.role = role;
 
             return res.json({
                 success: true,

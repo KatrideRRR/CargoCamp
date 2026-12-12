@@ -397,6 +397,7 @@ app.use("/api/identity", identityRoutes);
 app.use("/api/admin/identity", adminIdentityRoutes);
 app.use("/api/admin/pep", adminPepRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/admin/account-deletion", require("./routes/adminAccountDeletion"));
 app.use("/api/payments/guarantee", guaranteeQuoteRoutes);
 app.use("/api/payments", payments);
 app.use("/api/express", expressOrdersRoutes);

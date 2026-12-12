@@ -267,6 +267,15 @@ async function selectAutoPaymentCard({
     return withLockedUser(
         userId,
         async (user, transaction) => {
+            if (
+                user.accountDeletionState === "deleting" ||
+                user.accountDeletionState === "deleted"
+            ) {
+                throw fail(
+                    "Изменение платёжного средства недоступно"
+                );
+            }
+
             await importLegacyCard(
                 user,
                 transaction
@@ -364,6 +373,15 @@ async function saveConfirmedCard({
     consentAt,
     consentVersion = "card-binding-v1",
 }) {
+    if (
+        user.accountDeletionState === "deleting" ||
+        user.accountDeletionState === "deleted"
+    ) {
+        throw fail(
+            "Привязка карты для удаляемого аккаунта недоступна"
+        );
+    }
+
     const card = normalizeCredentials({
         cardId,
         rebillId,

@@ -1010,6 +1010,29 @@ router.post("/express-orders", authenticateToken, async (req, res) => {
                 transaction: t,
             });
 
+        const currentCreator = await User.findByPk(
+            creatorId,
+            {
+                transaction: t,
+                lock: t.LOCK.UPDATE,
+            }
+        );
+
+        if (
+            !currentCreator ||
+            currentCreator.role === "banned" ||
+            currentCreator.accountDeletionState === "deleting" ||
+            currentCreator.accountDeletionState === "deleted"
+        ) {
+            await t.rollback();
+
+            return res.status(409).json({
+                success: false,
+                message:
+                    "Создание заказа для этого аккаунта недоступно",
+            });
+        }
+
         const order = await ExpressOrder.create(
             {
                 creatorId,

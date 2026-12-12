@@ -53,6 +53,16 @@ async function claimPremiumPaymentIntent(input) {
                 );
             }
 
+            if (
+                user.accountDeletionState === "deleting" ||
+                user.accountDeletionState === "deleted"
+            ) {
+                throw fail(
+                    "Оплата для удаляемого аккаунта недоступна",
+                    409
+                );
+            }
+
             // Повтор ранее созданной покупки,
             // даже если она уже завершена.
             const repeated = await sequelize.query(

@@ -62,7 +62,11 @@ async function saveConfirmedSbpAccount({
             lock: transaction.LOCK.UPDATE,
         });
 
-        if (!user) {
+        if (
+            !user ||
+            user.accountDeletionState === "deleting" ||
+            user.accountDeletionState === "deleted"
+        ) {
             throw fail();
         }
 

@@ -20,6 +20,12 @@ const DB = Object.freeze({
 });
 
 const TABLES = Object.freeze({
+    account_deletion_requests:
+        "cc_stage3_account_deletion_requests",
+
+    account_deletion_file_cleanup:
+        "cc_stage3_account_deletion_file_cleanup",
+
     tbank_rejected_charge_recovery:
         "cc_stage3_rejected_charge_recovery",
 
@@ -73,6 +79,8 @@ const MIGRATIONS = [
     ["049_payment_email_notifications.sql", 2],
     ["050_rejected_card_charge_recovery.sql", 1],
     ["051_saved_card_removal_state.sql", 1],
+    ["052_account_deletion_lifecycle.sql", 2],
+    ["053_account_deletion_file_cleanup.sql", 1],
 ];
 
 async function verifyDatabase(db) {
@@ -177,7 +185,8 @@ test("CargoCamp: migrations, MySQL consistency and rollback", async (t) => {
         // Минимальная базовая схема для ALTER TABLE.
         await db.query(`
             CREATE TABLE cc_stage3_users (
-                id INT PRIMARY KEY
+                id INT PRIMARY KEY,
+                phone VARCHAR(255) NULL UNIQUE
             ) ENGINE=InnoDB
         `);
 
@@ -191,6 +200,17 @@ test("CargoCamp: migrations, MySQL consistency and rollback", async (t) => {
             CREATE TABLE cc_stage3_express_orders (
                 id INT PRIMARY KEY
             ) ENGINE=InnoDB
+        `);
+
+        await applyIsolatedMigration(
+            db,
+            "028_account_deletion_requests.sql",
+            1
+        );
+
+        await db.execute(`
+            INSERT INTO cc_stage3_users (id, phone)
+            VALUES (9801, '+79990009801')
         `);
 
         for (const [file, count] of MIGRATIONS) {
@@ -222,6 +242,176 @@ test("CargoCamp: migrations, MySQL consistency and rollback", async (t) => {
                 count
             );
         }
+
+        await t.test(
+            "Account deletion cleanup milestones exist",
+            async () => {
+                const [columns] = await db.execute(`
+                    SELECT
+                        COLUMN_NAME,
+                        IS_NULLABLE,
+                        DATA_TYPE
+                    FROM information_schema.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE()
+                      AND TABLE_NAME = ?
+                      AND COLUMN_NAME IN (
+                          'payment_cleanup_at',
+                          'profile_cleanup_at',
+                          'file_cleanup_at'
+                      )
+                `, [TABLES.account_deletion_requests]);
+
+                assert.equal(columns.length, 3);
+
+                for (const column of columns) {
+                    assert.equal(
+                        column.IS_NULLABLE,
+                        "YES"
+                    );
+
+                    assert.equal(
+                        column.DATA_TYPE,
+                        "datetime"
+                    );
+                }
+            }
+        );
+
+        await t.test(
+            "Account deletion migration preserves existing users",
+            async () => {
+                const [[row]] = await db.execute(`
+                    SELECT
+                        phone,
+                        account_deletion_state,
+                        account_deleted_at
+                    FROM cc_stage3_users
+                    WHERE id = 9801
+                `);
+
+                assert.equal(
+                    row.phone,
+                    "+79990009801"
+                );
+
+                assert.equal(
+                    row.account_deletion_state,
+                    "active"
+                );
+
+                assert.equal(
+                    row.account_deleted_at,
+                    null
+                );
+            }
+        );
+
+        await t.test(
+            "Deleted account releases phone for registration",
+            async () => {
+                await db.execute(`
+                    UPDATE cc_stage3_users
+                    SET phone = NULL,
+                        account_deletion_state = 'deleted',
+                        account_deleted_at =
+                            CURRENT_TIMESTAMP(3)
+                    WHERE id = 9801
+                `);
+
+                await db.execute(`
+                    INSERT INTO cc_stage3_users (
+                        id, phone
+                    )
+                    VALUES (9802, '+79990009801')
+                `);
+
+                const [[row]] = await db.execute(`
+                    SELECT
+                        phone,
+                        account_deletion_state
+                    FROM cc_stage3_users
+                    WHERE id = 9802
+                `);
+
+                assert.equal(
+                    row.phone,
+                    "+79990009801"
+                );
+
+                assert.equal(
+                    row.account_deletion_state,
+                    "active"
+                );
+            }
+        );
+
+        await t.test(
+            "Multiple deleted users can have NULL phones",
+            async () => {
+                await db.execute(`
+                    INSERT INTO cc_stage3_users (
+                        id,
+                        phone,
+                        account_deletion_state
+                    )
+                    VALUES (9803, NULL, 'deleted')
+                `);
+
+                const [[row]] = await db.execute(`
+                    SELECT COUNT(*) AS total
+                    FROM cc_stage3_users
+                    WHERE id IN (9801, 9803)
+                      AND phone IS NULL
+                `);
+
+                assert.equal(Number(row.total), 2);
+            }
+        );
+
+        await t.test(
+            "File cleanup queue prevents duplicate files",
+            async () => {
+                const sql = `
+                    INSERT INTO
+                        cc_stage3_account_deletion_file_cleanup (
+                            user_id,
+                            request_id,
+                            storage_type,
+                            storage_key,
+                            storage_key_hash
+                        )
+                    VALUES (?, ?, ?, ?, ?)
+                `;
+
+                const values = [
+                    9801,
+                    9901,
+                    "public",
+                    "/uploads/avatars/9801.jpg",
+                    "a".repeat(64),
+                ];
+
+                await db.execute(sql, values);
+
+                await assert.rejects(
+                    () => db.execute(sql, values),
+                    duplicateKey
+                );
+
+                const [[row]] = await db.execute(`
+                    SELECT
+                        status,
+                        attempts,
+                        completed_at
+                    FROM cc_stage3_account_deletion_file_cleanup
+                    WHERE request_id = 9901
+                `);
+
+                assert.equal(row.status, "pending");
+                assert.equal(Number(row.attempts), 0);
+                assert.equal(row.completed_at, null);
+            }
+        );
 
         await t.test(
             "Debt SBP migration preserves historical payments",
@@ -378,6 +568,10 @@ test("CargoCamp: migrations, MySQL consistency and rollback", async (t) => {
                         );
 
                     const checks = [
+                        [User, "accountDeletionState",
+                            TABLES.users, "account_deletion_state"],
+                        [User, "accountDeletedAt",
+                            TABLES.users, "account_deleted_at"],
                         [User, "tbankRebillId",
                             TABLES.users, "tbank_rebill_id"],
                         [User, "tbankCardId",
@@ -852,7 +1046,7 @@ test("CargoCamp: migrations, MySQL consistency and rollback", async (t) => {
 
                                         const [rows] =
                                             await connection.execute(
-                                                `SELECT id
+                                                `SELECT id, account_deletion_state AS accountDeletionState
                                                  FROM \`${TABLES.users}\`
                                                  WHERE id = ?
                                                  FOR UPDATE`,
@@ -1237,6 +1431,79 @@ test("CargoCamp: migrations, MySQL consistency and rollback", async (t) => {
                                 chargeCount,
                                 0
                             );
+                        }
+                    );
+
+                    await sbpTest.test(
+                        "Deleting and deleted accounts cannot charge SBP",
+                        async () => {
+                            chargeCount = 0;
+
+                            for (const [userId, state] of [
+                                [9410, "deleting"],
+                                [9411, "deleted"],
+                            ]) {
+                                const { input } =
+                                    await seedPurchase(userId);
+
+                                await db.execute(
+                                    `UPDATE cc_stage3_users
+                                     SET account_deletion_state = ?
+                                     WHERE id = ?`,
+                                    [state, userId]
+                                );
+
+                                const service =
+                                    makeService(db);
+
+                                await assert.rejects(
+                                    service.chargePremiumSavedSbp(
+                                        input
+                                    )
+                                );
+
+                                assert.equal(
+                                    await readClaim(input),
+                                    null
+                                );
+                            }
+
+                            assert.equal(chargeCount, 0);
+                        }
+                    );
+
+                    await sbpTest.test(
+                        "Deletion between transactions prevents SBP charge",
+                        async () => {
+                            const { input } =
+                                await seedPurchase(9412);
+
+                            chargeCount = 0;
+
+                            const service =
+                                makeService(db, {
+                                    async afterClaim() {
+                                        await second.execute(
+                                            `UPDATE cc_stage3_users
+                                             SET account_deletion_state =
+                                                 'deleting'
+                                             WHERE id = ?`,
+                                            [input.userId]
+                                        );
+                                    },
+                                });
+
+                            await assert.rejects(
+                                service.chargePremiumSavedSbp(
+                                    input
+                                )
+                            );
+
+                            assert.ok(
+                                await readClaim(input)
+                            );
+
+                            assert.equal(chargeCount, 0);
                         }
                     );
 

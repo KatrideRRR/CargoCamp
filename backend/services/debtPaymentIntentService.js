@@ -223,6 +223,20 @@ async function claimDebtPaymentIntent({
                 lock: transaction.LOCK.UPDATE,
             });
 
+            if (
+                user &&
+                (
+                    user.accountDeletionState === "deleting" ||
+                    user.accountDeletionState === "deleted"
+                )
+            ) {
+                throw fail(
+                    "Оплата для удаляемого аккаунта недоступна",
+                    409
+                );
+            }
+
+
             if (!user) {
                 throw fail(
                     "Пользователь не найден",

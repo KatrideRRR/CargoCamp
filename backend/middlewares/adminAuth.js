@@ -46,6 +46,16 @@ const authMiddleware = async (req, res, next) => {
             });
         }
 
+        if (
+            user.accountDeletionState === "deleting" ||
+            user.accountDeletionState === "deleted"
+        ) {
+            return res.status(403).json({
+                message: "Доступ запрещён",
+                code: "ACCOUNT_DELETION",
+            });
+        }
+
         const session = await AuthSession.findByPk(
             decoded.sid
         );

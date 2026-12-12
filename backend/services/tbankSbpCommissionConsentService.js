@@ -109,6 +109,18 @@ async function setSbpCommissionConsent({
                 throw fail("Пользователь не найден", 404);
             }
 
+            if (
+                enabled &&
+                (
+                    user.accountDeletionState === "deleting" ||
+                    user.accountDeletionState === "deleted"
+                )
+            ) {
+                throw fail(
+                    "Автосписание для удаляемого аккаунта недоступно"
+                );
+            }
+
             if (!enabled) {
                 await sequelize.query(
                     `

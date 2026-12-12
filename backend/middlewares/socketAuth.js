@@ -27,6 +27,8 @@ async function validateSocketSession(data) {
         !user ||
         !session ||
         user.role === "banned" ||
+        user.accountDeletionState === "deleting" ||
+        user.accountDeletionState === "deleted" ||
         Number(session.userId) !== Number(user.id) ||
         session.scope !== data.scope ||
         session.revokedAt ||
