@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">CargoCamp Admin</string>
+    <string name="title_activity_main">CargoCamp Admin</string>
+    <string name="package_name">ru.cargocamp.admin</string>
+    <string name="custom_url_scheme">ru.cargocamp.admin</string>
+</resources>

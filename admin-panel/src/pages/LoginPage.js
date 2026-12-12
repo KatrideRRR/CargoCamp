@@ -1,3 +1,8 @@
+import {
+    isNativeAdmin,
+    loginNativeAdmin,
+} from "../utils/nativeAdminSession";
+
 import React, { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import axios from "axios";
@@ -34,6 +39,16 @@ function LoginPage() {
         }
 
         try {
+            if (isNativeAdmin) {
+                await loginNativeAdmin(
+                    phoneDigits,
+                    password
+                );
+
+                navigate("/dashboard", { replace: true });
+                return;
+            }
+
             const response = await axios.post(
                 `${apiUrl}/api/admin/login`,
                 {

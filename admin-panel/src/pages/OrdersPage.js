@@ -1,3 +1,4 @@
+import { getAdminAccessToken } from "../utils/adminSession";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
@@ -14,7 +15,7 @@ function OrdersPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
-    const token = localStorage.getItem("authToken");
+    const token = getAdminAccessToken();
     const navigate = useNavigate();
 
     const renderVisibilityBadge = (order) => {

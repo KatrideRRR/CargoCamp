@@ -1,3 +1,4 @@
+import { getAdminAccessToken } from "../utils/adminSession";
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { useParams } from "react-router-dom";
@@ -12,7 +13,7 @@ function MessagesPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
 
-    const token = localStorage.getItem("authToken");
+    const token = getAdminAccessToken();
 
     useEffect(() => {
         const fetchData = async () => {

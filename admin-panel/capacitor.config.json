@@ -1,0 +1,10 @@
+{
+  "appId": "ru.cargocamp.admin",
+  "appName": "CargoCamp Admin",
+  "webDir": "build",
+  "server": {
+    "hostname": "localhost",
+    "iosScheme": "capacitor",
+    "androidScheme": "https"
+  }
+}

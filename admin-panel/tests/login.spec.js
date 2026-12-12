@@ -291,3 +291,16 @@ test.describe("LoginPage", () => {
         await expect(page.getByPlaceholder("Пароль")).toHaveValue("new-password");
     });
 });
+
+test.beforeEach(async ({ page }) => {
+    await page.route(
+        "**/api/admin/notifications/unread-count",
+        route => route.fulfill({
+            status: 200,
+            json: {
+                success: true,
+                unreadCount: 0,
+            },
+        })
+    );
+});

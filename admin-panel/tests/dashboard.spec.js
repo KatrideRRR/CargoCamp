@@ -392,3 +392,17 @@ test("Dashboard: счётчик заявлений и переход к удал
         page.getByText("Заявлений нет", { exact: true })
     ).toBeVisible();
 });
+
+
+test.beforeEach(async ({ page }) => {
+    await page.route(
+        "**/api/admin/notifications/unread-count",
+        route => route.fulfill({
+            status: 200,
+            json: {
+                success: true,
+                unreadCount: 0,
+            },
+        })
+    );
+});

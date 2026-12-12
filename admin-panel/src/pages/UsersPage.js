@@ -1,3 +1,4 @@
+import { getAdminAccessToken } from "../utils/adminSession";
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import "../styles/UsersPage.css";
@@ -44,7 +45,7 @@ function UsersPage() {
         setVehicleActionLoading,
     ] = useState({});
 
-    const token = localStorage.getItem("authToken");
+    const token = getAdminAccessToken();
     const navigate = useNavigate();
 
     const approveVehicle = async (user) => {

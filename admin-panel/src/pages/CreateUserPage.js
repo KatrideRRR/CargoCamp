@@ -1,3 +1,4 @@
+import { getAdminAccessToken } from "../utils/adminSession";
 import React, { useRef, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
@@ -14,7 +15,7 @@ function CreateUserPage() {
     const submittingRef = useRef(false);
 
     const navigate = useNavigate();
-    const token = localStorage.getItem("authToken");
+    const token = getAdminAccessToken();
 
     const handleSubmit = async (e) => {
         e.preventDefault();

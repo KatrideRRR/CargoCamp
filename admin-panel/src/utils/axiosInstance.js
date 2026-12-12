@@ -1,3 +1,4 @@
+import { getAdminAccessToken } from "./adminSession";
 import axios from "axios";
 
 const apiUrl = process.env.REACT_APP_API_URL || "http://localhost:3001";
@@ -7,7 +8,7 @@ const axiosInstance = axios.create({
 });
 
 axiosInstance.interceptors.request.use((config) => {
-    const token = localStorage.getItem("authToken");
+    const token = getAdminAccessToken();
 
     if (token) {
         config.headers.Authorization = `Bearer ${token}`;

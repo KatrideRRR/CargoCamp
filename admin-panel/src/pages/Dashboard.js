@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import api from "../utils/axiosInstance";
 import { Link } from "react-router-dom";
 import "../styles/Dashboard.css";
+import AdminNotificationBell from "../components/AdminNotificationBell";
 
 function Dashboard() {
     const [deletionCount, setDeletionCount] = useState(null);
@@ -37,6 +38,7 @@ function Dashboard() {
         <div className="dashboard-page">
             <div className="dashboard-container">
                 <h1 className="dashboard-title">Панель администратора</h1>
+                <AdminNotificationBell />
 
                 <nav className="dashboard-nav">
                     <ul>
