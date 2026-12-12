@@ -81,6 +81,35 @@ async function fillLoginForm(page, data = {}) {
     await page.getByPlaceholder("Пароль").fill(password);
 }
 
+
+test.beforeEach(async ({ page }) => {
+    await page.route(
+        "**/api/admin/account-deletion?limit=1",
+        async route => {
+            if (route.request().method() !== "GET") {
+                return route.fallback();
+            }
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    success: true,
+                    requests: [],
+                    summary: {
+                        total: 2,
+                        requested: 2,
+                        processing: 0,
+                        completed: 0,
+                        rejected: 0,
+                    },
+                    limit: 1,
+                    offset: 0,
+                },
+            });
+        }
+    );
+});
+
 test.describe("LoginPage", () => {
     test("отображает форму входа администратора", async ({ page }) => {
         await openLoginPage(page);

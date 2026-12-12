@@ -44,6 +44,35 @@ async function openDashboard(page) {
     });
 }
 
+
+test.beforeEach(async ({ page }) => {
+    await page.route(
+        "**/api/admin/account-deletion?limit=1",
+        async route => {
+            if (route.request().method() !== "GET") {
+                return route.fallback();
+            }
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    success: true,
+                    requests: [],
+                    summary: {
+                        total: 2,
+                        requested: 2,
+                        processing: 0,
+                        completed: 0,
+                        rejected: 0,
+                    },
+                    limit: 1,
+                    offset: 0,
+                },
+            });
+        }
+    );
+});
+
 test.describe("Dashboard", () => {
 
     test(
@@ -311,4 +340,55 @@ test.describe("Dashboard", () => {
 
         await expect(page).toHaveURL(/\/support/);
     });
+});
+
+test("Dashboard: счётчик заявлений и переход к удалению аккаунтов", async ({ page }) => {
+    await page.route(
+        /\/api\/admin\/account-deletion\?limit=50&offset=0$/,
+        async route => {
+            await route.fulfill({
+                status: 200,
+                json: {
+                    success: true,
+                    requests: [],
+                    summary: {
+                        total: 0,
+                        requested: 0,
+                        processing: 0,
+                        completed: 0,
+                        rejected: 0,
+                    },
+                    limit: 50,
+                    offset: 0,
+                },
+            });
+        }
+    );
+
+    await openDashboard(page);
+
+    const link = page.getByRole("link", {
+        name: "Удаление аккаунтов (2)",
+        exact: true,
+    });
+
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute(
+        "href",
+        "/account-deletion"
+    );
+
+    await link.click();
+
+    await expect(page).toHaveURL(
+        /\/account-deletion$/
+    );
+
+    await expect(page.getByRole("heading", {
+        name: "Удаление аккаунтов",
+    })).toBeVisible();
+
+    await expect(
+        page.getByText("Заявлений нет", { exact: true })
+    ).toBeVisible();
 });

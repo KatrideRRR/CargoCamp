@@ -177,6 +177,35 @@ async function mockBenefits(
     return requests;
 }
 
+
+test.beforeEach(async ({ page }) => {
+    await page.route(
+        "**/api/admin/account-deletion?limit=1",
+        async route => {
+            if (route.request().method() !== "GET") {
+                return route.fallback();
+            }
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    success: true,
+                    requests: [],
+                    summary: {
+                        total: 2,
+                        requested: 2,
+                        processing: 0,
+                        completed: 0,
+                        rejected: 0,
+                    },
+                    limit: 1,
+                    offset: 0,
+                },
+            });
+        }
+    );
+});
+
 test.describe(
     "Административная сессия",
     () => {

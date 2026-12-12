@@ -1,0 +1,265 @@
+.ad-page {
+    min-height: 100vh;
+    background: #f3f5f8;
+    padding: 28px 20px;
+    color: #1f2937;
+    font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+
+.ad-page * {
+    box-sizing: border-box;
+}
+
+.ad-container {
+    max-width: 900px;
+    margin: 0 auto;
+}
+
+.ad-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 22px;
+}
+
+.ad-header h1 {
+    font-size: 24px;
+    margin: 0;
+}
+
+.ad-page button {
+    border: 1px solid #dce1e8;
+    background: white;
+    color: #1f2937;
+    padding: 12px 16px;
+    min-height: 44px;
+    border-radius: 12px;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.ad-page button:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+.ad-page a {
+    color: #2563eb;
+    text-decoration: none;
+}
+
+.ad-stats,
+.ad-checks {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 18px;
+}
+
+.ad-page .ad-stat,
+.ad-checks > div {
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+    gap: 8px;
+    padding: 16px;
+    background: white;
+    border: 1px solid #e5e7eb;
+    border-radius: 14px;
+}
+
+.ad-stat strong {
+    font-size: 28px;
+}
+
+.ad-page .selected {
+    border-color: #2563eb;
+    background: #eff6ff;
+}
+
+.ad-toolbar,
+.ad-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 14px 0;
+}
+
+.ad-list {
+    display: grid;
+    gap: 10px;
+}
+
+.ad-page .ad-request {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    text-align: left;
+    padding: 18px;
+    width: 100%;
+}
+
+.ad-request strong,
+.ad-request small,
+.ad-document span,
+.ad-document small {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+.ad-request small,
+.ad-document small {
+    color: #64748b;
+    margin-top: 6px;
+}
+
+.ad-status {
+    padding: 7px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    background: #e5e7eb;
+    flex-shrink: 0;
+}
+
+.ad-status.requested {
+    background: #dbeafe;
+    color: #1d4ed8;
+}
+
+.ad-status.processing {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.ad-status.completed {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.ad-status.rejected {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.ad-card {
+    padding: 20px;
+    background: white;
+    border: 1px solid #e5e7eb;
+    border-radius: 16px;
+    margin: 14px 0;
+}
+
+.ad-detail h2 {
+    font-size: 20px;
+    margin: 0;
+}
+
+.ad-detail h3 {
+    font-size: 16px;
+}
+
+.ad-checks > div {
+    font-size: 13px;
+    background: #f8fafc;
+}
+
+.ad-checks strong {
+    font-size: 20px;
+}
+
+.ad-error,
+.ad-notice,
+.ad-warning {
+    border-radius: 12px;
+    padding: 14px;
+    margin: 12px 0;
+    overflow-wrap: anywhere;
+}
+
+.ad-error {
+    color: #991b1b;
+    background: #fee2e2;
+}
+
+.ad-notice {
+    color: #166534;
+    background: #dcfce7;
+}
+
+.ad-warning {
+    color: #92400e;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+}
+
+.ad-document {
+    padding: 14px;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    margin: 8px 0;
+}
+
+.ad-document span {
+    margin-top: 6px;
+}
+
+.ad-page .ad-primary {
+    color: white;
+    background: #2563eb;
+    border-color: #2563eb;
+}
+
+.ad-page .ad-danger {
+    color: white;
+    background: #b91c1c;
+    border-color: #b91c1c;
+}
+
+.ad-reject label {
+    display: block;
+    margin: 10px 0;
+}
+
+.ad-reject textarea {
+    width: 100%;
+    min-height: 100px;
+    padding: 12px;
+    border: 1px solid #dce1e8;
+    border-radius: 10px;
+    font: inherit;
+    resize: vertical;
+}
+
+@media (max-width: 600px) {
+    .ad-page {
+        padding: 16px 12px;
+    }
+
+    .ad-stats,
+    .ad-checks {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .ad-header h1 {
+        order: -1;
+        width: 100%;
+        font-size: 22px;
+    }
+
+    .ad-card {
+        padding: 14px;
+    }
+
+    .ad-actions button {
+        flex: 1 1 100%;
+    }
+
+    .ad-page .ad-request {
+        flex-wrap: wrap;
+    }
+}
