@@ -83,7 +83,8 @@ export async function registerAdminPush() {
             {
                 token,
                 platform: Capacitor.getPlatform(),
-            }
+            },
+            { timeout: 10000 }
         );
 
         if (
@@ -129,7 +130,8 @@ export async function unregisterAdminPush() {
                 "/admin/notifications/push/unregister",
                 {
                     token: registeredToken,
-                }
+                },
+                { timeout: 10000 }
             );
         }
     } finally {

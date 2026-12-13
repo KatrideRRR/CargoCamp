@@ -202,7 +202,7 @@ export default function AdminNotificationsPage() {
         if (
             loading ||
             !selectedId ||
-            !/^[1-9]\\d{0,19}$/.test(selectedId)
+            !/^[1-9]\d{0,19}$/.test(selectedId)
         ) {
             return;
         }

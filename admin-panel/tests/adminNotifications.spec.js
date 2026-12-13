@@ -202,6 +202,36 @@ test("Direct notification URL opens selected event", async ({ page }) => {
     ).toContainText("Тестовое обращение");
 });
 
+test("Direct notification URL loads an event outside the first page", async ({ page }) => {
+    await page.route(
+        "**/api/admin/notifications/987",
+        route => route.fulfill({
+            json: {
+                success: true,
+                notification: {
+                    ...notification,
+                    id: "987",
+                    title: "Уведомление из архива",
+                },
+            },
+        })
+    );
+
+    const responsePromise = page.waitForResponse(
+        response =>
+            new URL(response.url()).pathname ===
+                "/api/admin/notifications/987" &&
+            response.status() === 200
+    );
+
+    await page.goto("/notifications?id=987");
+    await responsePromise;
+
+    await expect(
+        page.locator(".an-selected")
+    ).toContainText("Уведомление из архива");
+});
+
 test("Notification center fits mobile viewport", async ({ page }) => {
     await page.setViewportSize({
         width: 390,

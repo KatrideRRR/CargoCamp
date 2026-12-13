@@ -314,11 +314,17 @@ export async function logoutNativeAdmin() {
         const token =
             await readRefreshToken();
 
+        let serverRevoked = true;
+
         try {
             await revokeToken(token);
+        } catch {
+            serverRevoked = false;
         } finally {
             await removeStoredToken();
         }
+
+        return { serverRevoked };
 
     }).finally(() => {
         logoutPromise = null;

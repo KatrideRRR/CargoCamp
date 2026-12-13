@@ -163,8 +163,17 @@ export async function logoutAdminSession() {
                 );
             }
 
-            await logoutNativeAdmin();
+            const { serverRevoked } =
+                await logoutNativeAdmin();
+
             clearAdminSession();
+
+            if (!serverRevoked) {
+                console.warn(
+                    "Administrative session ended locally; server revocation unconfirmed"
+                );
+            }
+
             window.location.replace("/login");
         } catch {
             window.alert(
