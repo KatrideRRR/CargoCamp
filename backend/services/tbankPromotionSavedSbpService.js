@@ -102,6 +102,15 @@ async function lockMethod({
         throw fail("Пользователь не найден");
     }
 
+    if (
+        user.accountDeletionState === "deleting" ||
+        user.accountDeletionState === "deleted"
+    ) {
+        throw fail(
+            "Оплата для удаляемого аккаунта недоступна"
+        );
+    }
+
     const rows = await sequelize.query(
         `
         SELECT *

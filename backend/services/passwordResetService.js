@@ -44,6 +44,18 @@ async function resetPasswordAndRevokeSessions({
             throw error;
         }
 
+        if (
+            user.accountDeletionState === "deleting" ||
+            user.accountDeletionState === "deleted"
+        ) {
+            const error = new Error(
+                "Восстановление аккаунта недоступно"
+            );
+
+            error.status = 403;
+            throw error;
+        }
+
         await user.update(
             {
                 password: passwordHash,

@@ -181,6 +181,39 @@ router.post(
                     });
             }
 
+            if (
+                result.status === 201 &&
+                !result.alreadyRequested
+            ) {
+                try {
+                    const {
+                        sendAdminNotification,
+                    } = require(
+                        "../services/adminNotificationService"
+                    );
+
+                    const adminUrl = (
+                        process.env.ADMIN_PANEL_URL ||
+                        "https://admin.cargocamp.ru"
+                    ).replace(/\/+$/, "");
+
+                    await sendAdminNotification({
+                        topic: "system",
+                        title: "Удаление аккаунта",
+                        message:
+                            "Поступило новое заявление на удаление аккаунта.\n" +
+                            `ID пользователя: ${userId}`,
+                        buttonText: "Открыть заявления",
+                        buttonUrl:
+                            `${adminUrl}/account-deletion`,
+                    });
+                } catch {
+                    console.error(
+                        "Account deletion notification failed"
+                    );
+                }
+            }
+
             return res
                 .status(result.status)
                 .json({

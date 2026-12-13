@@ -62,7 +62,9 @@ async function createAuthSession(user, scope) {
 
     if (
         (scope === "admin" && user.role !== "admin") ||
-        user.role === "banned"
+        user.role === "banned" ||
+        user.accountDeletionState === "deleting" ||
+        user.accountDeletionState === "deleted"
     ) {
         throw createSessionError("Доступ запрещён", 403);
     }
@@ -144,6 +146,8 @@ async function refreshAuthSession(refreshToken, scope) {
         if (
             !user ||
             user.role === "banned" ||
+            user.accountDeletionState === "deleting" ||
+            user.accountDeletionState === "deleted" ||
             (scope === "admin" && user.role !== "admin")
         ) {
             throw createSessionError(

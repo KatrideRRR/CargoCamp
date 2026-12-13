@@ -3,6 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "dependencies": {
+    "@capacitor-firebase/messaging": "8.3.0",
+    "@capacitor/android": "8.6.2",
+    "@capacitor/app": "8.0.0",
+    "@capacitor/core": "8.6.2",
+    "@capacitor/ios": "8.6.2",
     "@testing-library/dom": "^10.4.0",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.2.0",
@@ -10,6 +15,8 @@
     "ajv": "8.17.1",
     "ajv-keywords": "5.1.0",
     "axios": "^1.7.9",
+    "capacitor-secure-storage-plugin": "0.13.0",
+    "firebase": "12.15.0",
     "jwt-decode": "^4.0.0",
     "react": "^19.0.0",
     "react-datepicker": "^8.1.0",
@@ -32,7 +39,10 @@
     "pretest:e2e": "node ../frontend/scripts/checkE2eIsolation.js admin-panel",
     "pretest:e2e:matrix": "node ../frontend/scripts/checkE2eIsolation.js admin-panel",
     "test:e2e:matrix": "playwright test --grep @release-smoke --project=chromium --project=firefox --project=webkit --workers=1",
-    "test:unit": "node --test tests/*.test.cjs"
+    "test:unit": "node --test tests/*.test.cjs",
+    "build:mobile": "REACT_APP_API_URL=https://api.cargocamp.ru npm run build && cap sync",
+    "open:ios": "cap open ios",
+    "open:android": "cap open android"
   },
   "eslintConfig": {
     "extends": [
@@ -52,6 +62,7 @@
     ]
   },
   "devDependencies": {
+    "@capacitor/cli": "8.6.2",
     "typescript": "4.9.5"
   }
 }

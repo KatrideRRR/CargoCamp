@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "1031767256760",
+    "project_id": "cargocamp-5cd5a",
+    "storage_bucket": "cargocamp-5cd5a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1031767256760:android:116bb8aa34884784c08e4d",
+        "android_client_info": {
+          "package_name": "ru.cargocamp.admin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAcbrOQDT09uVokMH6rz4zJ-O9_hPKeNM4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1031767256760:android:78c3981c44992e40c08e4d",
+        "android_client_info": {
+          "package_name": "ru.cargocamp.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAcbrOQDT09uVokMH6rz4zJ-O9_hPKeNM4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

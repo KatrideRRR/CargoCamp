@@ -34,7 +34,7 @@ module.exports = (sequelize) => {
             },
             phone: {
                 type: DataTypes.STRING,
-                allowNull: false,
+                allowNull: true,
                 unique: true,
                 validate: {
                     notEmpty: true,
@@ -61,6 +61,21 @@ module.exports = (sequelize) => {
             role: {
                 type: DataTypes.ENUM('user', 'admin', 'banned'),
                 defaultValue: 'user' // по умолчанию обычный пользователь
+            },
+            accountDeletionState: {
+                type: DataTypes.ENUM(
+                    "active",
+                    "deleting",
+                    "deleted"
+                ),
+                allowNull: false,
+                defaultValue: "active",
+                field: "account_deletion_state",
+            },
+            accountDeletedAt: {
+                type: DataTypes.DATE,
+                allowNull: true,
+                field: "account_deleted_at",
             },
             cardLastFour: {
                 type: DataTypes.STRING(4),

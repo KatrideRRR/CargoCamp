@@ -1,3 +1,4 @@
+import { getAdminAccessToken } from "../utils/adminSession";
 
 import React, {
     useEffect,
@@ -59,7 +60,7 @@ const AdminSupportPage = () => {
     const adminId = useMemo(() => {
         try {
             const token =
-                localStorage.getItem("authToken");
+                getAdminAccessToken();
 
             return jwtDecode(token)?.id || "unknown";
         } catch {

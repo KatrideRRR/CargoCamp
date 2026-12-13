@@ -1,3 +1,4 @@
+import { getAdminAccessToken } from "../utils/adminSession";
 import React, { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import axios from "axios";
@@ -12,7 +13,7 @@ function UserComplaintsPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
-    const token = localStorage.getItem("authToken");
+    const token = getAdminAccessToken();
 
     useEffect(() => {
         axios

@@ -14,6 +14,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 async function createTestServer({
                                     failingSaveIds = [],
+                                    beforeUpdate = null,
                                 } = {}) {
     const now = Date.now();
 
@@ -83,6 +84,10 @@ async function createTestServer({
         ],
     ]);
 
+    for (const user of users.values()) {
+        user.accountDeletionState = "active";
+    }
+
     const writes = [];
     const failingIds = new Set(
         failingSaveIds.map(Number)
@@ -126,6 +131,54 @@ async function createTestServer({
                     });
                 },
             };
+        },
+
+        async update(values, { where }) {
+            const id = Number(where.id);
+
+            if (beforeUpdate) {
+                await beforeUpdate(
+                    users.get(id)
+                );
+            }
+
+            const stored = users.get(id);
+
+            if (!stored) {
+                return [0];
+            }
+
+            for (const [key, value] of
+                Object.entries(where)
+            ) {
+                if (stored[key] !== value) {
+                    return [0];
+                }
+            }
+
+            if (failingIds.has(id)) {
+                throw new Error(
+                    "PRIVATE_DATABASE_ERROR_TEST_ONLY"
+                );
+            }
+
+            const updated = {
+                ...stored,
+                ...values,
+            };
+
+            users.set(id, updated);
+
+            writes.push({
+                id,
+                role: updated.role,
+                subscription_type:
+                    updated.subscription_type,
+                subscription_expires_at:
+                    updated.subscription_expires_at,
+            });
+
+            return [1];
         },
 
         async findAll() {
@@ -874,4 +927,75 @@ test("HTTP admin: ошибка снятия Premium не меняет подпи
             failingSaveIds: [5],
         }
     );
+});
+
+test("HTTP admin: deleting account cannot be unblocked", async () => {
+    await withServer(async api => {
+        api.setUser(4, {
+            accountDeletionState: "deleting",
+        });
+
+        const result = await api.request(
+            "PUT",
+            "/api/admin/users/4/unblock"
+        );
+
+        assert.equal(result.status, 409);
+        assert.equal(api.getUser(4).role, "banned");
+        assert.equal(api.writes.length, 0);
+    });
+});
+
+test("HTTP admin: deleted account cannot become administrator", async () => {
+    await withServer(async api => {
+        api.setUser(3, {
+            accountDeletionState: "deleted",
+        });
+
+        const result = await api.request(
+            "PUT",
+            "/api/admin/users/3/role",
+            { role: "admin" }
+        );
+
+        assert.equal(result.status, 409);
+        assert.equal(api.getUser(3).role, "user");
+        assert.equal(api.writes.length, 0);
+    });
+});
+
+test("HTTP admin: concurrent deletion prevents role assignment", async () => {
+    await withServer(async api => {
+        const result = await api.request(
+            "PUT",
+            "/api/admin/users/3/role",
+            { role: "admin" }
+        );
+
+        assert.equal(result.status, 409);
+        assert.equal(api.getUser(3).role, "user");
+        assert.equal(api.writes.length, 0);
+    }, {
+        beforeUpdate(user) {
+            user.accountDeletionState = "deleting";
+        },
+    });
+});
+
+test("HTTP admin: concurrent role change prevents stale update", async () => {
+    await withServer(async api => {
+        const result = await api.request(
+            "PUT",
+            "/api/admin/users/3/role",
+            { role: "admin" }
+        );
+
+        assert.equal(result.status, 409);
+        assert.equal(api.getUser(3).role, "banned");
+        assert.equal(api.writes.length, 0);
+    }, {
+        beforeUpdate(user) {
+            user.role = "banned";
+        },
+    });
 });

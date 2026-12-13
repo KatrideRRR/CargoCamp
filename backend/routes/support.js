@@ -67,7 +67,7 @@ router.post("/messages", authenticateToken, async (req, res) => {
          * Повторная отправка:
          * запись уже существует.
          *
-         * Не повторяем Telegram-уведомление,
+         * Не повторяем административное уведомление,
          * журнал действий и Socket.IO-события.
          */
         if (!result.created) {

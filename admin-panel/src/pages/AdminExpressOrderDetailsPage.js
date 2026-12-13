@@ -1,3 +1,4 @@
+import { getAdminAccessToken } from "../utils/adminSession";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
@@ -9,7 +10,7 @@ const apiUrl = process.env.REACT_APP_API_URL;
 function AdminExpressOrderDetailsPage() {
     const { id } = useParams();
     const navigate = useNavigate();
-    const token = localStorage.getItem("authToken");
+    const token = getAdminAccessToken();
 
     const [order, setOrder] = useState(null);
     const [logs, setLogs] = useState([]);

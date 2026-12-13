@@ -1,4 +1,3 @@
-const axios = require("axios");
 
 const {
     redactSensitiveText,
@@ -20,6 +19,7 @@ const ALLOWED_TOPICS = new Set([
     "vehicles",
     "payments",
     "system",
+    "account_deletion",
 ]);
 
 function cleanValue(value) {
@@ -46,96 +46,57 @@ function sanitizeMessage(value) {
 
 
 async function sendAdminNotification({
-                                         topic,
-                                         title,
-                                         message,
-                                         buttonText,
-                                         buttonUrl,
-                                     }) {
-    try {
-        // Читаем настройки в момент отправки.
-        // Это исключает проблему раннего импорта.
-        const notifyUrl =
-            process.env.CARGOCAMP_NOTIFY_URL ||
-            "https://notify.cargocamp.ru/notify";
-
-        const notifySecret =
-            process.env.CARGOCAMP_NOTIFY_SECRET;
-
-        if (!notifySecret) {
-            console.error(
-                "[adminNotification] CARGOCAMP_NOTIFY_SECRET is not configured"
-            );
-
-            return {
-                success: false,
-                skipped: true,
-            };
-        }
-
-        if (!ALLOWED_TOPICS.has(topic)) {
-            console.error(
-                "[adminNotification] Unknown topic"
-            );
-
-            return {
-                success: false,
-                skipped: true,
-            };
-        }
-
-        const response = await axios.post(
-            notifyUrl,
-            {
-                topic,
-
-                title: sanitizeMessage(title),
-                message: sanitizeMessage(message),
-
-
-                ...(buttonText && buttonUrl
-                    ? {
-
-                        buttonText:
-                            sanitizeMessage(buttonText),
-
-
-                        buttonUrl:
-                            cleanValue(buttonUrl),
-                    }
-                    : {}),
-            },
-            {
-                headers: {
-                    Authorization:
-                        `Bearer ${notifySecret}`,
-
-                    "Content-Type":
-                        "application/json",
-                },
-
-                timeout: 8000,
-            }
-        );
-
-        return {
-            success: true,
-            data: response.data,
-        };
-
-    } catch (error) {
-        // Не выводим Axios config, headers
-        // и тело запроса с секретами.
+    topic,
+    title,
+    message,
+    buttonText,
+    buttonUrl,
+    severity = "info",
+}) {
+    if (!ALLOWED_TOPICS.has(topic)) {
         console.error(
-            "[adminNotification] send failed:",
-            error?.code ||
-            error?.response?.status ||
-            "NOTIFY_UNAVAILABLE"
+            "[AdminNotifications] Unknown topic"
         );
 
         return {
             success: false,
-            errorCode: "NOTIFY_UNAVAILABLE",
+            skipped: true,
+        };
+    }
+
+    try {
+        const {
+            persistAdminNotification,
+        } = require(
+            "./adminNotificationDeliveryService"
+        );
+
+        const result =
+            await persistAdminNotification({
+                topic,
+                title: sanitizeMessage(title),
+                message: sanitizeMessage(message),
+                buttonUrl,
+                severity,
+            });
+
+        return {
+            success: true,
+            notificationId: result.notificationId,
+        };
+
+    } catch (error) {
+        console.error(
+            "[AdminNotifications] persistence failed:",
+            error?.code ||
+            error?.name ||
+            "UNKNOWN_ERROR"
+        );
+
+        return {
+            success: false,
+            errorCode:
+                "ADMIN_NOTIFICATION_STORAGE_FAILED",
         };
     }
 }

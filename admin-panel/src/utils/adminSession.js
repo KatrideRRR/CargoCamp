@@ -1,3 +1,11 @@
+import {
+    isNativeAdmin,
+    getNativeAccessToken,
+    refreshNativeAdminSession,
+    clearNativeAdminSession,
+    logoutNativeAdmin,
+} from "./nativeAdminSession";
+
 import axios from "axios";
 import { jwtDecode } from "jwt-decode";
 
@@ -6,6 +14,12 @@ const apiUrl =
     "http://localhost:3001";
 
 let refreshPromise = null;
+
+export function getAdminAccessToken() {
+    return isNativeAdmin
+        ? getNativeAccessToken()
+        : localStorage.getItem("authToken");
+}
 
 export function clearAdminSession() {
     [
@@ -42,7 +56,7 @@ export function clearAdminSession() {
 export function isAdminTokenValid(
     minimumRemainingMs = 0
 ) {
-    const token = localStorage.getItem("authToken");
+    const token = getAdminAccessToken();
 
     if (!token) return false;
 
@@ -61,6 +75,10 @@ export function isAdminTokenValid(
 }
 
 export async function refreshAdminSession() {
+    if (isNativeAdmin) {
+        return refreshNativeAdminSession();
+    }
+
     // Несколько параллельных запросов используют
     // одно обновление сессии.
     if (refreshPromise) {
@@ -104,11 +122,22 @@ export async function refreshAdminSession() {
     return refreshPromise;
 }
 
-export function redirectToAdminLogin(reason = "expired") {
+export async function redirectToAdminLogin(reason = "expired") {
     const loginReason =
         reason === "access_revoked"
             ? "access_revoked"
             : "expired";
+
+    if (isNativeAdmin) {
+        try {
+            await clearNativeAdminSession();
+        } catch {
+            window.alert(
+                "Не удалось очистить защищённую сессию. Повторите выход."
+            );
+            return;
+        }
+    }
 
     clearAdminSession();
 
@@ -120,6 +149,41 @@ export function redirectToAdminLogin(reason = "expired") {
 }
 
 export async function logoutAdminSession() {
+    if (isNativeAdmin) {
+        try {
+            const {
+                unregisterAdminPush,
+            } = await import("./adminPushNotifications");
+
+            try {
+                await unregisterAdminPush();
+            } catch {
+                console.warn(
+                    "Administrative push cleanup incomplete"
+                );
+            }
+
+            const { serverRevoked } =
+                await logoutNativeAdmin();
+
+            clearAdminSession();
+
+            if (!serverRevoked) {
+                console.warn(
+                    "Administrative session ended locally; server revocation unconfirmed"
+                );
+            }
+
+            window.location.replace("/login");
+        } catch {
+            window.alert(
+                "Не удалось завершить сессию. Проверьте интернет и повторите выход."
+            );
+        }
+
+        return;
+    }
+
     try {
         await axios.post(
             `${apiUrl}/api/admin/session/logout`,

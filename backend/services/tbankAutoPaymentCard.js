@@ -5,6 +5,8 @@ const { User, sequelize } = require("../models");
 function hasTbankAutoPaymentCard(user, expectedSelection) {
     const available = Boolean(
         user &&
+        user.accountDeletionState !== "deleting" &&
+        user.accountDeletionState !== "deleted" &&
         user.autoCommissionProvider === "tbank" &&
         user.tbankCardId &&
         user.tbankRebillId

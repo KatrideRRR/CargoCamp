@@ -1,3 +1,4 @@
+import { getAdminAccessToken } from "./utils/adminSession";
 import { io } from "socket.io-client";
 
 import {
@@ -22,9 +23,7 @@ export const socket = io(apiUrl, {
     auth: (callback) => {
         const getToken = async () => {
             if (isAdminTokenValid(60 * 1000)) {
-                return localStorage.getItem(
-                    "authToken"
-                );
+                return getAdminAccessToken();
             }
 
             return refreshAdminSession();
@@ -48,7 +47,7 @@ export const socket = io(apiUrl, {
 socket.on("disconnect", (reason) => {
     if (reason === "io server disconnect") {
         const token =
-            localStorage.getItem("authToken");
+            getAdminAccessToken();
 
         if (token) {
             socket.connect();

@@ -396,7 +396,10 @@ app.use("/api/category", categoryRouter);
 app.use("/api/identity", identityRoutes);
 app.use("/api/admin/identity", adminIdentityRoutes);
 app.use("/api/admin/pep", adminPepRoutes);
+app.use("/api/admin/mobile/session", require("./routes/adminMobileSession"));
+app.use("/api/admin/notifications", require("./routes/adminNotifications"));
 app.use("/api/admin", adminRoutes);
+app.use("/api/admin/account-deletion", require("./routes/adminAccountDeletion"));
 app.use("/api/payments/guarantee", guaranteeQuoteRoutes);
 app.use("/api/payments", payments);
 app.use("/api/express", expressOrdersRoutes);
@@ -686,7 +689,30 @@ const rejectedChargeTimer = setInterval(
 
 rejectedChargeTimer.unref();
 
+const {
+    recoverAdminNotificationDeliveries,
+} = require("./services/adminNotificationDeliveryService");
+
+function runAdminNotificationRecovery() {
+    void recoverAdminNotificationDeliveries()
+        .catch(error => {
+            console.error(
+                "[AdminNotifications] delivery worker failed:",
+                error?.code || error?.name || "Error"
+            );
+        });
+}
+
+const adminNotificationTimer = setInterval(
+    runAdminNotificationRecovery,
+    15000
+);
+
+adminNotificationTimer.unref();
+
 server.listen(PORT, "0.0.0.0", () => {
+    runAdminNotificationRecovery();
+
     void runRejectedChargeRecovery();
 
     void runPaymentEmailRecovery();
