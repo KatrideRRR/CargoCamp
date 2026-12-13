@@ -109,8 +109,7 @@ async function inspectAccountDocumentRetention({
         documents,
         requiresReview:
             summary.retentionUndefined > 0 ||
-            summary.retentionExpired > 0 ||
-            summary.signatureEvidence > 0,
+            summary.retentionExpired > 0,
     };
 }
 
