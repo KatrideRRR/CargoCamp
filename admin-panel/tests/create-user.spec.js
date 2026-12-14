@@ -65,6 +65,10 @@ async function setupMocks(page, options = {}) {
     );
 
     await page.route("**/api/admin/create-user", async (route) => {
+        if (route.request().method() !== "POST") {
+            return route.fallback();
+        }
+
         onCreate?.({
             body: route.request().postDataJSON(),
             headers: route.request().headers(),
@@ -112,14 +116,14 @@ async function openCreateUserPage(page, options = {}) {
 
 async function fillCreateUserForm(page, data = {}) {
     const {
-        username = "Аким",
-        phone = "+79781234567",
+        username = "Тестовый пользователь",
+        phone = "+70000000001",
         password = "test-password-123",
     } = data;
 
     await page.getByLabel("Имя").fill(username);
     await page.getByLabel("Номер телефона").fill(phone);
-    await page.getByLabel("Пароль").fill(password);
+    await page.getByLabel("Пароль", { exact: true }).fill(password);
 }
 
 test.describe("CreateUserPage", () => {
@@ -127,12 +131,12 @@ test.describe("CreateUserPage", () => {
         await openCreateUserPage(page);
 
         await expect(page.getByRole("heading", {
-            name: "Создать нового пользователя",
+            name: "Новый пользователь", exact: true,
         })).toBeVisible();
 
         await expect(page.getByLabel("Имя")).toBeVisible();
         await expect(page.getByLabel("Номер телефона")).toBeVisible();
-        await expect(page.getByLabel("Пароль")).toBeVisible();
+        await expect(page.getByLabel("Пароль", { exact: true })).toBeVisible();
 
         await expect(page.getByPlaceholder("Введите имя")).toBeVisible();
         await expect(page.getByPlaceholder("+7XXXXXXXXXX")).toBeVisible();
@@ -154,7 +158,7 @@ test.describe("CreateUserPage", () => {
 
         await expect(page.getByLabel("Имя")).toHaveValue("Иван");
         await expect(page.getByLabel("Номер телефона")).toHaveValue("+79990001122");
-        await expect(page.getByLabel("Пароль")).toHaveValue("secret123");
+        await expect(page.getByLabel("Пароль", { exact: true })).toHaveValue("secret123");
     });
 
     test("браузерная required-валидация не отправляет пустую форму", async ({ page }) => {
@@ -224,6 +228,28 @@ test.describe("CreateUserPage", () => {
                 })
             ).toBeDisabled();
 
+            for (const label of [
+                "Имя",
+                "Номер телефона",
+                "Пароль",
+            ]) {
+                await expect(
+                    page.getByLabel(label, { exact: true })
+                ).toBeDisabled();
+            }
+
+            for (const name of [
+                "К пользователям",
+                "Отмена",
+            ]) {
+                await expect(
+                    page.getByRole("button", {
+                        name,
+                        exact: true,
+                    })
+                ).toBeDisabled();
+            }
+
             // Искусственно вызываем ещё одно событие submit.
             // Это проверяет не только disabled, но и защиту в обработчике.
             await page.locator(
@@ -265,8 +291,8 @@ test.describe("CreateUserPage", () => {
         });
 
         await fillCreateUserForm(page, {
-            username: "Аким",
-            phone: "+79781234567",
+            username: "Тестовый пользователь",
+            phone: "+70000000001",
             password: "qwerty123",
         });
 
@@ -290,8 +316,8 @@ test.describe("CreateUserPage", () => {
             .toEqual(
                 expect.objectContaining({
                     body: {
-                        username: "Аким",
-                        phone: "+79781234567",
+                        username: "Тестовый пользователь",
+                        phone: "+70000000001",
                         password: "qwerty123",
                     },
                     headers: expect.objectContaining({
@@ -339,18 +365,40 @@ test.describe("CreateUserPage", () => {
         );
     });
 
-    test("после ошибки можно исправить данные и создать пользователя", async ({ page }) => {
-        let attempt = 0;
 
-        await openCreateUserPage(page, {
-            onCreate: () => {
-                attempt += 1;
-            },
-            status: 400,
-            body: {
-                message: "Ошибка первого запроса",
-            },
-        });
+    test("после ошибки можно исправить данные и создать пользователя", async ({ page }) => {
+        await openCreateUserPage(page);
+
+        const requests = [];
+
+        await page.route(
+            "**/api/admin/create-user",
+            async route => {
+                if (route.request().method() !== "POST") {
+                    return route.fallback();
+                }
+
+                requests.push(
+                    route.request().postDataJSON()
+                );
+
+                if (requests.length === 1) {
+                    return route.fulfill({
+                        status: 400,
+                        json: {
+                            message: "Ошибка первого запроса",
+                        },
+                    });
+                }
+
+                return route.fulfill({
+                    status: 200,
+                    json: {
+                        message: "Пользователь успешно создан",
+                    },
+                });
+            }
+        );
 
         await fillCreateUserForm(page, {
             username: "Первый",
@@ -360,9 +408,150 @@ test.describe("CreateUserPage", () => {
 
         await page.getByRole("button", {
             name: "Создать пользователя",
+            exact: true,
         }).click();
 
-        await expect(page.locator(".error-message")).toHaveText("Ошибка первого запроса");
-        await expect.poll(() => attempt).toBe(1);
+        await expect(
+            page.locator(".error-message")
+        ).toHaveText("Ошибка первого запроса");
+
+        expect(requests).toHaveLength(1);
+
+        await fillCreateUserForm(page, {
+            username: "Исправленный пользователь",
+            phone: "+70000000002",
+            password: "synthetic-password-123",
+        });
+
+        page.once("dialog", async dialog => {
+            await dialog.accept();
+        });
+
+        await page.getByRole("button", {
+            name: "Создать пользователя",
+            exact: true,
+        }).click();
+
+        await expect(page).toHaveURL(
+            `${FRONT_URL}/users`
+        );
+
+        expect(requests).toHaveLength(2);
+
+        expect(requests[1]).toEqual({
+            username: "Исправленный пользователь",
+            phone: "+70000000002",
+            password: "synthetic-password-123",
+        });
     });
+});
+
+test("Create user: password visibility toggle", async ({ page }) => {
+    await openCreateUserPage(page);
+
+    const password = page.getByLabel(
+        "Пароль",
+        { exact: true }
+    );
+
+    await password.fill("synthetic-password");
+
+    await expect(password).toHaveAttribute(
+        "type", "password"
+    );
+
+    await page.getByRole("button", {
+        name: "Показать пароль",
+        exact: true,
+    }).click();
+
+    await expect(password).toHaveAttribute(
+        "type", "text"
+    );
+
+    await expect(password).toHaveValue(
+        "synthetic-password"
+    );
+
+    await page.getByRole("button", {
+        name: "Скрыть пароль",
+        exact: true,
+    }).click();
+
+    await expect(password).toHaveAttribute(
+        "type", "password"
+    );
+
+    await expect(password).toHaveValue(
+        "synthetic-password"
+    );
+});
+
+for (const name of ["К пользователям", "Отмена"]) {
+    test(`Create user: ${name} without submission`, async ({ page }) => {
+        let requests = 0;
+
+        await openCreateUserPage(page, {
+            onCreate: () => requests++,
+        });
+
+        await fillCreateUserForm(page);
+
+        await page.getByRole("button", {
+            name,
+            exact: true,
+        }).click();
+
+        await expect(page).toHaveURL(
+            `${FRONT_URL}/users`
+        );
+
+        expect(requests).toBe(0);
+    });
+}
+
+test("Create user: mobile form fits viewport", async ({ page }) => {
+    await page.setViewportSize({
+        width: 390,
+        height: 844,
+    });
+
+    await openCreateUserPage(page);
+
+    await expect(
+        page.getByRole("heading", {
+            name: "Новый пользователь",
+            exact: true,
+        })
+    ).toBeVisible();
+
+    await expect(
+        page.getByLabel("Имя", { exact: true })
+    ).toBeVisible();
+
+    await expect(
+        page.getByLabel("Номер телефона")
+    ).toHaveAttribute("type", "tel");
+
+    await expect(
+        page.getByLabel("Номер телефона")
+    ).toHaveAttribute("inputmode", "tel");
+
+    await expect(
+        page.getByLabel("Пароль", { exact: true })
+    ).toHaveAttribute("autocomplete", "new-password");
+
+    await expect(
+        page.getByRole("button", {
+            name: "Создать пользователя",
+            exact: true,
+        })
+    ).toBeVisible();
+
+    const overflow = await page.evaluate(() =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth
+    );
+
+    expect(overflow).toBeLessThanOrEqual(2);
 });

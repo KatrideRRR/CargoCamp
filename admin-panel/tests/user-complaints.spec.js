@@ -1,236 +1,380 @@
 import { test, expect } from "./fixtures/safeTest";
-import { setAdminAuth, ADMIN_TEST_TOKEN } from "./utils/adminTestAuth";
 
-const FRONT_URL = "http://localhost:3001";
+import {
+    setAdminAuth,
+    ADMIN_TEST_TOKEN,
+} from "./utils/adminTestAuth";
 
-// Если route в App.js другой — поменяй только это:
-const COMPLAINTS_PATH = "/users/123/complaints";
+import {
+    mockOrderDetailsNavigation,
+    mockExpressOrderDetailsNavigation,
+    mockUsersNavigation,
+} from "./utils/mockAdminNavigation";
 
-const complaintsResponse = {
-    username: "Аким",
-    complaints: [
-        {
-            date: "2026-07-01T10:00:00.000Z",
-            complaintText: "Пользователь не вышел на связь",
-        },
-        {
-            date: "2026-07-02T11:00:00.000Z",
-            complaintText: "Некорректное поведение",
-        },
-    ],
+const PATH = "/users/123/complaints";
+
+const USER = {
+    id: 123,
+    username: "Тестовый пользователь",
+    rating: "4.1",
 };
 
+const REVIEWS = [
+    {
+        id: 1,
+        orderId: 101,
+        orderType: "regular",
+        fromUserId: 20,
+        rating: 5,
+        text: "Отличная работа",
+        createdAt: "2026-07-02T10:00:00Z",
+    },
+    {
+        id: 2,
+        orderId: 901,
+        orderType: "express",
+        fromUserId: 30,
+        rating: 3,
+        text: "Доставка задержалась",
+        createdAt: "2026-07-01T10:00:00Z",
+    },
+];
 
-async function setupMocks(page, options = {}) {
-    const {
-        status = 200,
-        body = complaintsResponse,
-        delayMs = 0,
-        onFetch,
-    } = options;
-
-    page.on("pageerror", (error) => {
-        console.log("[PAGE ERROR]", error.message);
-    });
-
-    page.on("console", (msg) => {
-        const text = msg.text();
-
-        if (
-            text.includes("Ошибка") ||
-            text.includes("error") ||
-            text.includes("React")
-        ) {
-            console.log(`[BROWSER ${msg.type()}]`, text);
-        }
-    });
-
-    await page.route("**/api/admin/users/123/complaints", async (route) => {
-        onFetch?.({
-            url: route.request().url(),
-            headers: route.request().headers(),
-        });
-
-        if (delayMs > 0) {
-            await new Promise((resolve) => setTimeout(resolve, delayMs));
-        }
-
-        await route.fulfill({
-            status,
-            contentType: "application/json",
-            body: JSON.stringify(body),
-        });
-    });
-}
-
-async function openComplaintsPage(page, options = {}) {
+async function setup(page, options = {}) {
     await setAdminAuth(page);
-    await setupMocks(page, options);
 
-    await page.goto(`${FRONT_URL}${COMPLAINTS_PATH}`);
-    await page.waitForLoadState("domcontentloaded");
+    const requests = [];
 
-    if (page.url().includes("/login")) {
-        await page.screenshot({
-            path: "user-complaints-redirected-to-login.png",
-            fullPage: true,
-        });
+    await page.route(
+        "**/api/admin/users/123/reviews",
+        async route => {
+            if (route.request().method() !== "GET") {
+                return route.fallback();
+            }
 
-        throw new Error("UserComplaintsPage редиректит на /login. Проверь PrivateRoute.");
-    }
+            requests.push({
+                method: route.request().method(),
+                authorization:
+                    route.request().headers().authorization,
+            });
 
-    if (!(await page.locator(".complaints-container").count())) {
-        await page.screenshot({
-            path: "user-complaints-wrong-route.png",
-            fullPage: true,
-        });
+            if (options.delay) {
+                await new Promise(resolve =>
+                    setTimeout(resolve, options.delay)
+                );
+            }
 
-        throw new Error(
-            `UserComplaintsPage не найдена. Текущий URL: ${page.url()}. Проверь COMPLAINTS_PATH в тесте.`
-        );
-    }
-
-    await expect(page.locator(".complaints-container")).toBeVisible({
-        timeout: 15000,
-    });
-}
-
-function rows(page) {
-    return page.locator(".complaints-table tbody tr");
-}
-
-test.describe("UserComplaintsPage", () => {
-    test("отображает заголовок с username и userId", async ({ page }) => {
-        await openComplaintsPage(page);
-
-        await expect(page.getByRole("heading", {
-            name: "Жалобы на Аким #123",
-        })).toBeVisible();
-    });
-
-    test("запрашивает жалобы пользователя с authToken", async ({ page }) => {
-        let requestData = null;
-
-        await openComplaintsPage(page, {
-            onFetch: (data) => {
-                requestData = data;
-            },
-        });
-
-        await expect
-            .poll(() => requestData, {
-                timeout: 10000,
-            })
-            .toEqual(
-                expect.objectContaining({
-                    url: expect.stringContaining("/api/admin/users/123/complaints"),
-                    headers: expect.objectContaining({
-                        authorization: `Bearer ${ADMIN_TEST_TOKEN}`,
-                    }),
-                })
-            );
-    });
-
-    test("отображает таблицу жалоб", async ({ page }) => {
-        await openComplaintsPage(page);
-
-        await expect(page.locator(".complaints-table-wrapper")).toBeVisible();
-        await expect(page.locator(".complaints-table")).toBeVisible();
-
-        await expect(page.locator("thead")).toContainText("Дата");
-        await expect(page.locator("thead")).toContainText("Текст жалобы");
-
-        await expect(rows(page)).toHaveCount(2);
-
-        await expect(rows(page).nth(0)).toContainText("Пользователь не вышел на связь");
-        await expect(rows(page).nth(1)).toContainText("Некорректное поведение");
-    });
-
-    test("если username пустой, показывает fallback в заголовке", async ({ page }) => {
-        await openComplaintsPage(page, {
-            body: {
-                username: "",
-                complaints: complaintsResponse.complaints,
-            },
-        });
-
-        await expect(page.getByRole("heading", {
-            name: "Жалобы на пользователя #123",
-        })).toBeVisible();
-    });
-
-    test("если жалоб нет, показывает empty state", async ({ page }) => {
-        await openComplaintsPage(page, {
-            body: {
-                username: "Аким",
-                complaints: [],
-            },
-        });
-
-        await expect(page.locator(".complaints-table")).not.toBeVisible();
-        await expect(page.locator(".empty-state")).toBeVisible();
-        await expect(page.getByText("На этого пользователя нет жалоб.")).toBeVisible();
-    });
-
-    test("если complaints не пришли, показывает empty state", async ({ page }) => {
-        await openComplaintsPage(page, {
-            body: {
-                username: "Аким",
-            },
-        });
-
-        await expect(page.locator(".complaints-table")).not.toBeVisible();
-        await expect(page.getByText("На этого пользователя нет жалоб.")).toBeVisible();
-    });
-
-    test("если дата или текст жалобы пустые, показывает прочерки", async ({ page }) => {
-        await openComplaintsPage(page, {
-            body: {
-                username: "Аким",
-                complaints: [
-                    {
-                        date: null,
-                        complaintText: "",
-                    },
-                ],
-            },
-        });
-
-        await expect(rows(page)).toHaveCount(1);
-        await expect(rows(page).first()).toContainText("—");
-    });
-
-    test("если загрузка жалоб упала, показывает ошибку", async ({ page }) => {
-        await openComplaintsPage(page, {
-            status: 500,
-            body: {
-                message: "Ошибка",
-            },
-        });
-
-        await expect(page.getByRole("heading", {
-            name: "Жалобы пользователя #123",
-        })).toBeVisible();
-
-        await expect(page.locator(".complaints-message.error")).toHaveText(
-            "Не удалось загрузить жалобы"
-        );
-    });
-
-    test("показывает loading state", async ({ page }) => {
-        await setAdminAuth(page);
-        await setupMocks(page, {
-            delayMs: 1000,
-        });
-
-        await page.goto(`${FRONT_URL}${COMPLAINTS_PATH}`);
-        await page.waitForLoadState("domcontentloaded");
-
-        if (page.url().includes("/login")) {
-            throw new Error("UserComplaintsPage редиректит на /login");
+            await route.fulfill({
+                status: options.status ?? 200,
+                json: options.body ?? {
+                    success: true,
+                    user: USER,
+                    reviews: REVIEWS,
+                },
+            });
         }
+    );
 
-        await expect(page.locator(".complaints-container")).toBeVisible();
-        await expect(page.locator(".complaints-message")).toHaveText("Загрузка...");
+    await page.goto(PATH);
+
+    await expect(page.getByRole("heading", {
+        name: "Отзывы",
+        exact: true,
+    })).toBeVisible();
+
+    return requests;
+}
+
+function reviews(page) {
+    return page.locator("article.aua-card");
+}
+
+test("отображает пользователя и рейтинг", async ({ page }) => {
+    await setup(page);
+
+    await expect(page.getByRole("heading", {
+        name: "Тестовый пользователь",
+    })).toBeVisible();
+
+    await expect(page.getByText("ID: 123", {
+        exact: true,
+    })).toBeVisible();
+
+    await expect(page.locator(".aua-rating"))
+        .toHaveText("4.1");
+
+    await expect(page.getByText("Всего отзывов: 2"))
+        .toBeVisible();
+});
+
+test("запрашивает реальные отзывы с административным токеном", async ({ page }) => {
+    const requests = await setup(page);
+
+    await expect(reviews(page)).toHaveCount(2);
+
+    expect(requests.length).toBeGreaterThan(0);
+
+    for (const request of requests) {
+        expect(request).toEqual({
+            method: "GET",
+            authorization: `Bearer ${ADMIN_TEST_TOKEN}`,
+        });
+    }
+});
+
+test("отображает отзывы обычных и экспресс-заказов", async ({ page }) => {
+    await setup(page);
+
+    await expect(reviews(page)).toHaveCount(2);
+
+    const first = reviews(page).nth(0);
+    const second = reviews(page).nth(1);
+
+    await expect(first).toContainText("Заказ №101");
+    await expect(first).toContainText("Отличная работа");
+    await expect(first).toContainText("5/5");
+
+    await expect(second).toContainText("Экспресс-заказ №901");
+    await expect(second).toContainText("Доставка задержалась");
+    await expect(second).toContainText("3/5");
+
+    await expect(first.locator(".aua-stars"))
+        .toHaveAttribute("aria-label", "Оценка 5 из 5");
+
+    await expect(second.locator(".aua-stars"))
+        .toHaveAttribute("aria-label", "Оценка 3 из 5");
+});
+
+test("отображает авторов отзывов", async ({ page }) => {
+    await setup(page);
+
+    await expect(reviews(page).nth(0).getByRole("button", {
+        name: "Автор отзыва · ID 20",
+    })).toBeVisible();
+
+    await expect(reviews(page).nth(1).getByRole("button", {
+        name: "Автор отзыва · ID 30",
+    })).toBeVisible();
+});
+
+test("переходит в профиль автора", async ({ page }) => {
+    await setup(page);
+    await mockUsersNavigation(page);
+
+    for (const userId of [20, 123]) {
+        await page.route(
+            `**/api/admin/users/${userId}/profile-summary`,
+            async route => {
+                if (route.request().method() !== "GET") {
+                    return route.fallback();
+                }
+
+                await route.fulfill({
+                    status: 200,
+                    json: {
+                        success: true,
+                        completedOrders: 0,
+                        totalOrders: 0,
+                        completedRegular: 0,
+                        completedExpress: 0,
+                        regularTotal: 0,
+                        expressTotal: 0,
+                        reviewsCount: 0,
+                    },
+                });
+            }
+        );
+    }
+
+
+    await page.getByRole("button", {
+        name: "Автор отзыва · ID 20",
+    }).click();
+
+    await expect(page).toHaveURL(
+        "http://localhost:3001/users?id=20"
+    );
+});
+
+test("возвращается в профиль пользователя", async ({ page }) => {
+    await setup(page);
+    await mockUsersNavigation(page);
+
+    for (const userId of [20, 123]) {
+        await page.route(
+            `**/api/admin/users/${userId}/profile-summary`,
+            async route => {
+                if (route.request().method() !== "GET") {
+                    return route.fallback();
+                }
+
+                await route.fulfill({
+                    status: 200,
+                    json: {
+                        success: true,
+                        completedOrders: 0,
+                        totalOrders: 0,
+                        completedRegular: 0,
+                        completedExpress: 0,
+                        regularTotal: 0,
+                        expressTotal: 0,
+                        reviewsCount: 0,
+                    },
+                });
+            }
+        );
+    }
+
+
+    await page.getByRole("button", {
+        name: "К пользователю",
+        exact: true,
+    }).click();
+
+    await expect(page).toHaveURL(
+        "http://localhost:3001/users?id=123"
+    );
+});
+
+test("открывает обычный заказ из отзыва", async ({ page }) => {
+    await setup(page);
+    await mockOrderDetailsNavigation(page, 101);
+
+    await reviews(page).nth(0).getByRole("button", {
+        name: "Открыть заказ",
+    }).click();
+
+    await expect(page).toHaveURL(
+        "http://localhost:3001/orders/101"
+    );
+
+    await expect(page.getByRole("heading", {
+        name: "Детали заказа #101",
+    })).toBeVisible();
+});
+
+test("открывает экспресс-заказ из отзыва", async ({ page }) => {
+    await setup(page);
+    await mockExpressOrderDetailsNavigation(page, 901);
+
+    await reviews(page).nth(1).getByRole("button", {
+        name: "Открыть заказ",
+    }).click();
+
+    await expect(page).toHaveURL(
+        "http://localhost:3001/express-orders/901"
+    );
+
+    await expect(page.getByRole("heading", {
+        name: "Детали экспресс-заказа #901",
+    })).toBeVisible();
+});
+
+test("показывает отсутствие имени и рейтинга", async ({ page }) => {
+    await setup(page, {
+        body: {
+            user: {
+                id: 123,
+                username: "",
+                rating: null,
+            },
+            reviews: [],
+        },
     });
+
+    await expect(page.getByRole("heading", {
+        name: "Пользователь",
+        exact: true,
+    })).toBeVisible();
+
+    await expect(page.locator(".aua-rating"))
+        .toHaveText("—");
+});
+
+test("показывает отсутствие отзывов", async ({ page }) => {
+    await setup(page, {
+        body: {
+            user: USER,
+            reviews: [],
+        },
+    });
+
+    await expect(page.getByText("Пока нет отзывов"))
+        .toBeVisible();
+
+    await expect(page.getByText("Всего отзывов: 0"))
+        .toBeVisible();
+
+    await expect(reviews(page)).toHaveCount(0);
+});
+
+test("поврежденный ответ не считается отсутствием отзывов", async ({ page }) => {
+    await setup(page, {
+        body: { user: USER },
+    });
+
+    await expect(page.locator(".aua-page").getByRole("alert"))
+        .toHaveText("Не удалось загрузить отзывы");
+
+    await expect(page.getByText("Пока нет отзывов"))
+        .toHaveCount(0);
+});
+
+test("отображает отзыв без текста и даты", async ({ page }) => {
+    await setup(page, {
+        body: {
+            user: USER,
+            reviews: [{
+                ...REVIEWS[0],
+                text: "",
+                createdAt: null,
+            }],
+        },
+    });
+
+    await expect(reviews(page)).toHaveCount(1);
+
+    await expect(reviews(page).first())
+        .toContainText("Без комментария");
+
+    await expect(reviews(page).first())
+        .toContainText("—");
+});
+
+test("отображает ошибку API", async ({ page }) => {
+    await setup(page, {
+        status: 500,
+        body: { message: "Test error" },
+    });
+
+    await expect(page.locator(".aua-page").getByRole("alert"))
+        .toHaveText("Не удалось загрузить отзывы");
+});
+
+test("отображает загрузку отзывов", async ({ page }) => {
+    await setup(page, { delay: 1500 });
+
+    await expect(page.locator(".aua-page").getByRole("status"))
+        .toHaveText("Загрузка...");
+
+    await expect(reviews(page)).toHaveCount(2);
+});
+
+test("отзывы помещаются на мобильном экране", async ({ page }) => {
+    await page.setViewportSize({
+        width: 390,
+        height: 844,
+    });
+
+    await setup(page);
+
+    await expect(reviews(page)).toHaveCount(2);
+
+    const width = await page.evaluate(() => ({
+        actual: document.documentElement.scrollWidth,
+        viewport: window.innerWidth,
+    }));
+
+    expect(width.actual)
+        .toBeLessThanOrEqual(width.viewport + 1);
 });

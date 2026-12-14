@@ -46,7 +46,7 @@ const logsRows = [
     {
         id: 1,
         ts: "2026-07-01T10:00:00.000Z",
-        actionType: "created",
+        actionType: "express_order_create",
         actorRole: "admin",
         actorUserId: 1,
         success: true,
@@ -59,7 +59,7 @@ const logsRows = [
     {
         id: 2,
         ts: "2026-07-01T10:05:00.000Z",
-        actionType: "accepted",
+        actionType: "express_order_accept",
         actorRole: "executor",
         actorUserId: 20,
         success: false,
@@ -173,50 +173,56 @@ test.describe("AdminExpressOrderDetailsPage", () => {
         })).toBeVisible();
 
         await expect(page.getByRole("heading", {
-            name: "Основная информация",
+            name: "Участники",
         })).toBeVisible();
 
-        await expect(page.locator(".express-card").first()).toContainText("Тип");
-        await expect(page.locator(".express-card").first()).toContainText("Такси");
+        await expect(page.locator(".ad-data-layout").first()).toContainText("Такси");
+        await expect(page.locator(".ad-data-layout").first()).toContainText("Такси");
 
-        await expect(page.locator(".express-card").first()).toContainText("Статус");
-        await expect(page.locator(".status-badge")).toHaveText("accepted");
+        await expect(page.locator(".ad-data-layout").first()).toContainText("Принят исполнителем");
+        await expect(page.locator(".status-badge")).toHaveText("Принят исполнителем");
         await expect(page.locator(".status-badge")).toHaveClass(/active/);
 
-        await expect(page.locator(".express-card").first()).toContainText("Заказчик ID");
-        await expect(page.locator(".express-card").first()).toContainText("10");
+        await expect(page.locator(".ad-data-layout").first()).toContainText("Заказчик");
+        await expect(page.locator(".ad-data-layout").first()).toContainText("10");
 
-        await expect(page.locator(".express-card").first()).toContainText("Исполнитель ID");
-        await expect(page.locator(".express-card").first()).toContainText("20");
+        await expect(page.locator(".ad-data-layout").first()).toContainText("Исполнитель");
+        await expect(page.locator(".ad-data-layout").first()).toContainText("20");
 
-        await expect(page.locator(".express-card").first()).toContainText("Перевозка пассажиров");
-        await expect(page.locator(".express-card").first()).toContainText("700 ₽");
-        await expect(page.locator(".express-card").first()).toContainText("Наличные");
-        await expect(page.locator(".express-card").first()).toContainText("active");
+        await expect(page.locator(".ad-data-layout").first()).toContainText("Перевозка пассажиров");
+        await expect(page.locator(".ad-data-layout").first()).toContainText("700 ₽");
+        await expect(page.locator(".ad-data-layout").first()).toContainText("Наличными");
+        await expect(page.locator(".ad-data-layout").first()).toContainText("active");
     });
 
     test("отображает маршрут и координаты", async ({ page }) => {
         await openDetailsPage(page);
 
-        await expect(page.locator(".route-box")).toBeVisible();
+        await page.getByText(
+            "Координаты маршрута",
+            { exact: true }
+        ).click();
 
-        await expect(page.locator(".route-box")).toContainText("A");
-        await expect(page.locator(".route-box")).toContainText("Симферополь, улица Пушкина, 1");
 
-        await expect(page.locator(".route-box")).toContainText("B");
-        await expect(page.locator(".route-box")).toContainText("Симферополь, проспект Кирова, 10");
+        await expect(page.locator(".ad-route")).toBeVisible();
 
-        await expect(page.locator(".express-card").first()).toContainText("Координаты точки A");
-        await expect(page.locator(".express-card").first()).toContainText("44.9521, 34.1024");
+        await expect(page.locator(".ad-route")).toContainText("A");
+        await expect(page.locator(".ad-route")).toContainText("Симферополь, улица Пушкина, 1");
 
-        await expect(page.locator(".express-card").first()).toContainText("Координаты точки B");
-        await expect(page.locator(".express-card").first()).toContainText("44.9489, 34.0987");
+        await expect(page.locator(".ad-route")).toContainText("B");
+        await expect(page.locator(".ad-route")).toContainText("Симферополь, проспект Кирова, 10");
+
+        await expect(page.locator(".ad-data-layout").first()).toContainText("Координаты точки A");
+        await expect(page.locator(".ad-data-layout").first()).toContainText("44.9521, 34.1024");
+
+        await expect(page.locator(".ad-data-layout").first()).toContainText("Координаты точки B");
+        await expect(page.locator(".ad-data-layout").first()).toContainText("44.9489, 34.0987");
     });
 
     test("отображает цены, расстояние и время", async ({ page }) => {
         await openDetailsPage(page);
 
-        const mainCard = page.locator(".express-card").first();
+        const mainCard = page.locator(".ad-data-layout").first();
 
         await expect(mainCard).toContainText("Базовая цена");
         await expect(mainCard).toContainText("150 ₽");
@@ -241,12 +247,12 @@ test.describe("AdminExpressOrderDetailsPage", () => {
             },
         });
 
-        const mainCard = page.locator(".express-card").first();
+        const mainCard = page.locator(".ad-data-layout").first();
 
         await expect(mainCard).toContainText("Курьер");
         await expect(mainCard).toContainText("Гарантия");
 
-        await expect(page.locator(".status-badge")).toHaveText("completed");
+        await expect(page.locator(".status-badge")).toHaveText("Завершён");
         await expect(page.locator(".status-badge")).toHaveClass(/completed/);
     });
 
@@ -258,7 +264,7 @@ test.describe("AdminExpressOrderDetailsPage", () => {
             },
         });
 
-        await expect(page.locator(".status-badge")).toHaveText("cancelled");
+        await expect(page.locator(".status-badge")).toHaveText("Отменён");
         await expect(page.locator(".status-badge")).toHaveClass(/cancelled/);
     });
 
@@ -295,50 +301,69 @@ test.describe("AdminExpressOrderDetailsPage", () => {
             },
         });
 
-        const mainCard = page.locator(".express-card").first();
+        const mainCard = page.locator(".ad-data-layout").first();
 
         await expect(mainCard).toContainText("—");
-        await expect(page.locator(".route-box")).toContainText("—");
+        await expect(page.locator(".ad-route")).toContainText("—");
     });
 
     test("отображает историю действий", async ({ page }) => {
         await openDetailsPage(page);
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Логи", exact: true,
+        }).click();
 
         await expect(page.getByRole("heading", {
             name: "История действий",
         })).toBeVisible();
 
-        await expect(page.locator(".logs-list")).toBeVisible();
-        await expect(page.locator(".log-item")).toHaveCount(2);
+        await expect(page.locator(".aod-readable-list")).toBeVisible();
+        await expect(page.locator(".aod-readable-event")).toHaveCount(2);
 
-        const firstLog = page.locator(".log-item").first();
+        const firstLog = page.locator(".aod-readable-event").first();
 
-        await expect(firstLog).toContainText("created");
-        await expect(firstLog).toContainText("admin #1");
+        await expect(firstLog).toContainText("Экспресс-заказ создан");
+        await expect(firstLog).toContainText("Администратор");
         await expect(firstLog).toContainText("OK");
         await expect(firstLog.locator(".log-status")).toHaveClass(/ok/);
 
-        const secondLog = page.locator(".log-item").nth(1);
+        const secondLog = page.locator(".aod-readable-event").nth(1);
 
-        await expect(secondLog).toContainText("accepted");
-        await expect(secondLog).toContainText("executor #20");
-        await expect(secondLog).toContainText("FAIL");
+        await expect(secondLog).toContainText("Исполнитель принял заказ");
+        await expect(secondLog).toContainText("Исполнитель");
+        await expect(secondLog).toContainText("Ошибка");
         await expect(secondLog.locator(".log-status")).toHaveClass(/fail/);
         await expect(secondLog).toContainText("Причина: Тестовая ошибка");
     });
 
     test("отображает meta в details", async ({ page }) => {
         await openDetailsPage(page);
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Логи", exact: true,
+        }).click();
 
-        const firstLog = page.locator(".log-item").first();
 
-        await expect(firstLog.locator(".log-meta")).toBeVisible();
-        await expect(firstLog.locator("summary")).toHaveText("meta");
+        const journal = page.locator(
+            ".aod-technical-journal"
+        );
 
-        await firstLog.locator("summary").click();
+        await expect(journal).toBeVisible();
 
-        await expect(firstLog.locator("pre")).toContainText("source");
-        await expect(firstLog.locator("pre")).toContainText("admin-panel");
+        await journal.locator("summary").click();
+
+        const firstLog = journal.locator(
+            ".aod-technical-entry"
+        ).first();
+
+        await expect(firstLog.locator("pre"))
+            .toContainText("source");
+
+        await expect(firstLog.locator("pre"))
+            .toContainText("actionType");
     });
 
     test("если логов нет, показывает пустое состояние", async ({ page }) => {
@@ -347,8 +372,13 @@ test.describe("AdminExpressOrderDetailsPage", () => {
                 rows: [],
             },
         });
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Логи", exact: true,
+        }).click();
 
-        await expect(page.locator(".logs-list")).not.toBeVisible();
+        await expect(page.locator(".aod-readable-event")).toHaveCount(0);
         await expect(page.getByText("Логов пока нет")).toBeVisible();
     });
 
@@ -376,6 +406,11 @@ test.describe("AdminExpressOrderDetailsPage", () => {
                 message: "Логи недоступны",
             },
         });
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Логи", exact: true,
+        }).click();
 
         await expect(page.getByRole("heading", {
             name: "Детали экспресс-заказа #201",
@@ -423,7 +458,7 @@ test.describe("AdminExpressOrderDetailsPage", () => {
         await mockOrdersNavigation(page);
 
         await page.getByRole("button", {
-            name: "Назад",
+            name: "К заказам", exact: true,
         }).click();
 
         await expect(page).toHaveURL(/\/orders/);

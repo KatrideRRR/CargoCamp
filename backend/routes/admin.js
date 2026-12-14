@@ -112,6 +112,169 @@ function normalizeOptionalMoney(value) {
 
 const router = express.Router();
 
+const { OrderReview } = require("../models");
+
+router.get(
+    "/users/:id/profile-summary",
+    authMiddleware,
+    adminMiddleware,
+    async (req, res) => {
+        try {
+            const userId = Number(req.params.id);
+
+            if (!Number.isSafeInteger(userId) || userId <= 0) {
+                return res.status(400).json({
+                    message: "Некорректный ID пользователя",
+                });
+            }
+
+            const user = await User.findByPk(userId, {
+                attributes: ["id"],
+            });
+
+            if (!user) {
+                return res.status(404).json({
+                    message: "Пользователь не найден",
+                });
+            }
+
+            const participant = {
+                [Op.or]: [
+                    { creatorId: userId },
+                    { executorId: userId },
+                ],
+            };
+
+            const [
+                completedRegular,
+                expressHistory,
+                regularTotal,
+                expressTotal,
+                reviewsCount,
+            ] = await Promise.all([
+                Order.count({
+                    where: {
+                        ...participant,
+                        status: "completed",
+                    },
+                }),
+
+                // Match the current customer history endpoint.
+                ExpressOrder.findAll({
+                    where: {
+                        ...participant,
+                        status: {
+                            [Op.in]: ["completed", "cancelled"],
+                        },
+                    },
+                    attributes: ["id", "status"],
+                    order: [["id", "DESC"]],
+                    limit: 200,
+                    raw: true,
+                }),
+
+                Order.count({
+                    where: participant,
+                }),
+
+                ExpressOrder.count({
+                    where: participant,
+                }),
+
+                OrderReview.count({
+                    where: { toUserId: userId },
+                }),
+            ]);
+
+            const completedExpress = expressHistory.filter(
+                order => order.status === "completed"
+            ).length;
+
+            return res.json({
+                success: true,
+                completedOrders:
+                    completedRegular + completedExpress,
+                totalOrders:
+                    regularTotal + expressTotal,
+                completedRegular,
+                completedExpress,
+                regularTotal,
+                expressTotal,
+                reviewsCount,
+            });
+        } catch (error) {
+            console.error(
+                "Admin user profile summary failed:",
+                error.name
+            );
+
+            return res.status(500).json({
+                message: "Не удалось загрузить статистику",
+            });
+        }
+    }
+);
+
+router.get(
+    "/users/:id/reviews",
+    authMiddleware,
+    adminMiddleware,
+    async (req, res) => {
+        try {
+            const userId = Number(req.params.id);
+
+            if (!Number.isSafeInteger(userId) || userId <= 0) {
+                return res.status(400).json({
+                    message: "Некорректный ID пользователя",
+                });
+            }
+
+            const user = await User.findByPk(userId, {
+                attributes: ["id", "username", "rating"],
+            });
+
+            if (!user) {
+                return res.status(404).json({
+                    message: "Пользователь не найден",
+                });
+            }
+
+            const reviews = await OrderReview.findAll({
+                where: { toUserId: userId },
+                attributes: [
+                    "id",
+                    "orderId",
+                    "orderType",
+                    "fromUserId",
+                    "rating",
+                    "text",
+                    "createdAt",
+                ],
+                order: [
+                    ["createdAt", "DESC"],
+                    ["id", "DESC"],
+                ],
+            });
+
+            return res.json({
+                success: true,
+                user,
+                reviews,
+            });
+        } catch (error) {
+            console.error(
+                "Admin user reviews failed:",
+                error.name
+            );
+
+            return res.status(500).json({
+                message: "Не удалось загрузить отзывы",
+            });
+        }
+    }
+);
+
+
 router.get("/user-documents/:userId", authMiddleware, adminMiddleware, (req, res) => {
         return res.status(410).json({
             success: false,
@@ -2207,7 +2370,7 @@ router.get("/users/:userId/orders", authMiddleware, adminMiddleware, async (req,
                                 userId,
                             },
                             {
-                                userId,
+                                executorId: userId,
                             },
                         ],
                     },
@@ -2291,11 +2454,21 @@ router.get("/users/:userId/orders", authMiddleware, adminMiddleware, async (req,
                     };
                 });
 
+            const expressOrders = await ExpressOrder.findAll({
+                where: {
+                    [Op.or]: [
+                        { creatorId: userId },
+                        { executorId: userId },
+                    ],
+                },
+                order: [["createdAt", "DESC"]],
+            });
+
             return res.json({
                 success: true,
                 user,
-                orders:
-                normalizedOrders,
+                orders: normalizedOrders,
+                expressOrders,
             });
         } catch (error) {
             console.error(

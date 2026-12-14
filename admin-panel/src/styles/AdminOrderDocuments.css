@@ -1,0 +1,344 @@
+.aod-documents {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    width: 100%;
+}
+
+.aod-documents-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.aod-documents-heading h3 {
+    margin: 0 0 5px;
+    font-size: 19px;
+}
+
+.aod-documents-heading span,
+.aod-document-meta,
+.aod-document-note {
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.aod-documents-heading button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    border: 1px solid #e8ebf0;
+    background: #fff;
+    border-radius: 12px;
+    color: #475569;
+    cursor: pointer;
+}
+
+.aod-document-card,
+.aod-documents-empty {
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid #e8ebf0;
+    border-radius: 15px;
+    background: #fff;
+    overflow-wrap: anywhere;
+}
+
+.aod-document-title {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.aod-document-title > svg {
+    flex: 0 0 24px;
+    height: 24px;
+    color: #64748b;
+}
+
+.aod-document-title > div {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.aod-document-title strong {
+    color: #172033;
+    font-size: 15px;
+}
+
+.aod-document-title small {
+    color: #748093;
+    font-size: 12px;
+}
+
+.aod-document-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px 12px;
+    margin-top: 12px;
+}
+
+.aod-document-signatures {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    margin-top: 12px;
+    border-radius: 10px;
+    background: #f6f8fb;
+}
+
+.aod-document-signatures > div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+}
+
+.aod-document-signatures small,
+.aod-document-signatures span {
+    color: #64748b;
+}
+
+.aod-document-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.aod-document-actions button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 5px;
+    border: 1px solid #dfe5ed;
+    border-radius: 10px;
+    background: #f8fafc;
+    color: #172033;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.aod-document-actions button svg {
+    flex-shrink: 0;
+}
+
+.aod-document-actions button:disabled {
+    opacity: .5;
+    cursor: default;
+}
+
+.aod-document-hash {
+    margin-top: 14px;
+    color: #64748b;
+    font-size: 12px;
+}
+
+.aod-document-hash summary {
+    cursor: pointer;
+}
+
+.aod-document-hash code {
+    display: block;
+    margin-top: 8px;
+    overflow-wrap: anywhere;
+}
+
+.aod-document-error {
+    color: #b42318;
+    background: #fff1f1;
+    border-radius: 10px;
+    padding: 12px;
+}
+
+.aod-documents-empty {
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+    text-align: center;
+    gap: 10px;
+    padding: 32px 16px;
+}
+
+.aod-documents-empty > svg {
+    color: #94a3b8;
+    font-size: 30px;
+}
+
+.aod-documents-empty span {
+    color: #64748b;
+    font-size: 13px;
+}
+
+/* Fullscreen document viewer */
+
+.aod-pdf-preview {
+    --cc-text: #172033;
+    --cc-text-secondary: #64748b;
+    --cc-surface-soft: #eef2f6;
+    --cc-border: #e0e5ec;
+
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    min-width: 0;
+    overflow: hidden;
+    background: #f2f3f7;
+    color: #172033;
+    font-family: -apple-system, BlinkMacSystemFont,
+        "Segoe UI", sans-serif;
+}
+
+.aod-pdf-preview,
+.aod-pdf-preview * {
+    box-sizing: border-box;
+}
+
+.aod-pdf-preview-header {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+    padding:
+        calc(10px + env(safe-area-inset-top, 0px))
+        max(12px, env(safe-area-inset-right, 0px))
+        10px
+        max(12px, env(safe-area-inset-left, 0px));
+    background: #fff;
+    border-bottom: 1px solid #e8ebf0;
+}
+
+.aod-pdf-preview-header strong {
+    min-width: 0;
+    font-size: 15px;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+.aod-pdf-preview-header button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: #f2f3f7;
+    color: #172033;
+    cursor: pointer;
+}
+
+.aod-pdf-preview-header button:disabled {
+    opacity: .5;
+}
+
+.aod-pdf-preview-content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    width: 100%;
+    max-width: 1000px;
+    margin: 0 auto;
+    padding:
+        10px
+        max(10px, env(safe-area-inset-right, 0px))
+        calc(12px + env(safe-area-inset-bottom, 0px))
+        max(10px, env(safe-area-inset-left, 0px));
+}
+
+.aod-pdf-preview .cc-pdf-viewer {
+    flex: 1;
+    min-height: 0;
+}
+
+.aod-pdf-preview .cc-pdf-viewer__viewport {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    overflow: auto;
+    border: 0;
+    border-radius: 6px;
+}
+
+.aod-pdf-preview .cc-pdf-viewer__toolbar {
+    flex-shrink: 0;
+    gap: 6px;
+    padding: 6px;
+    background: #fff;
+    border-radius: 12px;
+}
+
+.aod-pdf-preview > p {
+    flex-shrink: 0;
+    margin: 8px 14px;
+    font-size: 13px;
+    text-align: center;
+}
+
+.aod-pdf-preview > p[role="alert"] {
+    color: #b42318;
+}
+
+@media (max-width: 360px) {
+    .aod-pdf-preview .cc-pdf-viewer__toolbar {
+        gap: 4px;
+    }
+
+    .aod-pdf-preview .cc-pdf-viewer__toolbar button {
+        width: 36px;
+    }
+}
+
+.aod-download-all,
+.aod-evidence-download {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid #dfe5ed;
+    border-radius: 10px;
+    background: #fff;
+    color: #172033;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.aod-evidence-download {
+    margin-top: 8px;
+    background: #f8fafc;
+    font-size: 12px;
+}
+
+.aod-download-all:disabled,
+.aod-evidence-download:disabled {
+    opacity: .5;
+    cursor: default;
+}

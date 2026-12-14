@@ -225,19 +225,62 @@ async function openUsers(page, options = {}) {
 
     const state = await setupMocks(page, options);
 
+
+    await page.route(
+        "**/api/admin/users/51/profile-summary",
+        async route => {
+            if (route.request().method() !== "GET") {
+                return route.fallback();
+            }
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    success: true,
+                    completedOrders: 0,
+                    totalOrders: 0,
+                    reviewsCount: 0,
+                },
+            });
+        }
+    );
+
     await page.goto("/users");
 
+    const rows = page.locator(".up-user-row");
+
+    await expect(rows).toHaveCount(1);
+    await rows.first().click();
+
     await expect(
-        page.locator(".users-table tbody tr")
-    ).toHaveCount(1);
+        page.locator(".up-detail-panel .up-profile")
+    ).toBeVisible();
+
+    await page.getByRole("navigation", {
+        name: "Разделы профиля",
+    }).getByRole("button", {
+        name: "Управление",
+        exact: true,
+    }).click();
 
     return state;
 }
 
 function userRow(page) {
-    return page.locator(
-        ".users-table tbody tr"
-    ).first();
+    return page.locator(".up-detail-panel");
+}
+
+function roleText(page) {
+    return userRow(page).getByText(/^Текущая роль:/);
+}
+
+function premiumCard(page) {
+    return userRow(page).locator(".up-card").filter({
+        has: page.getByRole("heading", {
+            name: "Подписка Premium",
+            exact: true,
+        }),
+    });
 }
 
 function acceptDialogs(page) {
@@ -254,12 +297,12 @@ test.describe("UsersPage — роли и Premium", () => {
         const row = userRow(page);
 
         await expect(
-            row.locator(".role-badge")
-        ).toHaveText("Пользователь");
+            roleText(page)
+        ).toHaveText("Текущая роль: Пользователь");
 
         await expect(
             row.getByRole("button", {
-                name: "Дать админку",
+                name: "Назначить администратором", exact: true,
             })
         ).toBeVisible();
     });
@@ -270,7 +313,7 @@ test.describe("UsersPage — роли и Premium", () => {
         acceptDialogs(page);
 
         await userRow(page).getByRole("button", {
-            name: "Дать админку",
+            name: "Назначить администратором", exact: true,
         }).click();
 
         await expect.poll(
@@ -287,12 +330,12 @@ test.describe("UsersPage — роли и Premium", () => {
         });
 
         await expect(
-            userRow(page).locator(".role-badge")
-        ).toHaveText("Администратор");
+            roleText(page)
+        ).toHaveText("Текущая роль: Администратор");
 
         await expect(
             userRow(page).getByRole("button", {
-                name: "Забрать",
+                name: "Отозвать права администратора", exact: true,
             })
         ).toBeVisible();
     });
@@ -308,7 +351,7 @@ test.describe("UsersPage — роли и Premium", () => {
         acceptDialogs(page);
 
         await userRow(page).getByRole("button", {
-            name: "Забрать",
+            name: "Отозвать права администратора", exact: true,
         }).click();
 
         await expect.poll(
@@ -320,8 +363,8 @@ test.describe("UsersPage — роли и Premium", () => {
         });
 
         await expect(
-            userRow(page).locator(".role-badge")
-        ).toHaveText("Пользователь");
+            roleText(page)
+        ).toHaveText("Текущая роль: Пользователь");
     });
 
     test("отмена подтверждения не меняет роль", async ({ page }) => {
@@ -332,14 +375,14 @@ test.describe("UsersPage — роли и Premium", () => {
         });
 
         await userRow(page).getByRole("button", {
-            name: "Дать админку",
+            name: "Назначить администратором", exact: true,
         }).click();
 
         expect(state.roles).toHaveLength(0);
 
         await expect(
-            userRow(page).locator(".role-badge")
-        ).toHaveText("Пользователь");
+            roleText(page)
+        ).toHaveText("Текущая роль: Пользователь");
     });
 
     test("при ошибке сервера роль не меняется", async ({ page }) => {
@@ -355,7 +398,7 @@ test.describe("UsersPage — роли и Premium", () => {
         });
 
         await userRow(page).getByRole("button", {
-            name: "Дать админку",
+            name: "Назначить администратором", exact: true,
         }).click();
 
         await expect.poll(
@@ -365,8 +408,8 @@ test.describe("UsersPage — роли и Premium", () => {
         expect(state.roles).toHaveLength(1);
 
         await expect(
-            userRow(page).locator(".role-badge")
-        ).toHaveText("Пользователь");
+            roleText(page)
+        ).toHaveText("Текущая роль: Пользователь");
     });
 
     test("заблокированному пользователю не показываются действия с ролью", async ({ page }) => {
@@ -380,18 +423,18 @@ test.describe("UsersPage — роли и Premium", () => {
         const row = userRow(page);
 
         await expect(
-            row.locator(".role-badge")
-        ).toHaveText("Заблокирован");
+            roleText(page)
+        ).toHaveText("Текущая роль: Заблокирован");
 
         await expect(
             row.getByRole("button", {
-                name: "Дать админку",
+                name: "Назначить администратором", exact: true,
             })
         ).toHaveCount(0);
 
         await expect(
             row.getByRole("button", {
-                name: "Забрать",
+                name: "Отозвать права администратора", exact: true,
             })
         ).toHaveCount(0);
     });
@@ -399,23 +442,21 @@ test.describe("UsersPage — роли и Premium", () => {
     test("показывает отсутствие Premium", async ({ page }) => {
         await openUsers(page);
 
-        const premium = userRow(page).locator(
-            ".premium-admin-cell"
-        );
+        const premium = premiumCard(page);
 
         await expect(
-            premium.locator(".no-premium-badge")
-        ).toHaveText("Нет");
+            premium.getByText("Не активна", { exact: true })
+        ).toHaveText("Не активна");
 
         await expect(
             premium.getByRole("button", {
-                name: "7 дней",
+                name: "+7 дней", exact: true,
             })
         ).toBeVisible();
 
         await expect(
             premium.getByRole("button", {
-                name: "30 дней",
+                name: "+30 дней", exact: true,
             })
         ).toBeVisible();
     });
@@ -426,7 +467,7 @@ test.describe("UsersPage — роли и Premium", () => {
         acceptDialogs(page);
 
         await userRow(page).getByRole("button", {
-            name: "7 дней",
+            name: "+7 дней", exact: true,
         }).click();
 
         await expect.poll(
@@ -443,8 +484,8 @@ test.describe("UsersPage — роли и Premium", () => {
         });
 
         await expect(
-            userRow(page).locator(".premium-badge")
-        ).toHaveText("PREMIUM");
+            premiumCard(page).getByText(/^Активна до /)
+        ).toContainText("Активна до");
     });
 
     test("выдаёт Premium на 30 дней", async ({ page }) => {
@@ -453,7 +494,7 @@ test.describe("UsersPage — роли и Premium", () => {
         acceptDialogs(page);
 
         await userRow(page).getByRole("button", {
-            name: "30 дней",
+            name: "+30 дней", exact: true,
         }).click();
 
         await expect.poll(
@@ -465,7 +506,7 @@ test.describe("UsersPage — роли и Premium", () => {
         });
 
         await expect(
-            userRow(page).locator(".premium-badge")
+            premiumCard(page).getByText(/^Активна до /)
         ).toBeVisible();
     });
 
@@ -474,29 +515,27 @@ test.describe("UsersPage — роли и Premium", () => {
             user: premiumUser(),
         });
 
-        const premium = userRow(page).locator(
-            ".premium-admin-cell"
-        );
+        const premium = premiumCard(page);
 
         await expect(
-            premium.locator(".premium-badge")
-        ).toHaveText("PREMIUM");
+            premium.getByText(/^Активна до /)
+        ).toContainText("Активна до");
 
         await expect(
             premium.getByRole("button", {
-                name: "+7",
+                name: "+7 дней", exact: true,
             })
         ).toBeVisible();
 
         await expect(
             premium.getByRole("button", {
-                name: "+30",
+                name: "+30 дней", exact: true,
             })
         ).toBeVisible();
 
         await expect(
             premium.getByRole("button", {
-                name: "Снять",
+                name: "Снять Premium", exact: true,
             })
         ).toBeVisible();
     });
@@ -518,7 +557,7 @@ test.describe("UsersPage — роли и Premium", () => {
         });
 
         await userRow(page).getByRole("button", {
-            name: "Снять",
+            name: "Снять Premium", exact: true,
         }).click();
 
         await expect.poll(
@@ -533,11 +572,11 @@ test.describe("UsersPage — роли и Premium", () => {
 
         await expect(
             userRow(page)
-        ).toContainText("PREMIUM");
+        ).toContainText("Активна до");
 
         await expect(
             userRow(page).getByRole("button", {
-                name: "Снять",
+                name: "Снять Premium", exact: true,
             })
         ).toBeVisible();
     });
@@ -550,7 +589,7 @@ test.describe("UsersPage — роли и Premium", () => {
         acceptDialogs(page);
 
         await userRow(page).getByRole("button", {
-            name: "+30",
+            name: "+30 дней", exact: true,
         }).click();
 
         await expect.poll(
@@ -562,7 +601,7 @@ test.describe("UsersPage — роли и Premium", () => {
         });
 
         await expect(
-            userRow(page).locator(".premium-badge")
+            premiumCard(page).getByText(/^Активна до /)
         ).toBeVisible();
     });
 
@@ -574,7 +613,7 @@ test.describe("UsersPage — роли и Premium", () => {
         acceptDialogs(page);
 
         await userRow(page).getByRole("button", {
-            name: "Снять",
+            name: "Снять Premium", exact: true,
         }).click();
 
         await expect.poll(
@@ -588,8 +627,8 @@ test.describe("UsersPage — роли и Premium", () => {
         });
 
         await expect(
-            userRow(page).locator(".no-premium-badge")
-        ).toHaveText("Нет");
+            premiumCard(page).getByText("Не активна", { exact: true })
+        ).toHaveText("Не активна");
     });
 
     test("отмена подтверждения не выдаёт Premium", async ({ page }) => {
@@ -600,13 +639,13 @@ test.describe("UsersPage — роли и Premium", () => {
         });
 
         await userRow(page).getByRole("button", {
-            name: "7 дней",
+            name: "+7 дней", exact: true,
         }).click();
 
         expect(state.premiums).toHaveLength(0);
 
         await expect(
-            userRow(page).locator(".no-premium-badge")
+            premiumCard(page).getByText("Не активна", { exact: true })
         ).toBeVisible();
     });
 
@@ -620,13 +659,13 @@ test.describe("UsersPage — роли и Premium", () => {
         });
 
         await userRow(page).getByRole("button", {
-            name: "Снять",
+            name: "Снять Premium", exact: true,
         }).click();
 
         expect(state.removals).toHaveLength(0);
 
         await expect(
-            userRow(page).locator(".premium-badge")
+            premiumCard(page).getByText(/^Активна до /)
         ).toBeVisible();
     });
 
@@ -643,7 +682,7 @@ test.describe("UsersPage — роли и Premium", () => {
         });
 
         await userRow(page).getByRole("button", {
-            name: "7 дней",
+            name: "+7 дней", exact: true,
         }).click();
 
         await expect.poll(
@@ -653,7 +692,7 @@ test.describe("UsersPage — роли и Premium", () => {
         expect(state.premiums).toHaveLength(1);
 
         await expect(
-            userRow(page).locator(".no-premium-badge")
+            premiumCard(page).getByText("Не активна", { exact: true })
         ).toBeVisible();
     });
 
@@ -667,17 +706,15 @@ test.describe("UsersPage — роли и Premium", () => {
             },
         });
 
-        const premium = userRow(page).locator(
-            ".premium-admin-cell"
-        );
+        const premium = premiumCard(page);
 
         await expect(
-            premium.locator(".no-premium-badge")
-        ).toHaveText("Нет");
+            premium.getByText("Не активна", { exact: true })
+        ).toHaveText("Не активна");
 
         await expect(
             premium.getByRole("button", {
-                name: "7 дней",
+                name: "+7 дней", exact: true,
             })
         ).toBeVisible();
     });

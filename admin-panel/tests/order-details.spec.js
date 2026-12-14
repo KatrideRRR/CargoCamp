@@ -94,7 +94,7 @@ const logsRows = [
     {
         id: 2,
         ts: "2026-07-01T10:20:00.000Z",
-        actionType: "delete_failed",
+        actionType: "admin_order_delete_failed",
         actorRole: "admin",
         actorUserId: 1,
         success: false,
@@ -326,26 +326,26 @@ test.describe("OrderDetailsPage", () => {
             name: "Детали заказа #777",
         })).toBeVisible();
 
-        const mainCard = page.locator(".order-card").first();
+        const mainCard = page.locator(".ad-data-layout").first();
 
-        await expect(mainCard).toContainText("Основная информация");
+        await expect(mainCard).toContainText("Условия заказа");
         await expect(mainCard).toContainText("Симферополь, улица Пушкина, 1");
-        await expect(mainCard).toContainText("active");
+        await expect(mainCard).toContainText("В работе");
         await expect(mainCard).toContainText("Видимый");
         await expect(mainCard).toContainText("10");
         await expect(mainCard).toContainText("20");
         await expect(mainCard).toContainText("Грузоперевозки");
         await expect(mainCard).toContainText("Перевозка мебели");
-        const agreedPrice = mainCard.locator(".info-item").filter({
+        const agreedPrice = mainCard.locator(".ad-field").filter({
             hasText: "Согласованная стоимость",
         });
 
         await expect(agreedPrice).toHaveCount(1);
 
         await expect(
-            agreedPrice.locator(".info-value")
+            agreedPrice.locator(".ad-field-value")
         ).toHaveText(/^2\s500\s₽$/);
-        await expect(mainCard).toContainText("cash");
+        await expect(mainCard).toContainText("Наличными");
         await expect(mainCard).toContainText("performing");
         await expect(mainCard).toContainText("Перевезти диван");
     });
@@ -485,6 +485,11 @@ test.describe("OrderDetailsPage", () => {
                 message: "Ошибка изменения статуса спора",
             },
         });
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Споры", exact: true,
+        }).click();
 
         const alerts = [];
 
@@ -527,6 +532,11 @@ test.describe("OrderDetailsPage", () => {
                 message: "Ошибка сохранения решения",
             },
         });
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Споры", exact: true,
+        }).click();
 
         const alerts = [];
 
@@ -574,7 +584,7 @@ test.describe("OrderDetailsPage", () => {
         await mockMessagesNavigation(page, 777);
 
         await page.getByRole("button", {
-            name: "Открыть чат",
+            name: "Чат", exact: true,
         }).click();
 
         await expect(page).toHaveURL(/\/777\/messages/);
@@ -594,12 +604,12 @@ test.describe("OrderDetailsPage", () => {
             },
         });
 
-        const mainCard = page.locator(".order-card").first();
+        const mainCard = page.locator(".ad-data-layout").first();
 
         await expect(mainCard).toContainText("Удалён админом");
         await expect(mainCard).toContainText("ID админа");
         await expect(page.getByRole("button", { name: "Восстановить" })).toBeVisible();
-        await expect(page.getByRole("button", { name: "Удалить" })).not.toBeVisible();
+        await expect(page.getByRole("button", { name: "Скрыть заказ", exact: true })).not.toBeVisible();
     });
 
     test("показывает статус creatorHidden и кнопку восстановления", async ({ page }) => {
@@ -611,7 +621,7 @@ test.describe("OrderDetailsPage", () => {
             },
         });
 
-        const mainCard = page.locator(".order-card").first();
+        const mainCard = page.locator(".ad-data-layout").first();
 
         await expect(mainCard).toContainText("Скрыт пользователем");
         await expect(mainCard).toContainText("Скрыт пользователем");
@@ -728,6 +738,11 @@ test.describe("OrderDetailsPage", () => {
 
     test("отображает споры по заказу", async ({ page }) => {
         await openOrderDetailsPage(page);
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Споры", exact: true,
+        }).click();
 
         await expect(page.getByRole("heading", {
             name: "Споры по заказу",
@@ -755,6 +770,11 @@ test.describe("OrderDetailsPage", () => {
                 disputes: [],
             },
         });
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Споры", exact: true,
+        }).click();
 
         await expect(page.getByText("По этому заказу споров нет")).toBeVisible();
     });
@@ -767,6 +787,11 @@ test.describe("OrderDetailsPage", () => {
                 statusRequest = data;
             },
         });
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Споры", exact: true,
+        }).click();
 
         const dialogPromise = page.waitForEvent("dialog").then(async (dialog) => {
             expect(dialog.message()).toBe("Статус спора обновлён");
@@ -795,6 +820,11 @@ test.describe("OrderDetailsPage", () => {
 
     test("не решает спор без текста решения", async ({ page }) => {
         await openOrderDetailsPage(page);
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Споры", exact: true,
+        }).click();
 
         const dialogPromise = page.waitForEvent("dialog").then(async (dialog) => {
             expect(dialog.message()).toBe("Введите решение по спору");
@@ -816,6 +846,11 @@ test.describe("OrderDetailsPage", () => {
                 resolveRequest = data;
             },
         });
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Споры", exact: true,
+        }).click();
 
         const disputeCard = page.locator(".dispute-card").nth(1);
 
@@ -853,6 +888,11 @@ test.describe("OrderDetailsPage", () => {
 
     test("отображает фото и доказательства", async ({ page }) => {
         await openOrderDetailsPage(page);
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Фото", exact: true,
+        }).click();
 
         await expect(page.getByRole("heading", {
             name: "Фото и доказательства",
@@ -871,6 +911,11 @@ test.describe("OrderDetailsPage", () => {
 
     test("формирует правильные href для фото", async ({ page }) => {
         await openOrderDetailsPage(page);
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Фото", exact: true,
+        }).click();
 
         await expect(page.locator(".photo-link").first()).toHaveAttribute(
             "href",
@@ -885,34 +930,55 @@ test.describe("OrderDetailsPage", () => {
 
     test("отображает историю действий", async ({ page }) => {
         await openOrderDetailsPage(page);
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Логи", exact: true,
+        }).click();
 
         await expect(page.getByRole("heading", {
             name: "История действий",
         })).toBeVisible();
 
-        await expect(page.locator(".logs-list")).toBeVisible();
-        await expect(page.locator(".log-item")).toHaveCount(2);
+        await expect(page.locator(".aod-readable-list")).toBeVisible();
+        await expect(page.locator(".aod-readable-event")).toHaveCount(2);
 
-        await expect(page.locator(".log-item").nth(0)).toContainText("created");
-        await expect(page.locator(".log-item").nth(0)).toContainText("creator #10");
-        await expect(page.locator(".log-item").nth(0)).toContainText("OK");
+        await expect(page.locator(".aod-readable-event").nth(0)).toContainText("Другое событие заказа");
+        await expect(page.locator(".aod-readable-event").nth(0)).toContainText("Заказчик");
+        await expect(page.locator(".aod-readable-event").nth(0)).toContainText("OK");
 
-        await expect(page.locator(".log-item").nth(1)).toContainText("delete_failed");
-        await expect(page.locator(".log-item").nth(1)).toContainText("admin #1");
-        await expect(page.locator(".log-item").nth(1)).toContainText("FAIL");
-        await expect(page.locator(".log-item").nth(1)).toContainText("Причина: Тестовая причина");
+        await expect(page.locator(".aod-readable-event").nth(1)).toContainText("Администратору не удалось скрыть заказ");
+        await expect(page.locator(".aod-readable-event").nth(1)).toContainText("Администратор");
+        await expect(page.locator(".aod-readable-event").nth(1)).toContainText("Ошибка");
+        await expect(page.locator(".aod-readable-event").nth(1)).toContainText("Причина: Тестовая причина");
     });
 
     test("отображает meta в логах", async ({ page }) => {
         await openOrderDetailsPage(page);
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Логи", exact: true,
+        }).click();
 
-        const firstLog = page.locator(".log-item").first();
 
-        await expect(firstLog.locator(".log-meta")).toBeVisible();
-        await firstLog.locator("summary").click();
+        const journal = page.locator(
+            ".aod-technical-journal"
+        );
 
-        await expect(firstLog.locator("pre")).toContainText("source");
-        await expect(firstLog.locator("pre")).toContainText("test");
+        await expect(journal).toBeVisible();
+
+        await journal.locator("summary").click();
+
+        const firstLog = journal.locator(
+            ".aod-technical-entry"
+        ).first();
+
+        await expect(firstLog.locator("pre"))
+            .toContainText("source");
+
+        await expect(firstLog.locator("pre"))
+            .toContainText("actionType");
     });
 
     test("если логов нет, показывает пустое состояние", async ({ page }) => {
@@ -921,6 +987,11 @@ test.describe("OrderDetailsPage", () => {
                 rows: [],
             },
         });
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Логи", exact: true,
+        }).click();
 
         await expect(page.getByText("Логов пока нет")).toBeVisible();
     });
@@ -932,6 +1003,11 @@ test.describe("OrderDetailsPage", () => {
                 message: "Логи недоступны",
             },
         });
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Логи", exact: true,
+        }).click();
 
         await expect(page.locator(".page-message.error")).toHaveText("Логи недоступны");
     });
@@ -980,11 +1056,19 @@ test.describe("OrderDetailsPage", () => {
             },
         });
 
-        const mainCard = page.locator(".order-card").first();
+        const mainCard = page.locator(".ad-data-layout").first();
 
         await expect(mainCard).toContainText("—");
         await expect(mainCard).toContainText("Не указано");
+        await page.getByRole("button", {
+            name: "Фото", exact: true,
+        }).click();
+
         await expect(page.getByText("Фото нет").first()).toBeVisible();
+        await page.getByRole("button", {
+            name: "Споры", exact: true,
+        }).click();
+
         await expect(page.getByText("По этому заказу споров нет")).toBeVisible();
     });
 });

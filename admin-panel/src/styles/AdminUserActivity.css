@@ -1,0 +1,210 @@
+.aua-page {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 1000px;
+    min-width: 0;
+    margin: 0 auto;
+    padding: 24px;
+    color: #172033;
+    overflow-wrap: anywhere;
+}
+
+.aua-page h1 {
+    margin: 12px 0 18px;
+    color: #172033;
+    font-size: 26px;
+}
+
+.aua-page h2 {
+    margin: 0 0 8px;
+    font-size: 20px;
+}
+
+.aua-page .aua-back {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #345ed0;
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.aua-card {
+    box-sizing: border-box;
+    min-width: 0;
+    margin-bottom: 12px;
+    padding: 18px;
+    border: 1px solid #e8ebf0;
+    border-radius: 16px;
+    background: #fff;
+}
+
+.aua-muted {
+    color: #748093;
+    font-size: 12px;
+}
+
+.aua-rating {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #b66b00;
+    font-size: 24px;
+}
+
+.aua-review-header,
+.aua-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.aua-stars {
+    color: #b66b00;
+    font-size: 13px;
+}
+
+.aua-review-text {
+    white-space: pre-wrap;
+    font-size: 15px;
+    line-height: 1.6;
+}
+
+.aua-page .aua-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    padding: 12px 0;
+    border: 0;
+    border-top: 1px solid #eef0f3;
+    background: transparent;
+    color: #345ed0;
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+}
+
+.aua-page .aua-create {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 11px;
+    background: #172638;
+    color: #fff;
+    font-size: 22px;
+}
+
+.aua-search {
+    position: relative;
+    display: block;
+    margin-bottom: 12px;
+}
+
+.aua-search svg {
+    position: absolute;
+    top: 16px;
+    left: 14px;
+    color: #748093;
+}
+
+.aua-search input,
+.aua-filters select {
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 48px;
+    padding: 12px;
+    border: 1px solid #e1e5eb;
+    border-radius: 11px;
+    background: #fff;
+    color: #172033;
+    font: inherit;
+    font-size: 16px;
+}
+
+.aua-search input {
+    width: 100%;
+    padding-left: 40px;
+}
+
+.aua-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.aua-order-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.aua-page .aua-order {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    text-align: left;
+    color: #172033;
+    font: inherit;
+    cursor: pointer;
+}
+
+.aua-order-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    gap: 8px;
+}
+
+.aua-order > svg {
+    flex: 0 0 auto;
+    color: #748093;
+}
+
+.aua-danger {
+    color: #b42318;
+}
+
+.aua-empty {
+    padding: 40px 18px;
+    text-align: center;
+    color: #748093;
+}
+
+@media (max-width: 900px) {
+    .aua-page {
+        padding: 18px 16px
+            calc(24px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .aua-page h1 {
+        font-size: 22px;
+    }
+
+    .aua-order-list {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .aua-card {
+        padding: 16px;
+    }
+}

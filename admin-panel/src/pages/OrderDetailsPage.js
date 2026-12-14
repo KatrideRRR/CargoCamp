@@ -2,6 +2,21 @@ import { getAdminAccessToken } from "../utils/adminSession";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
+import AdminOrderDetailsNav from "../components/AdminOrderDetailsNav";
+import AdminOrderDocuments from "../components/AdminOrderDocuments";
+import AdminDocumentPreview from "../components/AdminDocumentPreview";
+
+import AdminOrderLogs from "../components/AdminOrderLogs";
+import {
+    OrderDataCard,
+    OrderDataField,
+    OrderOverview,
+    OrderParticipants,
+    orderDate,
+    orderPaymentLabel,
+    orderValue,
+} from "../components/AdminOrderData";
+
 import "../styles/OrderDetailsPage.css";
 import OrderServiceDetails from "../components/OrderServiceDetails";
 import DisputeEvidenceGallery from "../components/DisputeEvidenceGallery";
@@ -16,6 +31,14 @@ const apiUrl = process.env.REACT_APP_API_URL;
 function OrderDetailsPage() {
     const { id } = useParams();
     const [order, setOrder] = useState(null);
+    const [activeTab, setActiveTab] = useState("data");
+    const [documentPreview, setDocumentPreview] =
+        useState(null);
+
+    const closeDocumentPreview = React.useCallback(() => {
+        setDocumentPreview(null);
+    }, []);
+
 
     const financialSummary =
         getOrderFinancialSummary(order);
@@ -341,7 +364,7 @@ function OrderDetailsPage() {
 
     if (loading) {
         return (
-            <div className="order-details-container">
+            <div className="order-details-container aod-page">
                 <h2>Детали заказа</h2>
                 <p className="page-message">Загрузка...</p>
             </div>
@@ -350,7 +373,7 @@ function OrderDetailsPage() {
 
     if (error) {
         return (
-            <div className="order-details-container">
+            <div className="order-details-container aod-page">
                 <h2>Детали заказа</h2>
                 <p className="page-message error">{error}</p>
             </div>
@@ -359,7 +382,7 @@ function OrderDetailsPage() {
 
     if (!order) {
         return (
-            <div className="order-details-container">
+            <div className="order-details-container aod-page">
                 <h2>Детали заказа</h2>
                 <p className="page-message">Заказ не найден</p>
             </div>
@@ -374,298 +397,188 @@ function OrderDetailsPage() {
         order.executorId == null;
 
     return (
-        <div className="order-details-container">
+        <div className="order-details-container aod-page">
+
+            <AdminOrderDetailsNav
+                activeTab={activeTab}
+                onChange={setActiveTab}
+                onOpenChat={() => showMessage(order.id)}
+
+            />
+
             <h2>Детали заказа #{order.id}</h2>
 
-            <div className="order-card">
-                <div className="order-card-header">
-                    <h3>Основная информация</h3>
-
-                    <div className="order-card-actions">
-                        <button className="message-button" onClick={() => showMessage(order.id)}>
-                            Открыть чат
-                        </button>
-
-                        {order.adminDeleted || order.creatorHidden ? (
-                            <button
-                                className="restore-button"
-                                onClick={() => restoreOrder(order.id)}
-                                disabled={orderRestoreLoading}
-                            >
-                                {orderRestoreLoading
-                                    ? "Восстанавливаем..."
-                                    : "Восстановить"}
-                            </button>
-                        ) : canHideOrder ? (
-                            <button
-                                className="delete-button"
-                                onClick={() => deleteOrder(order.id)}
-                                disabled={orderDeleteLoading}
-                            >
-                                {orderDeleteLoading
-                                    ? "Скрываем..."
-                                    : "Скрыть заказ"}
-                            </button>
-                        ) : null}
-                    </div>
-                </div>
-
-                <div className="order-info-grid">
-                    <div className="info-item">
-                        <span className="info-label">Адрес</span>
-                        <span className="info-value">{order.address || "—"}</span>
-                    </div>
-
-                    <div className="info-item">
-                        <span className="info-label">Статус</span>
-                        <span className="info-value">
-                            <span className={getOrderStatusClass(order.status)}>
-                                {order.status || "—"}
-                            </span>
-                        </span>
-                    </div>
-
-                    <div className="info-item">
-                        <span className="info-label">Видимость</span>
-                        <span className="info-value">
-        <span className={visibilityStatus.className}>
-            {visibilityStatus.text}
-        </span>
-    </span>
-                    </div>
-
-                    {order.creatorHidden && (
-                        <div className="info-item">
-                            <span className="info-label">Скрыт пользователем</span>
-                            <span className="info-value">
-            {order.creatorHiddenAt ? new Date(order.creatorHiddenAt).toLocaleString() : "Да"}
-        </span>
-                        </div>
+            <div
+                className="ad-data-layout aod-panel"
+                hidden={activeTab !== "data"}
+            >
+                <OrderOverview
+                    title={
+                        order.service?.name ||
+                        order.subcategory?.name ||
+                        order.category?.name ||
+                        "Обычный заказ"
+                    }
+                    status={order.status}
+                    statusClass={getOrderStatusClass(order.status)}
+                    price={formatAdminMoney(
+                        financialSummary.agreedPriceKopecks
                     )}
+                    payment={order.paymentType}
+                    createdAt={order.createdAt}
+                >
+                    <span className={visibilityStatus.className}>
+                        {visibilityStatus.text}
+                    </span>
+                </OrderOverview>
 
-                    {order.adminDeleted && (
-                        <>
-                            <div className="info-item">
-                                <span className="info-label">Удалён админом</span>
-                                <span className="info-value">
-                {order.adminDeletedAt ? new Date(order.adminDeletedAt).toLocaleString() : "Да"}
-            </span>
-                            </div>
+                <OrderParticipants order={order} />
 
-                            <div className="info-item">
-                                <span className="info-label">ID админа</span>
-                                <span className="info-value">{order.adminDeletedById || "—"}</span>
-                            </div>
-                        </>
-                    )}
+                <OrderDataCard title="Условия заказа">
+                    <OrderDataField label="Категория">
+                        {order.category?.name || "Не указано"}
+                    </OrderDataField>
 
-                    <div className="info-item">
-                        <span className="info-label">Дата создания</span>
-                        <span className="info-value">
-                            {order.createdAt ? new Date(order.createdAt).toLocaleString() : "—"}
-                        </span>
-                    </div>
+                    <OrderDataField label="Подкатегория">
+                        {order.subcategory?.name || "Не указано"}
+                    </OrderDataField>
 
-                    <div className="info-item">
-                        <span className="info-label">ID создателя</span>
-                        <span className="info-value">{order.creatorId || "—"}</span>
-                    </div>
+                    <OrderDataField label="Услуга">
+                        {order.service?.name || "Не указано"}
+                    </OrderDataField>
 
-                    <div className="info-item">
-                        <span className="info-label">ID исполнителя</span>
-                        <span className="info-value">{order.executorId || "—"}</span>
-                    </div>
+                    <OrderDataField label="Адрес" full>
+                        {order.address || "—"}
+                    </OrderDataField>
 
-                    <div className="info-item">
-                        <span className="info-label">Категория</span>
-                        <span className="info-value">{order.category ? order.category.name : "Не указано"}</span>
-                    </div>
+                    <OrderDataField label="Режим выполнения">
+                        {order.isAsap === true
+                            ? "Как можно скорее"
+                            : order.workTime
+                                ? "К указанному времени"
+                                : "Не указан"}
+                    </OrderDataField>
 
-                    <div className="info-item">
-                        <span className="info-label">Подкатегория</span>
-                        <span className="info-value">{order.subcategory ? order.subcategory.name : "Не указано"}</span>
-                    </div>
+                    <OrderDataField label="Время выполнения">
+                        {order.isAsap === true
+                            ? "Как можно скорее"
+                            : orderDate(order.workTime)}
+                    </OrderDataField>
 
-                    <div className="info-item">
-    <span className="info-label">
-        Услуга
-    </span>
+                    <OrderDataField label="Описание" full>
+                        {order.description || "—"}
+                    </OrderDataField>
+                </OrderDataCard>
 
-                        <span className="info-value">
-        {order.service?.name || "Не указано"}
-    </span>
-                    </div>
+                <OrderDataCard title="Финансы">
+                    <OrderDataField label="Режим расчёта">
+                        {financialSummary.isHourly
+                            ? "Почасовой"
+                            : "Фиксированный"}
+                    </OrderDataField>
 
-                    <div className="info-item">
-                        <span className="info-label">
-                            Режим расчёта
-                        </span>
-
-                        <span className="info-value">
-                            {financialSummary.isHourly
-                                ? "Почасовой"
-                                : "Фиксированный"}
-                        </span>
-                    </div>
-
-                    <div className="info-item">
-                        <span className="info-label">
-                            Согласованная стоимость
-                        </span>
-
-                        <span className="info-value">
-                            {formatAdminMoney(
-                                financialSummary.agreedPriceKopecks
-                            )}
-                        </span>
-                    </div>
+                    <OrderDataField label="Согласованная стоимость">
+                        {formatAdminMoney(
+                            financialSummary.agreedPriceKopecks
+                        )}
+                    </OrderDataField>
 
                     {financialSummary.isHourly && (
                         <>
-                            <div className="info-item">
-                                <span className="info-label">
-                                    Минимальный период
-                                </span>
+                            <OrderDataField label="Минимальный период">
+                                {orderValue(
+                                    financialSummary.minimumHours,
+                                    " ч"
+                                )}
+                            </OrderDataField>
 
-                                <span className="info-value">
-                                    {financialSummary.minimumHours != null
-                                        ? `${financialSummary.minimumHours} ч`
-                                        : "—"}
-                                </span>
-                            </div>
+                            <OrderDataField label="Дополнительный час">
+                                {formatAdminMoney(
+                                    financialSummary.nextHourPriceKopecks
+                                )}
+                            </OrderDataField>
 
-                            <div className="info-item">
-                                <span className="info-label">
-                                    Дополнительный час
-                                </span>
-
-                                <span className="info-value">
-                                    {formatAdminMoney(
-                                        financialSummary.nextHourPriceKopecks
-                                    )}
-                                </span>
-                            </div>
-
-                            <div className="info-item">
-                                <span className="info-label">
-                                    Окончательная стоимость
-                                </span>
-
-                                <span className="info-value">
-                                    {financialSummary.inconsistent
-                                        ? "Расчёт недействителен"
-                                        : financialSummary.frozen
-                                            ? formatAdminMoney(
-                                                financialSummary.payablePriceKopecks
-                                            )
-                                            : "Ещё не зафиксирована"}
-                                </span>
-                            </div>
+                            <OrderDataField label="Окончательная стоимость">
+                                {financialSummary.inconsistent
+                                    ? "Расчёт недействителен"
+                                    : financialSummary.frozen
+                                        ? formatAdminMoney(
+                                            financialSummary.payablePriceKopecks
+                                        )
+                                        : "Ещё не зафиксирована"}
+                            </OrderDataField>
 
                             {financialSummary.frozen && (
                                 <>
-                                    <div className="info-item">
-                                        <span className="info-label">
-                                            Оплачиваемое время
-                                        </span>
+                                    <OrderDataField label="Оплачиваемое время">
+                                        {orderValue(
+                                            financialSummary.billedHours,
+                                            " ч"
+                                        )}
+                                    </OrderDataField>
 
-                                        <span className="info-value">
-                                            {financialSummary.billedHours != null
-                                                ? `${financialSummary.billedHours} ч`
-                                                : "—"}
-                                        </span>
-                                    </div>
+                                    <OrderDataField label="Дополнительное время">
+                                        {orderValue(
+                                            financialSummary.excessHours,
+                                            " ч"
+                                        )}
+                                    </OrderDataField>
 
-                                    <div className="info-item">
-                                        <span className="info-label">
-                                            Дополнительное время
-                                        </span>
-
-                                        <span className="info-value">
-                                            {financialSummary.excessHours != null
-                                                ? `${financialSummary.excessHours} ч`
-                                                : "—"}
-                                        </span>
-                                    </div>
-
-                                    <div className="info-item">
-                                        <span className="info-label">
-                                            Доплата за время
-                                        </span>
-
-                                        <span className="info-value">
-                                            {formatAdminMoney(
-                                                financialSummary.excessPriceKopecks
-                                            )}
-                                        </span>
-                                    </div>
+                                    <OrderDataField label="Доплата за время">
+                                        {formatAdminMoney(
+                                            financialSummary.excessPriceKopecks
+                                        )}
+                                    </OrderDataField>
                                 </>
                             )}
                         </>
                     )}
 
-                    <div className="info-item">
-                        <span className="info-label">
-                            Начисленная комиссия
-                        </span>
+                    <OrderDataField label="Начисленная комиссия">
+                        {financialSummary.commissionAccruedAt
+                            ? formatAdminMoney(
+                                financialSummary.commissionKopecks
+                            )
+                            : "Не начислена"}
+                    </OrderDataField>
 
-                        <span className="info-value">
-                            {financialSummary.commissionAccruedAt
-                                ? formatAdminMoney(
-                                    financialSummary.commissionKopecks
-                                )
-                                : "Не начислена"}
-                        </span>
-                    </div>
+                    <OrderDataField label="Тип оплаты">
+                        {orderPaymentLabel(order.paymentType)}
+                    </OrderDataField>
 
-                    <div className="info-item">
-                        <span className="info-label">Тип оплаты</span>
-                        <span className="info-value">{order.paymentType || "—"}</span>
-                    </div>
+                    <OrderDataField label="Статус сделки">
+                        {order.dealStatus || "—"}
+                    </OrderDataField>
+                </OrderDataCard>
 
-                    <div className="info-item">
-                        <span className="info-label">Статус сделки</span>
-                        <span className="info-value">{order.dealStatus || "—"}</span>
-                    </div>
+                {(order.creatorHidden || order.adminDeleted) && (
+                <OrderDataCard title="История видимости">
+                    {order.creatorHidden && (
+                        <OrderDataField label="Скрыт пользователем">
+                            {order.creatorHiddenAt
+                                ? orderDate(order.creatorHiddenAt)
+                                : "Да"}
+                        </OrderDataField>
+                    )}
 
-                    <div className="info-item">
-    <span className="info-label">
-        Режим выполнения
-    </span>
+                    {order.adminDeleted && (
+                        <>
+                            <OrderDataField label="Удалён админом">
+                                {order.adminDeletedAt
+                                    ? orderDate(order.adminDeletedAt)
+                                    : "Да"}
+                            </OrderDataField>
 
-                        <span className="info-value">
-        {order.isAsap === true
-            ? "Как можно скорее"
-            : order.workTime
-                ? "К указанному времени"
-                : "Не указан"}
-    </span>
-                    </div>
-
-                    <div className="info-item">
-    <span className="info-label">
-        Время выполнения
-    </span>
-
-                        <span className="info-value">
-        {order.isAsap === true
-            ? "Как можно скорее"
-            : order.workTime
-                ? new Date(
-                    order.workTime
-                ).toLocaleString("ru-RU")
-                : "—"}
-    </span>
-                    </div>
-
-                    <div className="info-item info-item-full">
-                        <span className="info-label">Описание</span>
-                        <span className="info-value">{order.description || "—"}</span>
-                    </div>
-                </div>
+                            <OrderDataField label="ID админа">
+                                {order.adminDeletedById || "—"}
+                            </OrderDataField>
+                        </>
+                    )}
+                </OrderDataCard>
+                )}
             </div>
 
-            <div className="order-card">
+            <div className="order-card aod-panel" hidden={activeTab !== "data"}>
                 <div className="order-service-card-head">
                     <div>
                         <h3>Параметры услуги</h3>
@@ -695,8 +608,64 @@ function OrderDetailsPage() {
                     </div>
                 )}
             </div>
-            
-            <div className="order-card">
+
+            {(order.adminDeleted || order.creatorHidden || canHideOrder) && (
+            <div
+                className="ad-data-layout aod-panel"
+                hidden={activeTab !== "data"}
+            >
+
+
+                {(order.adminDeleted ||
+                    order.creatorHidden ||
+                    canHideOrder) && (
+                    <OrderDataCard title="Управление заказом">
+                        <div className="ad-actions">
+                            {order.adminDeleted ||
+                            order.creatorHidden ? (
+                                <button
+                                    className="restore-button"
+                                    onClick={() => restoreOrder(order.id)}
+                                    disabled={orderRestoreLoading}
+                                >
+                                    {orderRestoreLoading
+                                        ? "Восстанавливаем..."
+                                        : "Восстановить"}
+                                </button>
+                            ) : canHideOrder ? (
+                                <button
+                                    className="delete-button"
+                                    onClick={() => deleteOrder(order.id)}
+                                    disabled={orderDeleteLoading}
+                                >
+                                    {orderDeleteLoading
+                                        ? "Скрываем..."
+                                        : "Скрыть заказ"}
+                                </button>
+                            ) : null}
+                        </div>
+                    </OrderDataCard>
+                )}
+            </div>
+
+            )}
+
+            {activeTab === "documents" && (
+                <AdminOrderDocuments
+                    key={order.id}
+                    orderId={order.id}
+                    onPreview={setDocumentPreview}
+                />
+            )}
+
+            {documentPreview && (
+                <AdminDocumentPreview
+                    document={documentPreview}
+                    onClose={closeDocumentPreview}
+                />
+            )}
+
+            <div className="order-card aod-panel" hidden={activeTab !== "disputes"}>
                 <h3>Споры по заказу</h3>
 
                 {disputes.length === 0 ? (
@@ -850,7 +819,7 @@ function OrderDetailsPage() {
                 )}
             </div>
 
-            <div className="order-card">
+            <div className="order-card aod-panel" hidden={activeTab !== "photos"}>
                 <h3>Фото и доказательства</h3>
 
                 <div className="photos-section-grid">
@@ -862,51 +831,13 @@ function OrderDetailsPage() {
                 </div>
             </div>
 
-            <div className="order-card">
-                <h3>История действий</h3>
-
-                {logsLoading && <p className="empty-text">Загрузка логов...</p>}
-                {logsError && <p className="page-message error">{logsError}</p>}
-
-                {!logsLoading && !logsError && logs.length === 0 && (
-                    <p className="empty-text">Логов пока нет</p>
-                )}
-
-                {!logsLoading && !logsError && logs.length > 0 && (
-                    <ul className="logs-list">
-                        {logs.map((l) => (
-                            <li key={l.id} className={`log-item ${l.severity || ""}`}>
-                                <div className="log-top">
-                                    <span className="log-time">
-                                        {l.ts ? new Date(l.ts).toLocaleString() : ""}
-                                    </span>
-
-                                    <span className="log-type">
-                                        <strong>{l.actionType}</strong>
-                                    </span>
-
-                                    <span className="log-actor">
-                                        {l.actorRole}
-                                        {l.actorUserId ? ` #${l.actorUserId}` : ""}
-                                    </span>
-
-                                    <span className={`log-status ${l.success ? "ok" : "fail"}`}>
-                                        {l.success ? "OK" : "FAIL"}
-                                    </span>
-                                </div>
-
-                                {l.reason && <div className="log-reason">Причина: {l.reason}</div>}
-
-                                {l.meta && (
-                                    <details className="log-meta">
-                                        <summary>meta</summary>
-                                        <pre>{JSON.stringify(l.meta, null, 2)}</pre>
-                                    </details>
-                                )}
-                            </li>
-                        ))}
-                    </ul>
-                )}
+            <div className="order-card aod-panel" hidden={activeTab !== "logs"}>
+                <AdminOrderLogs
+                    order={order}
+                    logs={logs}
+                    loading={logsLoading}
+                    error={logsError}
+                />
             </div>
         </div>
     );

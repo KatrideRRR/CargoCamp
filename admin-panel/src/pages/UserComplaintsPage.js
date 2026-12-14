@@ -1,91 +1,161 @@
-import { getAdminAccessToken } from "../utils/adminSession";
 import React, { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
-import axios from "axios";
-import "../styles/UserComplaintsPage.css";
+import { useParams, useNavigate } from "react-router-dom";
+import {
+    FiArrowLeft, FiStar, FiChevronRight,
+} from "react-icons/fi";
+import api from "../utils/axiosInstance";
+import "../styles/AdminUserActivity.css";
 
-const apiUrl = process.env.REACT_APP_API_URL;
-
-function UserComplaintsPage() {
+export default function UserComplaintsPage() {
     const { userId } = useParams();
-    const [complaints, setComplaints] = useState([]);
-    const [username, setUsername] = useState("");
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(null);
+    const navigate = useNavigate();
 
-    const token = getAdminAccessToken();
+    const [user, setUser] = useState(null);
+    const [reviews, setReviews] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
 
     useEffect(() => {
-        axios
-            .get(`${apiUrl}/api/admin/users/${userId}/complaints`, {
-                headers: { Authorization: `Bearer ${token}` },
+        let active = true;
+
+        setLoading(true);
+        setError("");
+        setUser(null);
+        setReviews([]);
+
+        api.get(`/admin/users/${userId}/reviews`)
+            .then(({ data }) => {
+                if (!active) return;
+
+                if (!Array.isArray(data.reviews)) {
+                    throw new Error("Invalid reviews response");
+                }
+
+                setUser(data.user);
+                setReviews(data.reviews);
             })
-            .then((response) => {
-                setUsername(response.data.username || "");
-                setComplaints(response.data.complaints || []);
-                setLoading(false);
+            .catch(() => {
+                if (active) {
+                    setError("Не удалось загрузить отзывы");
+                }
             })
-            .catch((error) => {
-                console.error("Ошибка загрузки жалоб", error);
-                setError("Не удалось загрузить жалобы");
-                setLoading(false);
+            .finally(() => {
+                if (active) setLoading(false);
             });
-    }, [userId, token]);
 
-    if (loading) {
-        return (
-            <div className="complaints-container">
-                <h1>Жалобы пользователя #{userId}</h1>
-                <p className="complaints-message">Загрузка...</p>
-            </div>
-        );
-    }
-
-    if (error) {
-        return (
-            <div className="complaints-container">
-                <h1>Жалобы пользователя #{userId}</h1>
-                <p className="complaints-message error">{error}</p>
-            </div>
-        );
-    }
+        return () => {
+            active = false;
+        };
+    }, [userId]);
 
     return (
-        <div className="complaints-container">
-            <h1>
-                Жалобы на {username || "пользователя"} #{userId}
-            </h1>
+        <main className="aua-page">
+            <button
+                className="aua-back"
+                onClick={() => navigate(`/users?id=${userId}`)}
+            >
+                <FiArrowLeft />
+                К пользователю
+            </button>
 
-            {complaints.length === 0 ? (
-                <div className="empty-state">
-                    <p>На этого пользователя нет жалоб.</p>
-                </div>
-            ) : (
-                <div className="complaints-table-wrapper">
-                    <table className="complaints-table">
-                        <thead>
-                        <tr>
-                            <th>Дата</th>
-                            <th>Текст жалобы</th>
-                        </tr>
-                        </thead>
-                        <tbody>
-                        {complaints.map((complaint, index) => (
-                            <tr key={index}>
-                                <td>
-                                    {complaint.date
-                                        ? new Date(complaint.date).toLocaleDateString()
-                                        : "—"}
-                                </td>
-                                <td>{complaint.complaintText || "—"}</td>
-                            </tr>
-                        ))}
-                        </tbody>
-                    </table>
-                </div>
+            <h1>Отзывы</h1>
+
+            {loading && <p role="status">Загрузка...</p>}
+
+            {error && <p role="alert">{error}</p>}
+
+            {!loading && !error && (
+                <>
+                    <section className="aua-card">
+                        <h2>{user?.username || "Пользователь"}</h2>
+
+                        <p className="aua-muted">ID: {userId}</p>
+
+                        <div className="aua-rating">
+                            <FiStar />
+                            <strong>
+                                {user?.rating != null
+                                    ? Number(user.rating).toFixed(1)
+                                    : "—"}
+                            </strong>
+                        </div>
+
+                        <p className="aua-muted">
+                            Всего отзывов: {reviews.length}
+                        </p>
+                    </section>
+
+                    {!reviews.length && (
+                        <section className="aua-card aua-empty">
+                            Пока нет отзывов
+                        </section>
+                    )}
+
+                    {reviews.map(review => (
+                        <article
+                            key={review.id}
+                            className="aua-card"
+                        >
+                            <div className="aua-review-header">
+                                <strong>
+                                    {review.orderType === "express"
+                                        ? "Экспресс-заказ"
+                                        : "Заказ"}
+                                    {" №"}{review.orderId}
+                                </strong>
+
+                                <span className="aua-stars"
+                                    aria-label={`Оценка ${review.rating} из 5`}
+                                >
+                                    {"★".repeat(Math.max(
+                                        0,
+                                        Math.min(
+                                            5,
+                                            Math.round(
+                                                Number(review.rating) || 0
+                                            )
+                                        )
+                                    ))}
+                                    {" "}{review.rating}/5
+                                </span>
+                            </div>
+
+                            <p className="aua-muted">
+                                {review.createdAt
+                                    ? new Date(review.createdAt)
+                                        .toLocaleString("ru-RU")
+                                    : "—"}
+                            </p>
+
+                            <p className="aua-review-text">
+                                {review.text || "Без комментария"}
+                            </p>
+
+                            <button
+                                className="aua-link"
+                                onClick={() => navigate(
+                                    `/users?id=${review.fromUserId}`
+                                )}
+                            >
+                                Автор отзыва · ID {review.fromUserId}
+                                <FiChevronRight />
+                            </button>
+
+                            <button
+                                className="aua-link"
+                                onClick={() => navigate(
+                                    review.orderType === "express"
+                                        ? `/express-orders/${review.orderId}`
+                                        : `/orders/${review.orderId}`
+                                )}
+                            >
+                                Открыть заказ
+                                <FiChevronRight />
+                            </button>
+                        </article>
+                    ))}
+                </>
             )}
-        </div>
+        </main>
     );
 }
-
-export default UserComplaintsPage;

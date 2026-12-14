@@ -2,7 +2,12 @@ import { getAdminAccessToken } from "../utils/adminSession";
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import "../styles/UsersPage.css";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import {
+    FiSearch, FiUserPlus, FiChevronRight, FiArrowLeft,
+    FiClipboard, FiStar, FiFolder, FiTruck,
+    FiShield, FiUser,
+} from "react-icons/fi";
 
 const apiUrl = process.env.REACT_APP_API_URL;
 
@@ -24,10 +29,18 @@ function UsersPage() {
     const [users, setUsers] = useState([]);
     const [pepRecords, setPepRecords] = useState({});
     const [searchQuery, setSearchQuery] = useState("");
-    const [filteredUsers, setFilteredUsers] = useState([]);
-    const [documentsCount, setDocumentsCount] = useState({});
-    const [complaintsCount, setComplaintsCount] = useState({});
-    const [ordersCount, setOrdersCount] = useState({});
+    const [filter, setFilter] = useState("all");
+    const [activeTab, setActiveTab] = useState("profile");
+    const [searchParams, setSearchParams] = useSearchParams();
+    const [usersLoading, setUsersLoading] = useState(true);
+    const [usersError, setUsersError] = useState("");
+
+    const selectedId = searchParams.get("id");
+
+    const selectedUser = users.find(
+        user => String(user.id) === selectedId
+    );
+    const [profileSummary, setProfileSummary] = useState({});
     const [actionLoading, setActionLoading] = useState({});
 
     const [
@@ -293,14 +306,16 @@ function UsersPage() {
             })
             .then((response) => {
                 setUsers(response.data);
-                setFilteredUsers(response.data);
+                setUsersError("");
             })
             .catch((error) => {
                 console.error(
                     "Ошибка загрузки пользователей",
                     error
                 );
-            });
+                setUsersError("Не удалось загрузить пользователей");
+            })
+            .finally(() => setUsersLoading(false));
     }, [token]);
 
 
@@ -329,85 +344,59 @@ function UsersPage() {
 
 
     useEffect(() => {
-        const fetchUserData = async () => {
-            const docCounts = {};
-            const complaintCountsData = {};
-            const orderCountsData = {};
+        if (!selectedId || !token) return;
+        if (!/^[1-9][0-9]*$/.test(selectedId)) return;
 
-            for (const user of users) {
-                try {
-                    const docResponse = await axios.get(
-                        `${apiUrl}/api/admin/user-documents/${user.id}`,
-                        {
-                            headers: {
-                                Authorization: `Bearer ${token}`,
-                            },
-                        }
-                    );
+        let active = true;
 
-                    docCounts[user.id] =
-                        docResponse.data.documents.length;
-                } catch (error) {
-                    console.error(
-                        `Ошибка загрузки документов пользователя ${user.id}`,
-                        error
-                    );
+        const id = selectedId;
 
-                    docCounts[user.id] = 0;
-                }
+        setProfileSummary(previous => ({
+            ...previous,
+            [id]: null,
+        }));
 
-                try {
-                    const complaintResponse = await axios.get(
-                        `${apiUrl}/api/admin/users/${user.id}/complaints`,
-                        {
-                            headers: {
-                                Authorization: `Bearer ${token}`,
-                            },
-                        }
-                    );
+        axios.get(
+            `${apiUrl}/api/admin/users/${id}/profile-summary`,
+            {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                },
+            }
+        ).then(({ data }) => {
+            if (!active) return;
 
-                    complaintCountsData[user.id] =
-                        complaintResponse.data.complaints.length;
-                } catch (error) {
-                    console.error(
-                        `Ошибка загрузки жалоб пользователя ${user.id}`,
-                        error
-                    );
-
-                    complaintCountsData[user.id] = 0;
-                }
-
-                try {
-                    const orderResponse = await axios.get(
-                        `${apiUrl}/api/admin/users/${user.id}/orders`,
-                        {
-                            headers: {
-                                Authorization: `Bearer ${token}`,
-                            },
-                        }
-                    );
-
-                    orderCountsData[user.id] =
-                        orderResponse.data.orders.length;
-                } catch (error) {
-                    console.error(
-                        `Ошибка загрузки заказов пользователя ${user.id}`,
-                        error
-                    );
-
-                    orderCountsData[user.id] = 0;
-                }
+            if (
+                !data.success ||
+                !Number.isSafeInteger(data.completedOrders) ||
+                !Number.isSafeInteger(data.totalOrders) ||
+                !Number.isSafeInteger(data.reviewsCount)
+            ) {
+                throw new Error("Invalid profile summary");
             }
 
-            setDocumentsCount(docCounts);
-            setComplaintsCount(complaintCountsData);
-            setOrdersCount(orderCountsData);
-        };
+            setProfileSummary(previous => ({
+                ...previous,
+                [id]: data,
+            }));
+        }).catch(error => {
+            if (!active) return;
 
-        if (users.length > 0) {
-            fetchUserData();
-        }
-    }, [users, token]);
+            console.warn("[UserProfile] Summary unavailable", {
+                status: error.response?.status,
+                code: error.code,
+            });
+
+            setProfileSummary(previous => ({
+                ...previous,
+                [id]: { unavailable: true },
+            }));
+        });
+
+        return () => {
+            active = false;
+        };
+    }, [selectedId, token]);
 
     const updateUserLocally = (id, changes) => {
         setUsers((prev) =>
@@ -421,16 +410,6 @@ function UsersPage() {
             )
         );
 
-        setFilteredUsers((prev) =>
-            prev.map((user) =>
-                user.id === id
-                    ? {
-                        ...user,
-                        ...changes,
-                    }
-                    : user
-            )
-        );
     };
 
     const setLoading = (id, action, value) => {
@@ -645,40 +624,6 @@ function UsersPage() {
         }
     };
 
-    const handleSearch = (e) => {
-        const query =
-            e.target.value.toLowerCase();
-
-        setSearchQuery(query);
-
-        if (query.trim() === "") {
-            setFilteredUsers(users);
-            return;
-        }
-
-        setFilteredUsers(
-            users.filter((user) => {
-                const id =
-                    String(user.id || "")
-                        .toLowerCase();
-
-                const phone =
-                    String(user.phone || "")
-                        .toLowerCase();
-
-                const username =
-                    String(user.username || "")
-                        .toLowerCase();
-
-                return (
-                    id.includes(query) ||
-                    phone.includes(query) ||
-                    username.includes(query)
-                );
-            })
-        );
-    };
-
     const isPremiumActive = (user) => {
         if (
             user.subscription_type !==
@@ -728,365 +673,231 @@ function UsersPage() {
             `/users/${id}/orders`
         );
 
-    const handlePhotos = (id) =>
-        navigate(
-            `/user-documents/${id}`
-        );
+    const handlePhotos = () =>
+        navigate("/identity");
 
     const handleCreateUser = () =>
         navigate("/create-user");
 
-    return (
-        <div className="users-container">
-            <h1>Пользователи</h1>
+    const filteredUsers = users.filter(user => {
+        const query = searchQuery.trim().toLowerCase();
 
-            <div className="users-toolbar">
-                <input
-                    type="text"
-                    className="search-input"
-                    placeholder="Поиск по ID, имени или телефону"
-                    value={searchQuery}
-                    onChange={handleSearch}
-                />
+        const matches = [
+            user.id,
+            user.username,
+            user.phone,
+        ].some(value =>
+            String(value ?? "").toLowerCase().includes(query)
+        );
 
-                <button
-                    onClick={handleCreateUser}
-                    className="create-user-button"
-                >
-                    Создать пользователя
+        if (!matches) return false;
+
+        if (filter === "premium") return isPremiumActive(user);
+        if (filter === "banned") return user.role === "banned";
+        if (filter === "admins") return user.role === "admin";
+        if (filter === "verified") return user.userStatus === "verified";
+        if (filter === "pensioner") return user.userStatus === "pensioner";
+
+        return true;
+    });
+
+    function selectUser(id) {
+        setActiveTab("profile");
+        setSearchParams({ id: String(id) });
+    }
+
+    function closeUser() {
+        setSearchParams({});
+        setActiveTab("profile");
+    }
+
+    function statusText(user) {
+        if (user.role === "banned") return "Заблокирован";
+        if (user.userStatus === "verified") return "Проверен";
+        if (user.userStatus === "pensioner") return "Пенсионер";
+        if (user.userStatus === "unverified") return "Не проверен";
+
+        return null;
+    }
+
+    function userInitial(user) {
+        return String(
+            user.username || "?"
+        ).trim().charAt(0).toUpperCase() || "?";
+    }
+
+    function displayCount(value) {
+        return value === undefined || value === null
+            ? "—"
+            : value;
+    }
+
+    function renderUserDetails(user) {
+        const premiumActive = isPremiumActive(user);
+
+        const roleLoading = Boolean(
+            actionLoading[`${user.id}_role`]
+        );
+
+        const premiumLoading = Boolean(
+            actionLoading[`${user.id}_premium`]
+        );
+
+        return (
+            <>
+                <button className="up-back" onClick={closeUser}>
+                    <FiArrowLeft />
+                    К пользователям
                 </button>
-            </div>
 
-            <div className="users-table-wrapper">
-                <table className="users-table">
-                    <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Имя</th>
-                        <th>Телефон</th>
-                        <th>Дата регистрации</th>
-                        <th>Рейтинг</th>
-                        <th>ПЭП</th>
-                        <th>Роль</th>
-                        <th>Премиум</th>
-                        <th>Автомобиль</th>
-                        <th>Действия</th>
-                    </tr>
-                    </thead>
+                <section className="up-profile">
+                    <div className="up-avatar large">
+                        {userInitial(user)}
+                    </div>
 
-                    <tbody>
-                    {filteredUsers.map(
-                        (user) => {
-                            const hasComplaints =
-                                Boolean(
-                                    complaintsCount[
-                                        user.id
-                                        ]
-                                );
+                    <h2>{user.username || "Без имени"}</h2>
 
-                            const hasDocuments =
-                                Boolean(
-                                    documentsCount[
-                                        user.id
-                                        ]
-                                );
+                    <p className="up-phone">
+                        {user.phone || "Телефон не указан"}
+                    </p>
 
-                            const hasOrders =
-                                Boolean(
-                                    ordersCount[
-                                        user.id
-                                        ]
-                                );
+                    <p className="up-muted">
+                        ID: {user.id}
+                    </p>
 
-                            const premiumActive =
-                                isPremiumActive(
-                                    user
-                                );
+                    <div className="up-statuses">
+                        {statusText(user) && (
+                            <span>{statusText(user)}</span>
+                        )}
 
-                            const roleLoading =
-                                Boolean(
-                                    actionLoading[
-                                        `${user.id}_role`
-                                        ]
-                                );
+                        {premiumActive && (
+                            <span className="up-premium">Premium</span>
+                        )}
+                    </div>
 
-                            const premiumLoading =
-                                Boolean(
-                                    actionLoading[
-                                        `${user.id}_premium`
-                                        ]
-                                );
+                    <div className="up-stats">
+                        <div>
+                            <strong>
+                                {user.rating != null
+                                    ? Number(user.rating).toFixed(1)
+                                    : "—"}
+                            </strong>
+                            <small>Рейтинг</small>
+                        </div>
 
-                            return (
-                                <tr key={user.id}>
-                                    <td>
-                                        {user.id}
-                                    </td>
+                        <div>
+                            <strong>
+                                {displayCount(profileSummary[user.id]?.completedOrders)}
+                            </strong>
+                            <small>Завершено</small>
+                        </div>
 
-                                    <td>
-                                        {user.username}
-                                    </td>
+                        <div>
+                            <strong>
+                                {displayCount(profileSummary[user.id]?.reviewsCount)}
+                            </strong>
+                            <small>Отзывы</small>
+                        </div>
+                    </div>
+                </section>
 
-                                    <td>
-                                        {user.phone}
-                                    </td>
+                {profileSummary[user.id]?.unavailable && (
+                    <p className="up-muted" role="status">
+                        Статистика временно недоступна
+                    </p>
+                )}
 
-                                    <td>
-                                        {new Date(
-                                            user.createdAt
-                                        ).toLocaleDateString(
-                                            "ru-RU"
-                                        )}
-                                    </td>
+                <nav className="up-tabs" aria-label="Разделы профиля">
+                    {[
+                        ["profile", "Профиль"],
+                        ["data", "Данные"],
+                        ["manage", "Управление"],
+                    ].map(([key, title]) => (
+                        <button
+                            key={key}
+                            aria-pressed={activeTab === key}
+                            onClick={() => setActiveTab(key)}
+                        >
+                            {title}
+                        </button>
+                    ))}
+                </nav>
 
-                                    <td>
-                                        {user.rating
-                                            ? Number(
-                                                user.rating
-                                            ).toFixed(
-                                                1
-                                            )
-                                            : "—"}
-                                    </td>
+                {activeTab === "profile" && (
+                    <section className="up-card up-links">
+                        <button onClick={() => handleOrders(user.id)}>
+                            <FiClipboard />
+                            <span>Все заказы</span>
+                            <small>{displayCount(profileSummary[user.id]?.totalOrders)}</small>
+                            <FiChevronRight />
+                        </button>
 
+                        <button onClick={() => handleComplaints(user.id)}>
+                            <FiStar />
+                            <span>Отзывы</span>
+                            <small>{displayCount(profileSummary[user.id]?.reviewsCount)}</small>
+                            <FiChevronRight />
+                        </button>
 
-                                    <td>
-                                        {(() => {
-                                            const pep = pepRecords[String(user.id)];
+                        <button onClick={() => handlePhotos(user.id)}>
+                            <FiFolder />
+                            <span>Проверка личности</span>
 
-                                            if (!pep) {
-                                                return "Не подключена";
-                                            }
+                            <FiChevronRight />
+                        </button>
 
-                                            if (pep.revokedAt) {
-                                                return "Отозвана";
-                                            }
+                        <button onClick={() => setActiveTab("data")}>
+                            <FiTruck />
+                            <span>Автомобиль</span>
+                            <FiChevronRight />
+                        </button>
 
-                                            if (
-                                                new Date(pep.expiresAt).getTime() <= Date.now()
-                                            ) {
-                                                return "Требует SMS";
-                                            }
+                        <button onClick={() => setActiveTab("manage")}>
+                            <FiShield />
+                            <span>Электронная подпись</span>
+                            <FiChevronRight />
+                        </button>
+                    </section>
+                )}
 
-                                            return (
-                                                <div>
-                                                    <strong>SMS подтверждена</strong>
+                {activeTab === "data" && (
+                    <>
+                        <section className="up-card">
+                            <h3>Основная информация</h3>
 
-                                                    <div style={{ fontSize: 12, marginTop: 4 }}>
-                                                        До{" "}
-                                                        {new Date(pep.expiresAt)
-                                                            .toLocaleDateString("ru-RU")}
-                                                    </div>
+                            <dl className="up-data">
+                                <dt>ID пользователя</dt>
+                                <dd>{user.id}</dd>
 
-                                                    <button
-                                                        type="button"
-                                                        onClick={async () => {
-                                                            const reason = window.prompt(
-                                                                "Причина повторной проверки ПЭП:"
-                                                            );
+                                <dt>Имя</dt>
+                                <dd>{user.username || "—"}</dd>
 
-                                                            if (reason === null) return;
+                                <dt>Телефон</dt>
+                                <dd>{user.phone || "—"}</dd>
 
-                                                            const cleanReason = reason.trim();
+                                <dt>Дата регистрации</dt>
+                                <dd>
+                                    {user.createdAt
+                                        ? new Date(user.createdAt)
+                                            .toLocaleDateString("ru-RU")
+                                        : "—"}
+                                </dd>
 
-                                                            if (
-                                                                cleanReason.length < 10 ||
-                                                                cleanReason.length > 255
-                                                            ) {
-                                                                window.alert(
-                                                                    "Причина отзыва ПЭП должна содержать от 10 до 255 символов"
-                                                                );
-                                                                return;
-                                                            }
+                                <dt>Статус</dt>
+                                <dd>{statusText(user) || "—"}</dd>
 
-                                                            try {
-                                                                await axios.post(
-                                                                    `${apiUrl}/api/admin/pep/${user.id}/revoke`,
-                                                                    { reason: cleanReason },
-                                                                    {
-                                                                        headers: {
-                                                                            Authorization: `Bearer ${token}`,
-                                                                        },
-                                                                    }
-                                                                );
+                                <dt>Подписка</dt>
+                                <dd>
+                                    {premiumActive
+                                        ? "Premium"
+                                        : "Стандартная"}
+                                </dd>
+                            </dl>
+                        </section>
 
-                                                                setPepRecords((previous) => ({
-                                                                    ...previous,
-                                                                    [String(user.id)]: {
-                                                                        ...pep,
-                                                                        revokedAt:
-                                                                            new Date().toISOString(),
-                                                                        revokeReason: reason,
-                                                                    },
-                                                                }));
-                                                            } catch (error) {
-                                                                alert(
-                                                                    error.response?.data?.message ||
-                                                                    "Ошибка отзыва ПЭП"
-                                                                );
-                                                            }
-                                                        }}
-                                                    >
-                                                        Назначить повторную проверку
-                                                    </button>
-                                                </div>
-                                            );
-                                        })()}
-                                    </td>
-
-
-                                    <td>
-                                        {user.role ===
-                                        "banned" ? (
-                                            <div className="admin-role-cell">
-                                                <span className="role-badge role-banned">
-                                                    Заблокирован
-                                                </span>
-                                            </div>
-                                        ) : (
-                                            <div className="admin-role-cell">
-                                                <span
-                                                    className={`role-badge ${
-                                                        user.role ===
-                                                        "admin"
-                                                            ? "role-admin"
-                                                            : "role-user"
-                                                    }`}
-                                                >
-                                                    {user.role ===
-                                                    "admin"
-                                                        ? "Администратор"
-                                                        : "Пользователь"}
-                                                </span>
-
-                                                <button
-                                                    className={
-                                                        user.role ===
-                                                        "admin"
-                                                            ? "remove-admin-button"
-                                                            : "make-admin-button"
-                                                    }
-                                                    disabled={
-                                                        roleLoading
-                                                    }
-                                                    onClick={() =>
-                                                        toggleAdmin(
-                                                            user
-                                                        )
-                                                    }
-                                                >
-                                                    {roleLoading
-                                                        ? "..."
-                                                        : user.role ===
-                                                        "admin"
-                                                            ? "Забрать"
-                                                            : "Дать админку"}
-                                                </button>
-                                            </div>
-                                        )}
-                                    </td>
-
-                                    <td>
-                                        <div className="premium-admin-cell">
-                                            {premiumActive ? (
-                                                <>
-                                                    <span className="premium-badge">
-                                                        PREMIUM
-                                                    </span>
-
-                                                    <span className="premium-expire">
-                                                        до{" "}
-                                                        {formatPremiumDate(
-                                                            user.subscription_expires_at
-                                                        )}
-                                                    </span>
-
-                                                    <div className="premium-admin-buttons">
-                                                        <button
-                                                            disabled={
-                                                                premiumLoading
-                                                            }
-                                                            onClick={() =>
-                                                                givePremium(
-                                                                    user,
-                                                                    7
-                                                                )
-                                                            }
-                                                        >
-                                                            +7
-                                                        </button>
-
-                                                        <button
-                                                            disabled={
-                                                                premiumLoading
-                                                            }
-                                                            onClick={() =>
-                                                                givePremium(
-                                                                    user,
-                                                                    30
-                                                                )
-                                                            }
-                                                        >
-                                                            +30
-                                                        </button>
-
-                                                        <button
-                                                            className="remove-premium-button"
-                                                            disabled={
-                                                                premiumLoading
-                                                            }
-                                                            onClick={() =>
-                                                                removePremium(
-                                                                    user
-                                                                )
-                                                            }
-                                                        >
-                                                            Снять
-                                                        </button>
-                                                    </div>
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <span className="no-premium-badge">
-                                                        Нет
-                                                    </span>
-
-                                                    <div className="premium-admin-buttons">
-                                                        <button
-                                                            disabled={
-                                                                premiumLoading
-                                                            }
-                                                            onClick={() =>
-                                                                givePremium(
-                                                                    user,
-                                                                    7
-                                                                )
-                                                            }
-                                                        >
-                                                            7 дней
-                                                        </button>
-
-                                                        <button
-                                                            disabled={
-                                                                premiumLoading
-                                                            }
-                                                            onClick={() =>
-                                                                givePremium(
-                                                                    user,
-                                                                    30
-                                                                )
-                                                            }
-                                                        >
-                                                            30 дней
-                                                        </button>
-                                                    </div>
-                                                </>
-                                            )}
-                                        </div>
-                                    </td>
-
-                                    <td>
-                                        <div className="admin-vehicle-cell">
+                        <section className="up-card">
+                            <h3>Автомобиль</h3>
+                            <div className="admin-vehicle-cell">
                                             {user.vehicleBrand ||
                                             user.vehicleModel ||
                                             user.vehiclePlate ? (
@@ -1247,103 +1058,322 @@ function UsersPage() {
             </span>
                                             )}
                                         </div>
-                                    </td>
+                        </section>
+                    </>
+                )}
 
-                                    <td>
-                                        <div className="action-buttons">
-                                            <button
-                                                className={`complaints-button ${
-                                                    !hasComplaints
-                                                        ? "disabled-button"
-                                                        : ""
-                                                }`}
-                                                onClick={() =>
-                                                    handleComplaints(
-                                                        user.id
-                                                    )
-                                                }
-                                                disabled={
-                                                    !hasComplaints
-                                                }
-                                            >
-                                                Жалобы ·{" "}
-                                                {complaintsCount[
-                                                    user.id
-                                                    ] || 0}
-                                            </button>
+                {activeTab === "manage" && (
+                    <>
+                        <section className="up-card">
+                            <h3>Подписка Premium</h3>
 
-                                            <button
-                                                className={`orders-button ${
-                                                    !hasOrders
-                                                        ? "empty-button"
-                                                        : ""
-                                                }`}
-                                                onClick={() =>
-                                                    handleOrders(
-                                                        user.id
-                                                    )
-                                                }
-                                            >
-                                                Заказы ·{" "}
-                                                {ordersCount[
-                                                    user.id
-                                                    ] || 0}
-                                            </button>
+                            <p>
+                                {premiumActive
+                                    ? `Активна до ${formatPremiumDate(
+                                        user.subscription_expires_at
+                                    )}`
+                                    : "Не активна"}
+                            </p>
 
-                                            <button
-                                                className={`photos-button ${
-                                                    !hasDocuments
-                                                        ? "disabled-button"
-                                                        : ""
-                                                }`}
-                                                onClick={() =>
-                                                    handlePhotos(
-                                                        user.id
-                                                    )
-                                                }
-                                                disabled={
-                                                    !hasDocuments
-                                                }
-                                            >
-                                                Фото ·{" "}
-                                                {documentsCount[
-                                                    user.id
-                                                    ] || 0}
-                                            </button>
+                            <div className="up-action-grid">
+                                <button
+                                    disabled={premiumLoading}
+                                    onClick={() => givePremium(user, 7)}
+                                >
+                                    +7 дней
+                                </button>
 
-                                            {user.role ===
-                                            "banned" ? (
-                                                <button
-                                                    className="unblock-button"
-                                                    onClick={() =>
-                                                        unblockUser(
-                                                            user.id
-                                                        )
-                                                    }
-                                                >
-                                                    Разблок.
-                                                </button>
-                                            ) : (
-                                                <button
-                                                    className="block-button"
-                                                    onClick={() =>
-                                                        blockUser(
-                                                            user.id
-                                                        )
-                                                    }
-                                                >
-                                                    Блок
-                                                </button>
-                                            )}
-                                        </div>
-                                    </td>
-                                </tr>
-                            );
-                        }
+                                <button
+                                    disabled={premiumLoading}
+                                    onClick={() => givePremium(user, 30)}
+                                >
+                                    +30 дней
+                                </button>
+                            </div>
+
+                            {premiumActive && (
+                                <button
+                                    className="up-danger"
+                                    disabled={premiumLoading}
+                                    onClick={() => removePremium(user)}
+                                >
+                                    Снять Premium
+                                </button>
+                            )}
+                        </section>
+
+                        <section className="up-card">
+                            <h3>Права доступа</h3>
+
+                            <p>
+                                Текущая роль: {
+                                    user.role === "admin"
+                                        ? "Администратор"
+                                        : user.role === "banned"
+                                            ? "Заблокирован"
+                                            : "Пользователь"
+                                }
+                            </p>
+
+                            {user.role !== "banned" && (
+                                <button
+                                    disabled={roleLoading}
+                                    onClick={() => toggleAdmin(user)}
+                                >
+                                    {user.role === "admin"
+                                        ? "Отозвать права администратора"
+                                        : "Назначить администратором"}
+                                </button>
+                            )}
+                        </section>
+
+                        <section className="up-card">
+                            <h3>Электронная подпись</h3>
+                            {(() => {
+                                            const pep = pepRecords[String(user.id)];
+
+                                            if (!pep) {
+                                                return "Не подключена";
+                                            }
+
+                                            if (pep.revokedAt) {
+                                                return "Отозвана";
+                                            }
+
+                                            if (
+                                                new Date(pep.expiresAt).getTime() <= Date.now()
+                                            ) {
+                                                return "Требует SMS";
+                                            }
+
+                                            return (
+                                                <div>
+                                                    <strong>SMS подтверждена</strong>
+
+                                                    <div style={{ fontSize: 12, marginTop: 4 }}>
+                                                        До{" "}
+                                                        {new Date(pep.expiresAt)
+                                                            .toLocaleDateString("ru-RU")}
+                                                    </div>
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={async () => {
+                                                            const reason = window.prompt(
+                                                                "Причина повторной проверки ПЭП:"
+                                                            );
+
+                                                            if (reason === null) return;
+
+                                                            const cleanReason = reason.trim();
+
+                                                            if (
+                                                                cleanReason.length < 10 ||
+                                                                cleanReason.length > 255
+                                                            ) {
+                                                                window.alert(
+                                                                    "Причина отзыва ПЭП должна содержать от 10 до 255 символов"
+                                                                );
+                                                                return;
+                                                            }
+
+                                                            try {
+                                                                await axios.post(
+                                                                    `${apiUrl}/api/admin/pep/${user.id}/revoke`,
+                                                                    { reason: cleanReason },
+                                                                    {
+                                                                        headers: {
+                                                                            Authorization: `Bearer ${token}`,
+                                                                        },
+                                                                    }
+                                                                );
+
+                                                                setPepRecords((previous) => ({
+                                                                    ...previous,
+                                                                    [String(user.id)]: {
+                                                                        ...pep,
+                                                                        revokedAt:
+                                                                            new Date().toISOString(),
+                                                                        revokeReason: reason,
+                                                                    },
+                                                                }));
+                                                            } catch (error) {
+                                                                alert(
+                                                                    error.response?.data?.message ||
+                                                                    "Ошибка отзыва ПЭП"
+                                                                );
+                                                            }
+                                                        }}
+                                                    >
+                                                        Назначить повторную проверку
+                                                    </button>
+                                                </div>
+                                            );
+                                        })()}
+                        </section>
+
+                        <section className="up-card">
+                            <h3>Безопасность</h3>
+
+                            <button
+                                className="up-danger"
+                                onClick={() => {
+                                    if (!window.confirm(
+                                        user.role === "banned"
+                                            ? "Разблокировать пользователя?"
+                                            : "Заблокировать пользователя?"
+                                    )) return;
+
+                                    if (user.role === "banned") {
+                                        void unblockUser(user.id);
+                                    } else {
+                                        void blockUser(user.id);
+                                    }
+                                }}
+                            >
+                                {user.role === "banned"
+                                    ? "Разблокировать пользователя"
+                                    : "Заблокировать пользователя"}
+                            </button>
+                        </section>
+                    </>
+                )}
+            </>
+        );
+    }
+
+    return (
+        <div className="users-container up-page">
+            <h1 className="up-title">Пользователи</h1>
+
+            <div className={
+                `up-layout ${selectedId ? "has-selection" : ""}`
+            }>
+                <section className="up-list-panel">
+                    <div className="up-toolbar">
+                        <label className="up-search">
+                            <FiSearch />
+                            <input
+                                type="search"
+                                placeholder="Поиск по ID, имени или телефону"
+                                aria-label="Поиск пользователей"
+                                value={searchQuery}
+                                onChange={event =>
+                                    setSearchQuery(event.target.value)
+                                }
+                            />
+                        </label>
+
+                        <button
+                            className="up-create"
+                            aria-label="Создать пользователя"
+                            title="Создать пользователя"
+                            onClick={handleCreateUser}
+                        >
+                            <FiUserPlus />
+                        </button>
+                    </div>
+
+                    <div className="up-filter-row">
+                        <span>
+                            Найдено: {filteredUsers.length}
+                        </span>
+
+                        <select
+                            aria-label="Фильтр пользователей"
+                            value={filter}
+                            onChange={event =>
+                                setFilter(event.target.value)
+                            }
+                        >
+                            <option value="all">Все пользователи</option>
+                            <option value="verified">Проверенные</option>
+                            <option value="pensioner">Пенсионеры</option>
+                            <option value="premium">Premium</option>
+                            <option value="banned">Заблокированные</option>
+                            <option value="admins">Администраторы</option>
+                        </select>
+                    </div>
+
+                    {usersLoading && <p role="status">Загрузка…</p>}
+
+                    {usersError && (
+                        <p role="alert">{usersError}</p>
                     )}
-                    </tbody>
-                </table>
+
+                    {!usersLoading && !usersError &&
+                        !filteredUsers.length && (
+                        <div className="up-empty">
+                            Пользователи не найдены
+                        </div>
+                    )}
+
+                    <div className="up-user-list">
+                        {filteredUsers.map(user => (
+                            <button
+                                key={user.id}
+                                className={
+                                    `up-user-row ${
+                                        String(user.id) === selectedId
+                                            ? "selected"
+                                            : ""
+                                    }`
+                                }
+                                onClick={() => selectUser(user.id)}
+                            >
+                                <span className="up-avatar">
+                                    {userInitial(user)}
+                                </span>
+
+                                <span className="up-user-info">
+                                    <strong>
+                                        {user.username || "Без имени"}
+                                    </strong>
+
+                                    <span className="up-muted">
+                                        {user.phone || "Телефон не указан"}
+                                    </span>
+
+                                    <span className="up-row-status">
+                                        {statusText(user)}
+
+                                        {isPremiumActive(user) && (
+                                            <span className="up-premium">
+                                                Premium
+                                            </span>
+                                        )}
+                                    </span>
+                                </span>
+
+                                <small>#{user.id}</small>
+
+                                <FiChevronRight />
+                            </button>
+                        ))}
+                    </div>
+                </section>
+
+                <section className="up-detail-panel">
+                    {selectedUser
+                        ? renderUserDetails(selectedUser)
+                        : selectedId && !usersLoading
+                            ? (
+                                <div className="up-empty">
+                                    <p>Пользователь не найден</p>
+                                    <button onClick={closeUser}>
+                                        К списку пользователей
+                                    </button>
+                                </div>
+                            )
+                            : (
+                                <div className="up-empty">
+                                    <FiUser />
+                                    <p>Выберите пользователя</p>
+                                </div>
+                            )}
+                </section>
             </div>
+
             {vehicleRejectUser && (
                 <div
                     className="admin-vehicle-modal-overlay"

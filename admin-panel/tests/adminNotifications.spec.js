@@ -12,10 +12,106 @@ const notification = {
     read_at: null,
 };
 
+const paymentNotification = {
+    ...notification,
+    id: "124",
+    topic: "payments",
+    severity: "warning",
+    title: "Проверка платежа",
+    target_path: null,
+};
+
+const archivedNotification = {
+    ...notification,
+    id: "125",
+    title: "Прочитанное уведомление",
+    read_at: "2026-12-12T12:05:00Z",
+};
+
+function notificationRow(page, title = notification.title) {
+    return page.locator(".an-list").getByRole("button").filter({
+        hasText: title,
+    });
+}
+
+function bell(page) {
+    return page.locator(".cc-admin-header")
+        .locator(".dashboard-notification-bell");
+}
+
+async function expectCount(page, count) {
+    await expect(bell(page)).toHaveAttribute(
+        "aria-label",
+        `Уведомления: ${count} непрочитанных`
+    );
+}
+
+async function openNotification(page) {
+    await page.goto("/notifications");
+
+    await notificationRow(page).click();
+
+    await expect(
+        page.locator(".an-selected")
+    ).toBeVisible();
+
+    await expect(
+        page.locator(".an-selected").getByRole("heading", {
+            name: notification.title,
+        })
+    ).toBeVisible();
+}
+
+const stateByPage = new WeakMap();
+
 test.beforeEach(async ({ page }) => {
     await setAdminAuth(page);
 
-    let read = false;
+    const state = {
+        rows: [
+            { ...notification },
+            { ...archivedNotification },
+        ],
+        requests: [],
+        failRead: false,
+        failList: false,
+        failDetail: false,
+        socket: null,
+        socketReady: false,
+    };
+
+    stateByPage.set(page, state);
+
+    await page.routeWebSocket(
+        /^ws:\/\/127\.0\.0\.1:59998\/socket\.io\/\?/,
+        socket => {
+            state.socket = socket;
+            state.socketReady = false;
+
+            socket.onMessage(message => {
+                const frame = String(message);
+
+                if (frame.startsWith("40")) {
+                    socket.send(
+                        '40{"sid":"notification-test"}'
+                    );
+                    state.socketReady = true;
+                }
+
+                if (frame === "2") {
+                    socket.send("3");
+                }
+            });
+
+            socket.send("0" + JSON.stringify({
+                sid: "notification-engine-test",
+                upgrades: [],
+                pingInterval: 25000,
+                pingTimeout: 20000,
+                maxPayload: 1000000,
+            }));
+        }
+    );
 
     await page.route(
         "**/api/admin/notifications**",
@@ -26,43 +122,83 @@ test.beforeEach(async ({ page }) => {
             const path = url.pathname;
             const method = request.method();
 
+            if (url.origin !== "http://127.0.0.1:59998") {
+                return route.fallback();
+            }
+
+            state.requests.push({
+                method,
+                path,
+                unread: url.searchParams.get("unread"),
+                topic: url.searchParams.get("topic"),
+            });
+
             if (
                 method === "GET" &&
-                path.endsWith("/unread-count")
+                path === "/api/admin/notifications/unread-count"
             ) {
                 return route.fulfill({
                     json: {
                         success: true,
-                        unreadCount: read ? 0 : 1,
+                        unreadCount: state.rows.filter(
+                            row => !row.read_at
+                        ).length,
                     },
                 });
             }
 
             if (
-                method === "POST" &&
-                (
-                    path.endsWith("/123/read") ||
-                    path.endsWith("/read-all")
-                )
+                method === "GET" &&
+                path === "/api/admin/notifications"
             ) {
-                read = true;
+                if (state.failList) {
+                    return route.fulfill({
+                        status: 500,
+                        json: { success: false },
+                    });
+                }
+
+                const topic = url.searchParams.get("topic");
+                const unread = url.searchParams.get("unread");
+
+                const rows = state.rows.filter(row =>
+                    (!topic || row.topic === topic) &&
+                    (unread !== "1" || !row.read_at)
+                );
 
                 return route.fulfill({
-                    json: { success: true },
+                    json: {
+                        success: true,
+                        notifications: rows,
+                        hasMore: false,
+                        nextCursor: null,
+                    },
                 });
             }
 
-            const item = {
-                ...notification,
-                read_at: read
-                    ? "2026-12-12T12:05:00Z"
-                    : null,
-            };
+            const detailMatch = path.match(
+                /^\/api\/admin\/notifications\/(\d+)$/
+            );
 
-            if (
-                method === "GET" &&
-                path.endsWith("/123")
-            ) {
+            if (method === "GET" && detailMatch) {
+                if (state.failDetail) {
+                    return route.fulfill({
+                        status: 500,
+                        json: { success: false },
+                    });
+                }
+
+                const item = state.rows.find(
+                    row => row.id === detailMatch[1]
+                );
+
+                if (!item) {
+                    return route.fulfill({
+                        status: 404,
+                        json: { success: false },
+                    });
+                }
+
                 return route.fulfill({
                     json: {
                         success: true,
@@ -71,29 +207,33 @@ test.beforeEach(async ({ page }) => {
                 });
             }
 
-            if (
-                method === "GET" &&
-                path.endsWith("/notifications")
-            ) {
-                const topic =
-                    url.searchParams.get("topic");
+            const readMatch = path.match(
+                /^\/api\/admin\/notifications\/(\d+)\/read$/
+            );
 
-                const unread =
-                    url.searchParams.get("unread");
+            if (method === "POST" && readMatch) {
+                if (state.failRead) {
+                    return route.fulfill({
+                        status: 500,
+                        json: { success: false },
+                    });
+                }
 
-                const excluded =
-                    (topic && topic !== item.topic) ||
-                    (unread === "1" && read);
+                const item = state.rows.find(
+                    row => row.id === readMatch[1]
+                );
+
+                if (!item) {
+                    return route.fulfill({
+                        status: 404,
+                        json: { success: false },
+                    });
+                }
+
+                item.read_at = new Date().toISOString();
 
                 return route.fulfill({
-                    json: {
-                        success: true,
-                        notifications: excluded
-                            ? []
-                            : [item],
-                        hasMore: false,
-                        nextCursor: null,
-                    },
+                    json: { success: true },
                 });
             }
 
@@ -113,96 +253,146 @@ test.beforeEach(async ({ page }) => {
     );
 });
 
-test("Dashboard displays unread notification count", async ({ page }) => {
+test("Dashboard: unread count and notification navigation", async ({ page }) => {
     await page.goto("/dashboard");
 
-    const bell = page.getByRole("link", {
-        name: "Уведомления: 1 непрочитанных",
-    });
+    await expectCount(page, 1);
 
-    await expect(bell).toBeVisible();
+    await bell(page).click();
 
-    await bell.click();
+    await expect(page).toHaveURL(/\/notifications$/);
+
+    await expect(notificationRow(page)).toBeVisible();
+});
+
+test("Inbox contains only unread notifications", async ({ page }) => {
+    const state = stateByPage.get(page);
+
+    await page.goto("/notifications");
+
+    await expect(notificationRow(page)).toBeVisible();
+
+    await expect(
+        notificationRow(page, archivedNotification.title)
+    ).toHaveCount(0);
+
+    expect(state.requests.some(request =>
+        request.method === "GET" &&
+        request.path === "/api/admin/notifications" &&
+        request.unread === "1"
+    )).toBe(true);
+});
+
+test("Opening notification does not mark it as read", async ({ page }) => {
+    const state = stateByPage.get(page);
+
+    await openNotification(page);
+
+    await expectCount(page, 1);
+
+    await expect(
+        page.locator(".an-status")
+    ).toContainText("Новое");
+
+    expect(state.requests.filter(
+        request => request.method === "POST"
+    )).toHaveLength(0);
+});
+
+test("Acknowledgement removes notification and updates bell", async ({ page }) => {
+    const state = stateByPage.get(page);
+
+    await openNotification(page);
+
+    await page.getByRole("button", {
+        name: "Ознакомился",
+        exact: true,
+    }).click();
 
     await expect(page).toHaveURL(/\/notifications$/);
 
     await expect(
-        page.getByText("Тестовое обращение")
+        page.getByText("Всё обработано", { exact: true })
     ).toBeVisible();
+
+    await expect(notificationRow(page)).toHaveCount(0);
+
+    await expectCount(page, 0);
+
+    expect(state.requests.filter(request =>
+        request.method === "POST" &&
+        request.path === "/api/admin/notifications/123/read"
+    )).toHaveLength(1);
 });
 
-test("Notification can be marked as read", async ({ page }) => {
+test("Category filtering displays matching notifications", async ({ page }) => {
+    const state = stateByPage.get(page);
+
+    state.rows.push({ ...paymentNotification });
+
     await page.goto("/notifications");
 
-    await expect(
-        page.getByText("Непрочитанных: 1", {
-            exact: true,
-        })
-    ).toBeVisible();
-
-    await page.getByRole("button", {
-        name: "Прочитано",
-        exact: true,
-    }).click();
-
-    await expect(
-        page.getByText("Непрочитанных: 0", {
-            exact: true,
-        })
-    ).toBeVisible();
-});
-
-test("Read-all clears unread notification list", async ({ page }) => {
-    await page.goto("/notifications");
-
-    await page.getByRole("button", {
-        name: "Непрочитанные",
-        exact: true,
-    }).click();
-
-    await expect(
-        page.getByText("Тестовое обращение")
-    ).toBeVisible();
-
-    await page.getByRole("button", {
-        name: "Прочитать все",
-        exact: true,
-    }).click();
-
-    await expect(
-        page.getByText("Нет уведомлений", {
-            exact: true,
-        })
-    ).toBeVisible();
-});
-
-test("Notification category filtering works", async ({ page }) => {
-    await page.goto("/notifications");
-
-    await expect(
-        page.getByText("Тестовое обращение")
-    ).toBeVisible();
-
-    await page.getByRole("combobox", {
+    const filter = page.getByRole("combobox", {
         name: "Категория уведомлений",
-    }).selectOption("payments");
+    });
+
+    await filter.selectOption("payments");
 
     await expect(
-        page.getByText("Нет уведомлений", {
-            exact: true,
-        })
+        notificationRow(page, paymentNotification.title)
+    ).toBeVisible();
+
+    await expect(notificationRow(page)).toHaveCount(0);
+
+    await filter.selectOption("disputes");
+
+    await expect(
+        page.getByText("Всё обработано", { exact: true })
+    ).toBeVisible();
+
+    await filter.selectOption("");
+
+    await expect(notificationRow(page)).toBeVisible();
+
+    await expect(
+        notificationRow(page, paymentNotification.title)
     ).toBeVisible();
 });
 
-test("Direct notification URL opens selected event", async ({ page }) => {
+test("Direct URL opens notification details", async ({ page }) => {
     await page.goto("/notifications?id=123");
 
     await expect(
         page.locator(".an-selected")
-    ).toContainText("Тестовое обращение");
+    ).toContainText(notification.title);
+
+    await expect(
+        page.locator(".an-selected")
+    ).toContainText(notification.message);
+
+    await expectCount(page, 1);
 });
 
-test("Direct notification URL loads an event outside the first page", async ({ page }) => {
+test("Archived notification opens by direct URL", async ({ page }) => {
+    await page.goto("/notifications?id=125");
+
+    await expect(
+        page.locator(".an-selected")
+    ).toContainText(archivedNotification.title);
+
+    await expect(
+        page.getByRole("button", {
+            name: "Прочитано",
+            exact: true,
+        })
+    ).toBeDisabled();
+
+    await expect(
+        notificationRow(page, archivedNotification.title)
+    ).toHaveCount(0);
+});
+
+test("Direct URL loads notification outside first page", async ({ page }) => {
     await page.route(
         "**/api/admin/notifications/987",
         route => route.fulfill({
@@ -217,22 +407,14 @@ test("Direct notification URL loads an event outside the first page", async ({ p
         })
     );
 
-    const responsePromise = page.waitForResponse(
-        response =>
-            new URL(response.url()).pathname ===
-                "/api/admin/notifications/987" &&
-            response.status() === 200
-    );
-
     await page.goto("/notifications?id=987");
-    await responsePromise;
 
     await expect(
         page.locator(".an-selected")
     ).toContainText("Уведомление из архива");
 });
 
-test("Notification center fits mobile viewport", async ({ page }) => {
+test("Notification mobile list and details fit viewport", async ({ page }) => {
     await page.setViewportSize({
         width: 390,
         height: 844,
@@ -240,14 +422,151 @@ test("Notification center fits mobile viewport", async ({ page }) => {
 
     await page.goto("/notifications");
 
-    await expect(
-        page.getByText("Тестовое обращение")
-    ).toBeVisible();
+    await expect(notificationRow(page)).toBeVisible();
 
-    const overflow = await page.evaluate(() =>
-        document.documentElement.scrollWidth -
-        document.documentElement.clientWidth
+    async function checkOverflow() {
+        const overflow = await page.evaluate(() =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth
+        );
+
+        expect(overflow).toBeLessThanOrEqual(2);
+    }
+
+    await checkOverflow();
+
+    await notificationRow(page).click();
+
+    await expect(page.locator(".an-history")).toBeHidden();
+    await expect(page.locator(".an-selected")).toBeVisible();
+
+    await checkOverflow();
+
+    await page.getByRole("button", {
+        name: "К уведомлениям",
+    }).click();
+
+    await expect(notificationRow(page)).toBeVisible();
+    await expect(page.locator(".an-detail")).toBeHidden();
+});
+
+test("Socket.IO updates inbox and unread count", async ({ page }) => {
+    const state = stateByPage.get(page);
+
+    await page.goto("/notifications");
+
+    await expect(notificationRow(page)).toBeVisible();
+    await expectCount(page, 1);
+
+    await expect.poll(
+        () => state.socketReady
+    ).toBe(true);
+
+    state.rows.push({ ...paymentNotification });
+
+    state.socket.send(
+        '42["admin_notifications_changed"]'
     );
 
-    expect(overflow).toBeLessThanOrEqual(2);
+    await expect(
+        notificationRow(page, paymentNotification.title)
+    ).toBeVisible();
+
+    await expectCount(page, 2);
+});
+
+test("Failed acknowledgement keeps notification unread", async ({ page }) => {
+    const state = stateByPage.get(page);
+
+    state.failRead = true;
+
+    await openNotification(page);
+
+    await page.getByRole("button", {
+        name: "Ознакомился",
+        exact: true,
+    }).click();
+
+    await expect(
+        page.getByText(
+            "Не удалось отметить уведомление прочитанным",
+            { exact: true }
+        )
+    ).toBeVisible();
+
+    await expectCount(page, 1);
+
+    await expect(
+        page.getByRole("button", {
+            name: "Ознакомился",
+            exact: true,
+        })
+    ).toBeEnabled();
+
+    expect(state.rows[0].read_at).toBeNull();
+});
+
+test("Failed list request displays error rather than empty inbox", async ({ page }) => {
+    const state = stateByPage.get(page);
+
+    state.failList = true;
+
+    await page.goto("/notifications");
+
+    await expect(
+        page.getByText(
+            "Не удалось загрузить уведомления",
+            { exact: true }
+        )
+    ).toBeVisible();
+
+    await expect(
+        page.getByText("Всё обработано", { exact: true })
+    ).toHaveCount(0);
+});
+
+test("Failed detail request displays error", async ({ page }) => {
+    const state = stateByPage.get(page);
+
+    state.failDetail = true;
+
+    await page.goto("/notifications?id=123");
+
+    await expect(
+        page.getByText(
+            "Не удалось открыть уведомление",
+            { exact: true }
+        )
+    ).toBeVisible();
+
+    await expect(page.locator(".an-selected")).toHaveCount(0);
+});
+
+test("Notification material links reject unsafe destinations", async ({ page }) => {
+    const state = stateByPage.get(page);
+
+    await openNotification(page);
+
+    await expect(
+        page.getByRole("button", { name: "Открыть материалы" })
+    ).toBeVisible();
+
+    for (const unsafePath of [
+        "https://example.invalid",
+        "//example.invalid",
+        "javascript:alert(1)",
+        "/orders/../users",
+    ]) {
+        state.rows[0].target_path = unsafePath;
+
+        await page.goto("/notifications?id=123");
+
+        await expect(page.locator(".an-selected")).toBeVisible();
+
+        await expect(
+            page.getByRole("button", {
+                name: "Открыть материалы",
+            })
+        ).toHaveCount(0);
+    }
 });

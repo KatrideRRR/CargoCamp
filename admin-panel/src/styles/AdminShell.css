@@ -1,0 +1,279 @@
+body:has(.cc-admin-shell) {
+    margin: 0;
+    background: #f2f3f7;
+}
+
+.cc-admin-shell,
+.cc-admin-shell * {
+    box-sizing: border-box;
+}
+
+.cc-admin-shell {
+    --cc-sidebar-width: 248px;
+    --cc-text: #172033;
+    --cc-muted: #748093;
+    --cc-border: #e8ebf0;
+    --cc-accent: #345ed0;
+
+    display: grid;
+    grid-template-columns: var(--cc-sidebar-width) minmax(0, 1fr);
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: #f2f3f7;
+    color: var(--cc-text);
+    font-family: -apple-system, BlinkMacSystemFont,
+        "Segoe UI", sans-serif;
+}
+
+.cc-admin-sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    padding: 24px 14px;
+    min-width: 0;
+    background: #fff;
+    border-right: 1px solid var(--cc-border);
+    z-index: 1200;
+}
+
+.cc-admin-sidebar-brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 12px 26px;
+}
+
+.cc-admin-sidebar-brand strong,
+.cc-admin-header-brand strong {
+    display: block;
+    font-size: 22px;
+    font-weight: 750;
+    letter-spacing: -.6px;
+}
+
+.cc-admin-sidebar-brand span,
+.cc-admin-header-brand span {
+    display: block;
+    color: var(--cc-muted);
+    font-size: 12px;
+    margin-top: 3px;
+}
+
+.cc-admin-menu {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.cc-admin-menu a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    padding: 10px 12px;
+    border-radius: 11px;
+    color: var(--cc-text);
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+}
+
+.cc-admin-menu a svg {
+    flex: 0 0 auto;
+    font-size: 20px;
+    color: var(--cc-muted);
+}
+
+.cc-admin-menu a.active {
+    background: #edf2ff;
+    color: var(--cc-accent);
+    font-weight: 650;
+}
+
+.cc-admin-menu a.active svg {
+    color: var(--cc-accent);
+}
+
+.cc-admin-sidebar-footer {
+    border-top: 1px solid var(--cc-border);
+    padding-top: 16px;
+    margin-top: 12px;
+}
+
+.cc-admin-logout {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: 48px;
+    width: 100%;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 10px;
+    background: #fff1f1;
+    color: #b42318;
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.cc-admin-logout svg {
+    font-size: 20px;
+}
+
+.cc-admin-main {
+    min-width: 0;
+}
+
+.cc-admin-header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 24px;
+    background: #fff;
+    border-bottom: 1px solid var(--cc-border);
+}
+
+.cc-admin-header-brand {
+    flex: 1;
+    min-width: 0;
+}
+
+.cc-admin-header .dashboard-notification-bell {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex: 0 0 46px;
+    width: 46px;
+    height: 46px;
+    min-height: 46px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 14px;
+    background: #f2f3f7;
+    color: var(--cc-text);
+    text-decoration: none;
+}
+
+.cc-admin-header .dashboard-notification-bell > span {
+    display: none;
+}
+
+.cc-admin-header .dashboard-notification-count {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 21px;
+    height: 21px;
+    padding: 0 5px;
+    border: 2px solid #fff;
+    border-radius: 12px;
+    background: #dc3636;
+    color: #fff;
+    font-size: 11px;
+}
+
+.cc-admin-content {
+    min-width: 0;
+    overflow-x: auto;
+}
+
+.cc-admin-menu-button,
+.cc-admin-close,
+.cc-admin-overlay {
+    display: none;
+}
+
+.cc-admin-shell button:focus-visible,
+.cc-admin-shell a:focus-visible {
+    outline: 2px solid var(--cc-accent);
+    outline-offset: 3px;
+}
+
+@media (max-width: 900px) {
+    .cc-admin-shell {
+        display: block;
+    }
+
+    .cc-admin-header {
+        padding:
+            calc(12px + env(safe-area-inset-top, 0px))
+            max(16px, env(safe-area-inset-right, 0px))
+            12px
+            max(16px, env(safe-area-inset-left, 0px));
+    }
+
+    .cc-admin-header-brand strong {
+        font-size: 21px;
+    }
+
+    .cc-admin-menu-button,
+    .cc-admin-close {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 44px;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: 0;
+        border-radius: 12px;
+        background: #f2f3f7;
+        color: var(--cc-text);
+        font-size: 22px;
+        cursor: pointer;
+    }
+
+    .cc-admin-sidebar {
+        position: fixed;
+        inset: 0 auto 0 0;
+        width: min(320px, 85vw);
+        height: 100%;
+        height: 100dvh;
+        padding:
+            calc(16px + env(safe-area-inset-top, 0px))
+            14px
+            calc(16px + env(safe-area-inset-bottom, 0px))
+            max(14px, env(safe-area-inset-left, 0px));
+        visibility: hidden;
+        transform: translateX(-100%);
+        transition: transform .22s ease, visibility .22s;
+    }
+
+    .menu-open .cc-admin-sidebar {
+        visibility: visible;
+        transform: translateX(0);
+    }
+
+    .cc-admin-overlay {
+        display: block;
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        padding: 0;
+        border: 0;
+        background: rgba(15, 23, 42, .42);
+        z-index: 1190;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cc-admin-sidebar {
+        transition: none;
+    }
+}

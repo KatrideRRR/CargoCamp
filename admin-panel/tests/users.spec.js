@@ -1,16 +1,13 @@
 import { test, expect } from "./fixtures/safeTest";
 import { setAdminAuth, ADMIN_TEST_TOKEN } from "./utils/adminTestAuth";
 
-const FRONT_URL = "http://localhost:3001";
-const USERS_PATH = "/users";
-
 const users = [
     {
         id: 1,
-        username: "Аким",
-        phone: "+79781114567",
+        username: "Тестовый пользователь",
+        phone: "+70000000001",
         createdAt: "2026-07-01T10:00:00.000Z",
-        rating: 4.85,
+        rating: 4.1,
         userStatus: "unverified",
         role: "user",
     },
@@ -34,598 +31,665 @@ const users = [
     },
 ];
 
-const userExtra = {
+
+
+const summaries = {
     1: {
-        documents: ["passport.jpg", "license.jpg"],
-        complaints: [{ id: 1 }, { id: 2 }],
-        orders: [{ id: 101 }],
+        completedOrders: 15,
+        totalOrders: 20,
+        reviewsCount: 9,
     },
     2: {
-        documents: [],
-        complaints: [],
-        orders: [{ id: 201 }, { id: 202 }],
+        completedOrders: 2,
+        totalOrders: 3,
+        reviewsCount: 0,
     },
     3: {
-        documents: ["doc.jpg"],
-        complaints: [],
-        orders: [],
+        completedOrders: 0,
+        totalOrders: 0,
+        reviewsCount: 0,
     },
 };
 
+function rows(page) {
+    return page.locator(".up-user-row");
+}
+
+function detail(page) {
+    return page.locator(".up-detail-panel");
+}
+
+function stat(page, label) {
+    return detail(page).locator(".up-stats > div").filter({
+        has: page.getByText(label, { exact: true }),
+    }).locator("strong");
+}
 
 async function setupMocks(page, options = {}) {
-    const {
-        usersStatus = 200,
-        usersBody = users,
-        extra = userExtra,
-        blockStatus = 200,
-        unblockStatus = 200,
-        verifyStatus = 200,
-        onUsersFetch,
-        onDocsFetch,
-        onComplaintsFetch,
-        onOrdersFetch,
-        onBlock,
-        onUnblock,
-        onVerify,
-    } = options;
+    const state = {
+        usersRequests: [],
+        summaryRequests: [],
+        actions: [],
+    };
 
-    page.on("pageerror", (error) => {
-        console.log("[PAGE ERROR]", error.message);
-    });
-
-    page.on("console", (msg) => {
-        const text = msg.text();
-
-        if (
-            text.includes("Ошибка") ||
-            text.includes("error") ||
-            text.includes("React")
-        ) {
-            console.log(`[BROWSER ${msg.type()}]`, text);
+    await page.route("**/api/admin/users", async route => {
+        if (route.request().method() !== "GET") {
+            return route.fallback();
         }
+
+        state.usersRequests.push(
+            route.request().headers()
+        );
+
+        await route.fulfill({
+            status: options.usersStatus || 200,
+            json: options.usersBody || users,
+        });
     });
 
     await page.route(
         "**/api/admin/pep/enrollments",
-        async (route) => {
+        route => route.fulfill({
+            json: {
+                success: true,
+                enrollments: [],
+            },
+        })
+    );
+
+    await page.route(
+        "**/api/admin/users/*/profile-summary",
+        async route => {
             if (route.request().method() !== "GET") {
-                await route.fallback();
-                return;
+                return route.fallback();
             }
 
+            const path = new URL(
+                route.request().url()
+            ).pathname;
+
+            const id = Number(path.split("/").at(-2));
+
+            state.summaryRequests.push({
+                id,
+                authorization:
+                    route.request().headers().authorization,
+            });
+
             await route.fulfill({
-                status: 200,
+                status: options.summaryStatus || 200,
                 json: {
-                    enrollments: [],
+                    success: true,
+                    ...summaries[id],
                 },
             });
         }
     );
 
-    await page.route("**/api/admin/users", async (route) => {
-        if (route.request().method() !== "GET") {
-            await route.fallback();
-            return;
+    for (const action of ["block", "unblock"]) {
+        await page.route(
+            `**/api/admin/users/*/${action}`,
+            async route => {
+                if (route.request().method() !== "PUT") {
+                    return route.fallback();
+                }
+
+                const path = new URL(
+                    route.request().url()
+                ).pathname;
+
+                state.actions.push({
+                    action,
+                    id: Number(path.split("/").at(-2)),
+                    method: route.request().method(),
+                    body: route.request().postDataJSON(),
+                    authorization:
+                        route.request().headers().authorization,
+                });
+
+                await route.fulfill({
+                    status: options[action + "Status"] || 200,
+                    json: { success: true },
+                });
+            }
+        );
+    }
+
+    return state;
+}
+
+async function openUsers(page, options = {}) {
+    await setAdminAuth(page);
+
+    const state = await setupMocks(page, options);
+
+    await page.goto("/users");
+
+    await expect(
+        page.getByRole("heading", {
+            name: "Пользователи",
+            exact: true,
+        })
+    ).toBeVisible();
+
+    return state;
+}
+
+async function selectUser(page, id) {
+    const row = rows(page).filter({
+        has: page.getByText(`#${id}`, {
+            exact: true,
+        }),
+    });
+
+    await row.click();
+
+    await expect(page).toHaveURL(
+        `http://localhost:3001/users?id=${id}`
+    );
+
+    await expect(detail(page).locator(".up-profile"))
+        .toBeVisible();
+}
+
+async function selectTab(page, title) {
+    await detail(page).getByRole("navigation", {
+        name: "Разделы профиля",
+    }).getByRole("button", {
+        name: title,
+        exact: true,
+    }).click();
+}
+
+function acceptDialogs(page) {
+    const alerts = [];
+
+    page.on("dialog", async dialog => {
+        if (dialog.type() === "alert") {
+            alerts.push(dialog.message());
         }
 
-        onUsersFetch?.({
-            url: route.request().url(),
-            headers: route.request().headers(),
-        });
-
-        await route.fulfill({
-            status: usersStatus,
-            contentType: "application/json",
-            body: JSON.stringify(usersBody),
-        });
+        await dialog.accept();
     });
 
-    await page.route("**/api/admin/user-documents/*", async (route) => {
-        const url = route.request().url();
-        const id = Number(url.match(/\/user-documents\/(\d+)/)?.[1]);
-
-        onDocsFetch?.(id);
-
-        await route.fulfill({
-            status: 200,
-            contentType: "application/json",
-            body: JSON.stringify({
-                documents: extra[id]?.documents || [],
-            }),
-        });
-    });
-
-    await page.route("**/api/admin/users/*/complaints", async (route) => {
-        const url = route.request().url();
-        const id = Number(url.match(/\/users\/(\d+)\/complaints/)?.[1]);
-
-        onComplaintsFetch?.(id);
-
-        await route.fulfill({
-            status: 200,
-            contentType: "application/json",
-            body: JSON.stringify({
-                complaints: extra[id]?.complaints || [],
-            }),
-        });
-    });
-
-    await page.route("**/api/admin/users/*/orders", async (route) => {
-        const url = route.request().url();
-        const id = Number(url.match(/\/users\/(\d+)\/orders/)?.[1]);
-
-        onOrdersFetch?.(id);
-
-        await route.fulfill({
-            status: 200,
-            contentType: "application/json",
-            body: JSON.stringify({
-                orders: extra[id]?.orders || [],
-            }),
-        });
-    });
-
-    await page.route("**/api/admin/users/*/block", async (route) => {
-        const url = route.request().url();
-        const id = Number(url.match(/\/users\/(\d+)\/block/)?.[1]);
-
-        onBlock?.({
-            id,
-            headers: route.request().headers(),
-        });
-
-        await route.fulfill({
-            status: blockStatus,
-            contentType: "application/json",
-            body: JSON.stringify({
-                success: true,
-            }),
-        });
-    });
-
-    await page.route("**/api/admin/users/*/unblock", async (route) => {
-        const url = route.request().url();
-        const id = Number(url.match(/\/users\/(\d+)\/unblock/)?.[1]);
-
-        onUnblock?.({
-            id,
-            headers: route.request().headers(),
-        });
-
-        await route.fulfill({
-            status: unblockStatus,
-            contentType: "application/json",
-            body: JSON.stringify({
-                success: true,
-            }),
-        });
-    });
-
-    await page.route("**/api/admin/users/*/verify", async (route) => {
-        const url = route.request().url();
-        const id = Number(url.match(/\/users\/(\d+)\/verify/)?.[1]);
-
-        onVerify?.({
-            id,
-            body: route.request().postDataJSON(),
-            headers: route.request().headers(),
-        });
-
-        await route.fulfill({
-            status: verifyStatus,
-            contentType: "application/json",
-            body: JSON.stringify({
-                success: true,
-            }),
-        });
-    });
+    return alerts;
 }
 
-async function openUsersPage(page, options = {}) {
-    await setAdminAuth(page);
-    await setupMocks(page, options);
+test("Users: list, search and create button", async ({ page }) => {
+    await openUsers(page);
 
-    await page.goto(`${FRONT_URL}${USERS_PATH}`);
-    await page.waitForLoadState("domcontentloaded");
+    await expect(rows(page)).toHaveCount(3);
 
-    if (page.url().includes("/login")) {
-        await page.screenshot({
-            path: "users-redirected-to-login.png",
-            fullPage: true,
-        });
+    await expect(
+        page.getByRole("searchbox", {
+            name: "Поиск пользователей",
+        })
+    ).toBeVisible();
 
-        throw new Error("UsersPage редиректит на /login. Проверь PrivateRoute.");
-    }
-
-    if (!(await page.locator(".users-container").count())) {
-        await page.screenshot({
-            path: "users-wrong-route.png",
-            fullPage: true,
-        });
-
-        throw new Error(
-            `UsersPage не найдена. Текущий URL: ${page.url()}. Проверь USERS_PATH в тесте.`
-        );
-    }
-
-    await expect(page.locator(".users-container")).toBeVisible({
-        timeout: 15000,
-    });
-}
-
-function rows(page) {
-    return page.locator(".users-table tbody tr");
-}
-
-test.describe("UsersPage", () => {
-    test("отображает страницу пользователей", async ({ page }) => {
-        await openUsersPage(page);
-
-        await expect(page.getByRole("heading", {
-            name: "Пользователи",
-        })).toBeVisible();
-
-        await expect(page.getByPlaceholder("Поиск по ID, имени или телефону")).toBeVisible();
-
-        await expect(page.getByRole("button", {
+    await expect(
+        page.getByRole("button", {
             name: "Создать пользователя",
-        })).toBeVisible();
+        })
+    ).toBeVisible();
 
-        await expect(page.locator(".users-table")).toBeVisible();
+    await expect(rows(page).nth(0)).toContainText(
+        "Тестовый пользователь"
+    );
+
+    await expect(rows(page).nth(0)).toContainText(
+        "+70000000001"
+    );
+
+    await expect(rows(page).nth(1)).toContainText(
+        "Пенсионер"
+    );
+
+    await expect(rows(page).nth(2)).toContainText(
+        "Заблокирован"
+    );
+});
+
+test("Users: API request contains administrator token", async ({ page }) => {
+    const state = await openUsers(page);
+
+    await expect(rows(page)).toHaveCount(3);
+
+    expect(state.usersRequests.length).toBeGreaterThan(0);
+
+    for (const headers of state.usersRequests) {
+        expect(headers.authorization).toBe(
+            `Bearer ${ADMIN_TEST_TOKEN}`
+        );
+    }
+});
+
+test("Users: statistics loaded only for selected profile", async ({ page }) => {
+    const state = await openUsers(page);
+
+    await expect(rows(page)).toHaveCount(3);
+
+    expect(state.summaryRequests).toHaveLength(0);
+
+    await selectUser(page, 1);
+
+    await expect(stat(page, "Завершено")).toHaveText("15");
+    await expect(stat(page, "Отзывы")).toHaveText("9");
+    await expect(stat(page, "Рейтинг")).toHaveText("4.1");
+
+    await expect(
+        detail(page).getByRole("button", {
+            name: /Все заказы/,
+        })
+    ).toContainText("20");
+
+    expect(state.summaryRequests).toEqual([
+        {
+            id: 1,
+            authorization: `Bearer ${ADMIN_TEST_TOKEN}`,
+        },
+    ]);
+
+    await selectUser(page, 2);
+
+    await expect(stat(page, "Завершено")).toHaveText("2");
+    await expect(stat(page, "Отзывы")).toHaveText("0");
+    await expect(stat(page, "Рейтинг")).toHaveText("5.0");
+
+    expect(state.summaryRequests.map(
+        request => request.id
+    )).toEqual([1, 2]);
+});
+
+test("Users: zero counts are distinct from unavailable values", async ({ page }) => {
+    await openUsers(page);
+
+    await selectUser(page, 3);
+
+    await expect(stat(page, "Завершено")).toHaveText("0");
+    await expect(stat(page, "Отзывы")).toHaveText("0");
+    await expect(stat(page, "Рейтинг")).toHaveText("—");
+
+    await expect(
+        detail(page).getByRole("button", {
+            name: /Отзывы/,
+        })
+    ).toBeEnabled();
+});
+
+test("Users: unavailable statistics are not false zeroes", async ({ page }) => {
+    await openUsers(page, {
+        summaryStatus: 500,
     });
 
-    test("ошибка блокировки не изменяет роль пользователя", async ({ page }) => {
-        await openUsersPage(page, {
-            blockStatus: 500,
-        });
+    await selectUser(page, 1);
 
-        const alerts = [];
+    await expect(
+        detail(page).getByText(
+            "Статистика временно недоступна"
+        )
+    ).toBeVisible();
 
-        page.on("dialog", async (dialog) => {
-            alerts.push(dialog.message());
-            await dialog.accept();
-        });
+    await expect(stat(page, "Завершено")).toHaveText("—");
+    await expect(stat(page, "Отзывы")).toHaveText("—");
 
-        await rows(page).nth(0).getByRole("button", {
-            name: "Блок",
-        }).click();
+    await expect(stat(page, "Рейтинг")).toHaveText("4.1");
+});
 
-        await expect.poll(
-            () => alerts.length
-        ).toBe(1);
+test("Users: search by ID", async ({ page }) => {
+    await openUsers(page);
 
-        expect(alerts[0]).toBe(
-            "Не удалось заблокировать пользователя"
-        );
+    await page.getByRole("searchbox").fill("2");
 
+    await expect(rows(page)).toHaveCount(1);
+
+    await expect(rows(page).first()).toContainText("Иван");
+});
+
+test("Users: search by telephone", async ({ page }) => {
+    await openUsers(page);
+
+    await page.getByRole("searchbox").fill("70000000001");
+
+    await expect(rows(page)).toHaveCount(1);
+
+    await expect(rows(page).first()).toContainText(
+        "Тестовый пользователь"
+    );
+});
+
+test("Users: search by name and clear", async ({ page }) => {
+    await openUsers(page);
+
+    const search = page.getByRole("searchbox");
+
+    await search.fill("Иван");
+
+    await expect(rows(page)).toHaveCount(1);
+
+    await search.fill("");
+
+    await expect(rows(page)).toHaveCount(3);
+});
+
+test("Users: filtering by status", async ({ page }) => {
+    await openUsers(page);
+
+    const filter = page.getByRole("combobox", {
+        name: "Фильтр пользователей",
+    });
+
+    await filter.selectOption("pensioner");
+
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page).first()).toContainText("Иван");
+
+    await filter.selectOption("banned");
+
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page).first()).toContainText(
+        "Бан Пользователь"
+    );
+
+    await filter.selectOption("all");
+
+    await expect(rows(page)).toHaveCount(3);
+});
+
+test("Users: create-user navigation", async ({ page }) => {
+    await openUsers(page);
+
+    await page.getByRole("button", {
+        name: "Создать пользователя",
+    }).click();
+
+    await expect(page).toHaveURL(
+        "http://localhost:3001/create-user"
+    );
+});
+
+test("Users: reviews navigation", async ({ page }) => {
+    await openUsers(page);
+
+    await page.route(
+        "**/api/admin/users/1/reviews",
+        route => route.fulfill({
+            json: {
+                success: true,
+                user: users[0],
+                reviews: [],
+            },
+        })
+    );
+
+    await selectUser(page, 1);
+
+    await detail(page).getByRole("button", {
+        name: /Отзывы/,
+    }).click();
+
+    await expect(page).toHaveURL(
+        "http://localhost:3001/users/1/complaints"
+    );
+});
+
+test("Users: order history navigation", async ({ page }) => {
+    await openUsers(page);
+
+    await page.route(
+        "**/api/admin/users/2/orders",
+        route => route.fulfill({
+            json: {
+                success: true,
+                user: users[1],
+                orders: [],
+                expressOrders: [],
+            },
+        })
+    );
+
+    await selectUser(page, 2);
+
+    await detail(page).getByRole("button", {
+        name: /Все заказы/,
+    }).click();
+
+    await expect(page).toHaveURL(
+        "http://localhost:3001/users/2/orders"
+    );
+});
+
+test("Users: identity verification navigation", async ({ page }) => {
+    await openUsers(page);
+
+    await page.route(
+        "**/api/admin/identity/pending",
+        route => route.fulfill({
+            json: {
+                success: true,
+                applications: [],
+            },
+        })
+    );
+
+    await page.route(
+        "**/api/admin/identity/verified**",
+        route => route.fulfill({
+            json: {
+                success: true,
+                users: [],
+                total: 0,
+            },
+        })
+    );
+
+    await selectUser(page, 1);
+
+    await detail(page).getByRole("button", {
+        name: "Проверка личности",
+        exact: true,
+    }).click();
+
+    await expect(page).toHaveURL(
+        "http://localhost:3001/identity"
+    );
+});
+
+test("Users: profile tabs preserve administrative features", async ({ page }) => {
+    await openUsers(page);
+
+    await selectUser(page, 1);
+
+    await selectTab(page, "Данные");
+
+    await expect(
+        detail(page).getByRole("heading", {
+            name: "Основная информация",
+        })
+    ).toBeVisible();
+
+    await expect(
+        detail(page).getByRole("heading", {
+            name: "Автомобиль",
+            exact: true,
+        })
+    ).toBeVisible();
+
+    await selectTab(page, "Управление");
+
+    for (const name of [
+        "Подписка Premium",
+        "Права доступа",
+        "Электронная подпись",
+        "Безопасность",
+    ]) {
         await expect(
-            rows(page).nth(0).getByRole("button", {
-                name: "Блок",
+            detail(page).getByRole("heading", {
+                name,
+                exact: true,
             })
         ).toBeVisible();
-    });
+    }
 
-    test("ошибка разблокировки сохраняет блокировку", async ({ page }) => {
-        await openUsersPage(page, {
-            unblockStatus: 500,
-        });
+    await expect(
+        detail(page).getByText("Текущая роль: Пользователь")
+    ).toBeVisible();
 
-        const alerts = [];
+    await expect(
+        page.locator(".verify-button")
+    ).toHaveCount(0);
+});
 
-        page.on("dialog", async (dialog) => {
-            alerts.push(dialog.message());
-            await dialog.accept();
-        });
+for (const scenario of [
+    {
+        action: "block",
+        id: 1,
+        button: "Заблокировать пользователя",
+        nextButton: "Разблокировать пользователя",
+        error: "Не удалось заблокировать пользователя",
+    },
+    {
+        action: "unblock",
+        id: 3,
+        button: "Разблокировать пользователя",
+        nextButton: "Заблокировать пользователя",
+        error: "Не удалось разблокировать пользователя",
+    },
+]) {
+    test(`Users: ${scenario.action} succeeds`, async ({ page }) => {
+        const state = await openUsers(page);
 
-        await rows(page).nth(2).getByRole("button", {
-            name: "Разблок.",
+        await selectUser(page, scenario.id);
+        await selectTab(page, "Управление");
+
+        acceptDialogs(page);
+
+        await detail(page).getByRole("button", {
+            name: scenario.button,
+            exact: true,
         }).click();
 
-        await expect.poll(
-            () => alerts.length
-        ).toBe(1);
-
-        expect(alerts[0]).toBe(
-            "Не удалось разблокировать пользователя"
-        );
-
         await expect(
-            rows(page).nth(2).getByRole("button", {
-                name: "Разблок.",
+            detail(page).getByRole("button", {
+                name: scenario.nextButton,
+                exact: true,
             })
         ).toBeVisible();
-    });
 
-    test("заголовки таблицы соответствуют данным пользователей", async ({ page }) => {
-        await openUsersPage(page);
-
-        const headers = page.locator(
-            ".users-table thead th"
-        );
-
-        const firstRow = rows(page).first();
-
-        await expect(headers).toHaveText([
-            "ID",
-            "Имя",
-            "Телефон",
-            "Дата регистрации",
-            "Рейтинг",
-            "ПЭП",
-            "Роль",
-            "Премиум",
-            "Автомобиль",
-            "Действия",
+        expect(state.actions).toEqual([
+            {
+                action: scenario.action,
+                id: scenario.id,
+                method: "PUT",
+                body: {},
+                authorization:
+                    `Bearer ${ADMIN_TEST_TOKEN}`,
+            },
         ]);
-
-        await expect(
-            firstRow.locator("td")
-        ).toHaveCount(10);
-
-        // Шестая колонка — ПЭП.
-        await expect(
-            firstRow.locator("td").nth(5)
-        ).toContainText("Не подключена");
-
-        // Седьмая колонка — роль пользователя.
-        await expect(
-            firstRow.locator("td").nth(6)
-        ).toContainText("Пользователь");
-
-        // Старого управления статусами больше нет.
-        await expect(
-            page.locator(".verify-button")
-        ).toHaveCount(0);
     });
 
-    test("запрашивает пользователей с authToken", async ({ page }) => {
-        let usersRequest = null;
-
-        await openUsersPage(page, {
-            onUsersFetch: (data) => {
-                usersRequest = data;
-            },
+    test(`Users: ${scenario.action} failure preserves role`, async ({ page }) => {
+        const state = await openUsers(page, {
+            [scenario.action + "Status"]: 500,
         });
 
-        await expect
-            .poll(() => usersRequest, {
-                timeout: 10000,
+        await selectUser(page, scenario.id);
+        await selectTab(page, "Управление");
+
+        const alerts = acceptDialogs(page);
+
+        await detail(page).getByRole("button", {
+            name: scenario.button,
+            exact: true,
+        }).click();
+
+        await expect.poll(() => alerts).toContain(
+            scenario.error
+        );
+
+        expect(state.actions).toHaveLength(1);
+
+        await expect(
+            detail(page).getByRole("button", {
+                name: scenario.button,
+                exact: true,
             })
-            .toEqual(
-                expect.objectContaining({
-                    url: expect.stringContaining("/api/admin/users"),
-                    headers: expect.objectContaining({
-                        authorization: `Bearer ${ADMIN_TEST_TOKEN}`,
-                    }),
-                })
-            );
+        ).toBeVisible();
     });
 
-    test("отображает список пользователей", async ({ page }) => {
-        await openUsersPage(page);
+    test(`Users: cancelled ${scenario.action} sends no request`, async ({ page }) => {
+        const state = await openUsers(page);
 
-        await expect(rows(page)).toHaveCount(3);
+        await selectUser(page, scenario.id);
+        await selectTab(page, "Управление");
 
-        await expect(rows(page).nth(0)).toContainText("1");
-        await expect(rows(page).nth(0)).toContainText("Аким");
-        await expect(rows(page).nth(0)).toContainText("+79781114567");
-        await expect(rows(page).nth(0)).toContainText("4.8");
+        page.once("dialog", dialog => dialog.dismiss());
 
-        await expect(rows(page).nth(1)).toContainText("2");
-        await expect(rows(page).nth(1)).toContainText("Иван");
-        await expect(rows(page).nth(1)).toContainText("+79990001122");
-        await expect(rows(page).nth(1)).toContainText("5.0");
-
-        await expect(rows(page).nth(2)).toContainText("3");
-        await expect(rows(page).nth(2)).toContainText("Бан Пользователь");
-        await expect(rows(page).nth(2)).toContainText("—");
-    });
-
-    test("загружает счётчики документов жалоб и заказов", async ({ page }) => {
-        await openUsersPage(page);
-
-        await expect(rows(page).nth(0)).toContainText("Жалобы · 2", {
-            timeout: 10000,
-        });
-        await expect(rows(page).nth(0)).toContainText("Заказы · 1");
-        await expect(rows(page).nth(0)).toContainText("Фото · 2");
-
-        await expect(rows(page).nth(1)).toContainText("Жалобы · 0");
-        await expect(rows(page).nth(1)).toContainText("Заказы · 2");
-        await expect(rows(page).nth(1)).toContainText("Фото · 0");
-
-        await expect(rows(page).nth(2)).toContainText("Жалобы · 0");
-        await expect(rows(page).nth(2)).toContainText("Заказы · 0");
-        await expect(rows(page).nth(2)).toContainText("Фото · 1");
-    });
-
-    test("отключает кнопки жалоб и фото, если счётчик 0", async ({ page }) => {
-        await openUsersPage(page);
-
-        const secondRow = rows(page).nth(1);
-
-        await expect(secondRow.getByRole("button", {
-            name: "Жалобы · 0",
-        })).toBeDisabled();
-
-        await expect(secondRow.getByRole("button", {
-            name: "Фото · 0",
-        })).toBeDisabled();
-
-        await expect(secondRow.getByRole("button", {
-            name: "Заказы · 2",
-        })).toBeEnabled();
-    });
-
-    test("ищет пользователя по ID", async ({ page }) => {
-        await openUsersPage(page);
-
-        await page.getByPlaceholder("Поиск по ID, имени или телефону").fill("2");
-
-        await expect(rows(page)).toHaveCount(1);
-        await expect(rows(page).first()).toContainText("Иван");
-    });
-
-    test("ищет пользователя по телефону", async ({ page }) => {
-        await openUsersPage(page);
-
-        await page.getByPlaceholder("Поиск по ID, имени или телефону").fill("978111");
-
-        await expect(rows(page)).toHaveCount(1);
-        await expect(rows(page).first()).toContainText("Аким");
-    });
-
-    test("сбрасывает поиск при очистке поля", async ({ page }) => {
-        await openUsersPage(page);
-
-        const search = page.getByPlaceholder("Поиск по ID, имени или телефону");
-
-        await search.fill("2");
-        await expect(rows(page)).toHaveCount(1);
-
-        await search.fill("");
-        await expect(rows(page)).toHaveCount(3);
-    });
-
-    test("кнопка Создать пользователя ведёт на create-user", async ({ page }) => {
-        await openUsersPage(page);
-
-        await page.getByRole("button", {
-            name: "Создать пользователя",
+        await detail(page).getByRole("button", {
+            name: scenario.button,
+            exact: true,
         }).click();
 
-        await expect(page).toHaveURL(/\/create-user/);
-    });
+        expect(state.actions).toHaveLength(0);
 
-    test("кнопка Жалобы ведёт на жалобы пользователя", async ({ page }) => {
-        await openUsersPage(page);
-
-        await expect(rows(page).nth(0).getByRole("button", {
-            name: "Жалобы · 2",
-        })).toBeEnabled({
-            timeout: 10000,
-        });
-
-        await rows(page).nth(0).getByRole("button", {
-            name: "Жалобы · 2",
-        }).click();
-
-        await expect(page).toHaveURL(/\/users\/1\/complaints/);
-    });
-
-    test("кнопка Заказы ведёт на заказы пользователя", async ({ page }) => {
-        await openUsersPage(page);
-
-        await rows(page).nth(1).getByRole("button", {
-            name: "Заказы · 2",
-        }).click();
-
-        await expect(page).toHaveURL(/\/users\/2\/orders/);
-    });
-
-    test("кнопка Фото ведёт на документы пользователя", async ({ page }) => {
-        await openUsersPage(page);
-
-        await expect(rows(page).nth(2).getByRole("button", {
-            name: "Фото · 1",
-        })).toBeEnabled({
-            timeout: 10000,
-        });
-
-        await rows(page).nth(2).getByRole("button", {
-            name: "Фото · 1",
-        }).click();
-
-        await expect(page).toHaveURL(/\/user-documents\/3/);
-    });
-
-    test("блокирует пользователя", async ({ page }) => {
-        let blockRequest = null;
-
-        await openUsersPage(page, {
-            onBlock: (data) => {
-                blockRequest = data;
-            },
-        });
-
-        await rows(page).nth(0).getByRole("button", {
-            name: "Блок",
-        }).click();
-
-        await expect
-            .poll(() => blockRequest, {
-                timeout: 10000,
+        await expect(
+            detail(page).getByRole("button", {
+                name: scenario.button,
+                exact: true,
             })
-            .toEqual(
-                expect.objectContaining({
-                    id: 1,
-                    headers: expect.objectContaining({
-                        authorization: `Bearer ${ADMIN_TEST_TOKEN}`,
-                    }),
-                })
-            );
+        ).toBeVisible();
+    });
+}
 
-        await expect(rows(page).nth(0).getByRole("button", {
-            name: "Разблок.",
-        })).toBeVisible();
+test("Users: API failure displays error", async ({ page }) => {
+    await openUsers(page, {
+        usersStatus: 500,
+        usersBody: {
+            message: "Synthetic API error",
+        },
     });
 
-    test("разблокирует пользователя", async ({ page }) => {
-        let unblockRequest = null;
+    await expect(
+        page.getByText("Не удалось загрузить пользователей", {
+            exact: true,
+        })
+    ).toBeVisible();
 
-        await openUsersPage(page, {
-            onUnblock: (data) => {
-                unblockRequest = data;
-            },
-        });
+    await expect(rows(page)).toHaveCount(0);
+});
 
-        await rows(page).nth(2).getByRole("button", {
-            name: "Разблок.",
-        }).click();
-
-        await expect
-            .poll(() => unblockRequest, {
-                timeout: 10000,
-            })
-            .toEqual(
-                expect.objectContaining({
-                    id: 3,
-                    headers: expect.objectContaining({
-                        authorization: `Bearer ${ADMIN_TEST_TOKEN}`,
-                    }),
-                })
-            );
-
-        await expect(rows(page).nth(2).getByRole("button", {
-            name: "Блок",
-        })).toBeVisible();
+test("Users: mobile profile and return to list", async ({ page }) => {
+    await page.setViewportSize({
+        width: 390,
+        height: 844,
     });
 
-    test("если users API вернул ошибку, таблица остаётся пустой", async ({ page }) => {
-        await openUsersPage(page, {
-            usersStatus: 500,
-            usersBody: {
-                message: "Ошибка",
-            },
-        });
+    await openUsers(page);
 
-        await expect(rows(page)).toHaveCount(0);
-    });
+    await expect(rows(page)).toHaveCount(3);
 
-    test("если счётчики пользователя не загрузились, показывает нули", async ({ page }) => {
-        await openUsersPage(page, {
-            extra: {
-                1: {},
-                2: {},
-                3: {},
-            },
-        });
+    await selectUser(page, 1);
 
-        await expect(rows(page).nth(0)).toContainText("Жалобы · 0", {
-            timeout: 10000,
-        });
-        await expect(rows(page).nth(0)).toContainText("Заказы · 0");
-        await expect(rows(page).nth(0)).toContainText("Фото · 0");
-    });
+    await expect(
+        page.locator(".up-list-panel")
+    ).toBeHidden();
+
+    await expect(stat(page, "Завершено")).toHaveText("15");
+
+    const overflow = await page.evaluate(() =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth
+    );
+
+    expect(overflow).toBeLessThanOrEqual(2);
+
+    await detail(page).getByRole("button", {
+        name: "К пользователям",
+        exact: true,
+    }).click();
+
+    await expect(page).toHaveURL(
+        "http://localhost:3001/users"
+    );
+
+    await expect(rows(page).first()).toBeVisible();
 });

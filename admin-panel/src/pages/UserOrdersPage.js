@@ -1,202 +1,265 @@
-import { getAdminAccessToken } from "../utils/adminSession";
 import React, { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import axios from "axios";
-import "../styles/UserOrdersPage.css";
 
-const apiUrl = process.env.REACT_APP_API_URL;
+import {
+    FiArrowLeft, FiChevronRight, FiPlus, FiSearch,
+} from "react-icons/fi";
 
-function UserOrdersPage() {
+import api from "../utils/axiosInstance";
+import "../styles/AdminUserActivity.css";
+
+const statusLabels = {
+    pending: "Ожидает исполнителя",
+    pending_payment: "Ожидает оплаты",
+    active: "В работе",
+    completed: "Завершён",
+    cancelled: "Отменён",
+    expired: "Истёк",
+    created: "Создан",
+    accepted: "Принят",
+    on_the_way_to_A: "Едет к заказчику",
+    arrived_at_A: "Прибыл",
+    waiting_at_A: "Ожидает",
+    picked_up: "Получен",
+    in_progress: "Выполняется",
+};
+
+export default function UserOrdersPage() {
     const { userId } = useParams();
-    const [orders, setOrders] = useState([]);
-    const [filteredOrders, setFilteredOrders] = useState([]);
-    const [searchQuery, setSearchQuery] = useState("");
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(null);
-    const [pageUser, setPageUser] = useState(null);
-
-    const token = getAdminAccessToken();
     const navigate = useNavigate();
 
-    const renderVisibilityBadge = (order) => {
-        if (order.adminDeleted) {
-            return (
-                <span className="admin-order-visibility-badge admin-deleted">
-                Удалён админом
-            </span>
-            );
-        }
-
-        if (order.creatorHidden) {
-            return (
-                <span className="admin-order-visibility-badge creator-hidden">
-                Скрыт пользователем
-            </span>
-            );
-        }
-
-        return (
-            <span className="admin-order-visibility-badge visible">
-            Видимый
-        </span>
-        );
-    };
+    const [user, setUser] = useState(null);
+    const [orders, setOrders] = useState([]);
+    const [query, setQuery] = useState("");
+    const [type, setType] = useState("all");
+    const [status, setStatus] = useState("all");
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
 
     useEffect(() => {
-        axios
-            .get(`${apiUrl}/api/admin/users/${userId}/orders`, {
-                headers: { Authorization: `Bearer ${token}` },
-            })
-            .then((response) => {
-                const data =
-                    Array.isArray(response.data?.orders)
-                        ? response.data.orders
-                        : [];
+        let active = true;
 
-                setPageUser(
-                    response.data?.user || null
+        setLoading(true);
+        setError("");
+        setOrders([]);
+        setUser(null);
+
+        api.get(`/admin/users/${userId}/orders`)
+            .then(({ data }) => {
+                if (!active) return;
+
+                if (
+                    !Array.isArray(data.orders) ||
+                    !Array.isArray(data.expressOrders)
+                ) {
+                    throw new Error("Invalid orders response");
+                }
+
+                setUser(data.user);
+
+                const combined = [
+                    ...data.orders.map(order => ({
+                        ...order,
+                        orderType: "regular",
+                    })),
+                    ...data.expressOrders.map(order => ({
+                        ...order,
+                        orderType: "express",
+                    })),
+                ];
+
+                combined.sort((a, b) =>
+                    (Date.parse(b.createdAt) || 0) -
+                    (Date.parse(a.createdAt) || 0)
                 );
 
-                setOrders(data);
-                setFilteredOrders(data);
-                setLoading(false);
+                setOrders(combined);
             })
-            .catch((error) => {
-                console.error("Ошибка загрузки заказов", error);
-                setError("Не удалось загрузить заказы");
-                setLoading(false);
+            .catch(() => {
+                if (active) {
+                    setError("Не удалось загрузить заказы");
+                }
+            })
+            .finally(() => {
+                if (active) setLoading(false);
             });
-    }, [userId, token]);
 
-    const handleCreateOrder = () => {
-        navigate(`/create-order/${userId}`);
-    };
+        return () => {
+            active = false;
+        };
+    }, [userId]);
 
-    const handleSearch = (e) => {
-        const query = e.target.value.toLowerCase();
-        setSearchQuery(query);
-
-        if (query.trim() === "") {
-            setFilteredOrders(orders);
-            return;
+    const visibleOrders = orders.filter(order => {
+        if (type !== "all" && order.orderType !== type) {
+            return false;
         }
 
-        setFilteredOrders(
-            orders.filter((order) => order.id.toString().includes(query))
-        );
-    };
-
-    const handleOrderDetails = (orderId) => {
-        navigate(`/orders/${orderId}`);
-    };
-
-    const getStatusClass = (status) => {
-        switch (status) {
-            case "pending":
-                return "status-badge pending";
-            case "active":
-                return "status-badge active";
-            case "completed":
-                return "status-badge completed";
-            case "cancelled":
-                return "status-badge cancelled";
-            case "expired":
-                return "status-badge expired";
-            case "pending_payment":
-                return "status-badge pending-payment";
-            default:
-                return "status-badge";
+        if (status !== "all" && order.status !== status) {
+            return false;
         }
-    };
 
-    if (loading) {
-        return (
-            <div className="orders-container">
-                <h1>
-                    Заказы пользователя{" "}
-                    {pageUser?.username
-                        ? `${pageUser.username} (#${userId})`
-                        : `#${userId}`}
-                </h1>
-                <p className="orders-message">Загрузка...</p>
-            </div>
-        );
-    }
-
-    if (error) {
-        return (
-            <div className="orders-container">
-                <h1>Заказы пользователя #{userId}</h1>
-                <p className="orders-message error">{error}</p>
-            </div>
-        );
-    }
+        return String(order.id).includes(query.trim());
+    });
 
     return (
-        <div className="orders-container">
-            <h1>Заказы пользователя #{userId}</h1>
+        <main className="aua-page">
+            <button
+                className="aua-back"
+                onClick={() => navigate(`/users?id=${userId}`)}
+            >
+                <FiArrowLeft />
+                К пользователю
+            </button>
 
-            <div className="orders-toolbar">
-                <input
-                    type="text"
-                    className="search-input"
-                    placeholder="Поиск по ID заказа"
-                    value={searchQuery}
-                    onChange={handleSearch}
-                />
+            <div className="aua-heading">
+                <h1>Заказы пользователя</h1>
 
                 <button
-                    className="details-button"
-                    onClick={handleCreateOrder}
+                    className="aua-create"
+                    onClick={() => navigate(`/create-order/${userId}`)}
+                    aria-label="Создать заказ"
                 >
-                    Создать заказ
+                    <FiPlus />
                 </button>
             </div>
 
-            {filteredOrders.length === 0 ? (
-                <div className="empty-state">
-                    <p>У пользователя нет заказов.</p>
-                </div>
-            ) : (
-                <div className="orders-table-wrapper">
-                    <table className="orders-table">
-                        <thead>
-                        <tr>
-                            <th>ID заказа</th>
-                            <th>Дата создания</th>
-                            <th>Статус</th>
-                            <th>Видимость</th>
-                            <th>Действия</th>
-                        </tr>
-                        </thead>
+            <p className="aua-muted">
+                {user?.username || "Пользователь"} · ID {userId}
+            </p>
 
-                        <tbody>
-                        {filteredOrders.map((order) => (
-                            <tr key={order.id}>
-                                <td>{order.id}</td>
-                                <td>{new Date(order.createdAt).toLocaleDateString()}</td>
-                                <td>
-        <span className={getStatusClass(order.status)}>
-            {order.status}
-        </span>
-                                </td>
-                                <td>{renderVisibilityBadge(order)}</td>
-                                <td>
-                                    <button
-                                        className="details-button"
-                                        onClick={() => handleOrderDetails(order.id)}
-                                    >
-                                        Подробнее
-                                    </button>
-                                </td>
-                            </tr>
+            {loading && <p role="status">Загрузка...</p>}
+
+            {error && <p role="alert">{error}</p>}
+
+            {!loading && !error && (
+                <>
+                    <label className="aua-search">
+                        <FiSearch />
+                        <input
+                            type="search"
+                            placeholder="Поиск по ID заказа"
+                            aria-label="Поиск по ID заказа"
+                            value={query}
+                            onChange={event =>
+                                setQuery(event.target.value)
+                            }
+                        />
+                    </label>
+
+                    <div className="aua-filters">
+                        <select
+                            aria-label="Тип заказа"
+                            value={type}
+                            onChange={event =>
+                                setType(event.target.value)
+                            }
+                        >
+                            <option value="all">Все заказы</option>
+                            <option value="regular">Обычные</option>
+                            <option value="express">Экспресс</option>
+                        </select>
+
+                        <select
+                            aria-label="Статус заказа"
+                            value={status}
+                            onChange={event =>
+                                setStatus(event.target.value)
+                            }
+                        >
+                            <option value="all">Все статусы</option>
+
+                            {Object.entries(statusLabels).map(
+                                ([value, label]) => (
+                                    <option key={value} value={value}>
+                                        {label}
+                                    </option>
+                                )
+                            )}
+                        </select>
+                    </div>
+
+                    <p className="aua-muted">
+                        Найдено: {visibleOrders.length} из {orders.length}
+                    </p>
+
+                    {!visibleOrders.length && (
+                        <section className="aua-card aua-empty">
+                            Нет заказов
+                        </section>
+                    )}
+
+                    <div className="aua-order-list">
+                        {visibleOrders.map(order => (
+                            <button
+                                key={`${order.orderType}-${order.id}`}
+                                className="aua-card aua-order"
+                                onClick={() => navigate(
+                                    order.orderType === "express"
+                                        ? `/express-orders/${order.id}`
+                                        : `/orders/${order.id}`
+                                )}
+                            >
+                                <span className="aua-order-body">
+                                    <small className="aua-muted">
+                                        {order.orderType === "express"
+                                            ? "Экспресс"
+                                            : "Обычный"}
+                                        {" · №"}{order.id}
+                                    </small>
+
+                                    <strong>
+                                        {order.orderType === "express"
+                                            ? order.type === "taxi"
+                                                ? "Такси"
+                                                : order.type === "courier"
+                                                    ? "Курьер"
+                                                    : order.type || "Экспресс"
+                                            : order.service?.name ||
+                                                order.subcategory?.name ||
+                                                "Заказ"}
+                                    </strong>
+
+                                    <span>
+                                        {statusLabels[order.status] ||
+                                            order.status}
+                                    </span>
+
+                                    <small className="aua-muted">
+                                        {String(order.creatorId) === userId
+                                            ? "Заказчик"
+                                            : "Исполнитель"}
+                                        {" · "}
+                                        {order.createdAt
+                                            ? new Date(order.createdAt)
+                                                .toLocaleDateString("ru-RU")
+                                            : "—"}
+                                    </small>
+
+                                    {order.adminDeleted && (
+                                        <small className="aua-danger">
+                                            Удалён админом
+                                        </small>
+                                    )}
+
+                                    {order.creatorHidden && (
+                                        <small className="aua-muted">
+                                            Скрыт пользователем
+                                        </small>
+                                    )}
+
+                                    {order.activeDispute && (
+                                        <small className="aua-danger">
+                                            Спор открыт
+                                        </small>
+                                    )}
+                                </span>
+
+                                <FiChevronRight />
+                            </button>
                         ))}
-                        </tbody>
-                    </table>
-                </div>
+                    </div>
+                </>
             )}
-        </div>
+        </main>
     );
 }
-
-export default UserOrdersPage;

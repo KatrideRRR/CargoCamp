@@ -124,6 +124,11 @@ function initializeSocket(server) {
         const userId = socket.data.userId;
         const scope = socket.data.scope;
 
+        if (scope === "admin") {
+            socket.join("admin_notification_updates");
+        }
+
+
         /*
  * Каждая новая попытка подключения к чату
  * отменяет результаты предыдущих проверок.

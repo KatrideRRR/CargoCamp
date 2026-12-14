@@ -6,6 +6,7 @@ import React, {
 
 import { Navigate } from "react-router-dom";
 import AdminPushBridge from "./AdminPushBridge";
+import AdminShell from "./AdminShell";
 
 import {
     isAdminTokenValid,
@@ -116,7 +117,9 @@ const PrivateRoute = ({ children }) => {
     return (
         <>
             <AdminPushBridge />
-            {children}
+            <AdminShell>
+                {children}
+            </AdminShell>
         </>
     );
 };

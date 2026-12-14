@@ -2,7 +2,11 @@ import React, { useEffect, useState } from "react";
 import api from "../utils/axiosInstance";
 import { Link } from "react-router-dom";
 import "../styles/Dashboard.css";
-import AdminNotificationBell from "../components/AdminNotificationBell";
+import {
+    FiUsers, FiClipboard, FiMessageCircle,
+    FiUserCheck, FiShield, FiUserX,
+    FiChevronRight, FiBriefcase, FiAlertCircle,
+} from "react-icons/fi";
 
 function Dashboard() {
     const [deletionCount, setDeletionCount] = useState(null);
@@ -37,24 +41,127 @@ function Dashboard() {
     return (
         <div className="dashboard-page">
             <div className="dashboard-container">
-                <h1 className="dashboard-title">Панель администратора</h1>
-                <AdminNotificationBell />
+                <h1 className="dashboard-title">
+                    Панель администратора
+                </h1>
+
+                <section className="dashboard-workspace">
+                    <div className="dashboard-workspace-title">
+                        <FiBriefcase aria-hidden="true" />
+                        <h2>Мои задачи</h2>
+                    </div>
+                    <p>
+                        Рабочее пространство будет доступно
+                        после подключения системы задач.
+                    </p>
+                </section>
 
                 <nav className="dashboard-nav">
-                    <ul>
-                        <li><Link to="/users">Пользователи</Link></li>
+                    <h2 className="dashboard-section-title">
+                        Требуют внимания
+                    </h2>
+
+                    <ul className="dashboard-attention">
                         <li>
-                            <Link to="/account-deletion">
-                                Удаление аккаунтов
-                                {deletionCount > 0
-                                    ? ` (${deletionCount})`
-                                    : ""}
+                            <Link to="/orders">
+                                <span className="dashboard-icon red">
+                                    <FiAlertCircle />
+                                </span>
+                                <span className="dashboard-label">
+                                    Споры
+                                    <small>В разделе заказов</small>
+                                </span>
+                                <FiChevronRight />
                             </Link>
                         </li>
-                        <li><Link to="/identity">Проверка личности</Link></li>
-                        <li><Link to="/benefits">Проверка льгот</Link></li>
-                        <li><Link to="/orders">Заказы</Link></li>
-                        <li><Link to="/support">Поддержка</Link></li>
+
+                        <li>
+                            <Link to="/support">
+                                <span className="dashboard-icon cyan">
+                                    <FiMessageCircle />
+                                </span>
+                                <span className="dashboard-label">
+                                    Поддержка
+                                </span>
+                                <FiChevronRight />
+                            </Link>
+                        </li>
+
+                        <li>
+                            <Link to="/identity">
+                                <span className="dashboard-icon blue">
+                                    <FiUserCheck />
+                                </span>
+                                <span className="dashboard-label">
+                                    Проверка личности
+                                </span>
+                                <FiChevronRight />
+                            </Link>
+                        </li>
+
+                        <li>
+                            <Link to="/benefits">
+                                <span className="dashboard-icon green">
+                                    <FiShield />
+                                </span>
+                                <span className="dashboard-label">
+                                    Проверка льгот
+                                </span>
+                                <FiChevronRight />
+                            </Link>
+                        </li>
+
+                        <li>
+                            <Link
+                                to="/account-deletion"
+                                aria-label={
+                                    "Удаление аккаунтов" +
+                                    (deletionCount > 0
+                                        ? ` (${deletionCount})`
+                                        : "")
+                                }
+                            >
+                                <span className="dashboard-icon purple">
+                                    <FiUserX />
+                                </span>
+                                <span className="dashboard-label">
+                                    Удаление аккаунтов
+                                </span>
+                                {deletionCount !== null && (
+                                    <strong className={
+                                        "dashboard-task-count" +
+                                        (deletionCount > 0 ? " pending" : "")
+                                    }>
+                                        {deletionCount}
+                                    </strong>
+                                )}
+                                <FiChevronRight />
+                            </Link>
+                        </li>
+                    </ul>
+
+                    <h2 className="dashboard-section-title">
+                        Управление
+                    </h2>
+
+                    <ul className="dashboard-grid">
+                        <li>
+                            <Link to="/users">
+                                <span className="dashboard-icon blue">
+                                    <FiUsers />
+                                </span>
+                                Пользователи
+                            </Link>
+                        </li>
+
+                        <li>
+                            <Link to="/orders">
+                                <span className="dashboard-icon purple">
+                                    <FiClipboard />
+                                </span>
+                                Заказы
+                            </Link>
+                        </li>
                     </ul>
                 </nav>
             </div>

@@ -23,7 +23,7 @@ function integrityError(message) {
     );
 }
 
-async function assertVerifiedPdfIntegrity(contract) {
+async function readVerifiedPdfIntegrity(contract) {
     const type = String(contract?.type || "");
 
     if (!ALLOWED_TYPES.has(type)) {
@@ -155,9 +155,18 @@ async function assertVerifiedPdfIntegrity(contract) {
         );
     }
 
-    return actualHash;
+    return {
+        buffer: pdf,
+        sha256: actualHash,
+    };
+}
+
+async function assertVerifiedPdfIntegrity(contract) {
+    const result = await readVerifiedPdfIntegrity(contract);
+    return result.sha256;
 }
 
 module.exports = {
     assertVerifiedPdfIntegrity,
+    readVerifiedPdfIntegrity,
 };

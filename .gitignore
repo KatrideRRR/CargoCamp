@@ -64,3 +64,6 @@ Thumbs.db
 
 # Private operational incidents
 backend/operational-logs/
+
+# Generated PDF.js resources
+/admin-panel/public/pdfjs/

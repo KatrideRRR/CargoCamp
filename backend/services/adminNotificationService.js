@@ -80,6 +80,17 @@ async function sendAdminNotification({
                 severity,
             });
 
+        // Notify authenticated administrators after DB commit.
+        // No personal data is sent through this event.
+        try {
+            const { getIo } = require("../socket");
+            getIo()?.to("admin_notification_updates")
+                .emit("admin_notifications_changed");
+        } catch {
+            // Notification is already persisted.
+            // Clients will recover it through HTTP synchronization.
+        }
+
         return {
             success: true,
             notificationId: result.notificationId,
