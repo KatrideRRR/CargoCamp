@@ -14,6 +14,12 @@ import {
 } from "react-icons/fi";
 
 import api from "../utils/axiosInstance";
+import {
+    TASK_STATUS,
+    taskActionLabel,
+    taskTarget,
+    notifyTaskChange,
+} from "../utils/adminTaskUi";
 import "../styles/AdminNotifications.css";
 
 const TOPICS = {
@@ -125,7 +131,7 @@ export default function AdminNotificationsPage() {
                 const unique = new Map();
 
                 for (const row of rows) {
-                    if (!row.read_at) {
+                    if (row.task_id || !row.read_at) {
                         unique.set(String(row.id), row);
                     }
                 }
@@ -247,7 +253,12 @@ export default function AdminNotificationsPage() {
     }, [loadNotifications, loadDetail]);
 
     async function markRead() {
-        if (!selected || selected.read_at || busy) return;
+        if (
+            !selected ||
+            selected.task_id ||
+            selected.read_at ||
+            busy
+        ) return;
 
         const id = String(selected.id);
 
@@ -279,6 +290,70 @@ export default function AdminNotificationsPage() {
             setDetailError(
                 "Не удалось отметить уведомление прочитанным"
             );
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    async function claimTask() {
+        if (
+            !selected?.task_id ||
+            selected.task_status !== "open" ||
+            busy
+        ) return;
+
+        const taskId = String(selected.task_id);
+        const notice = selected;
+
+        setBusy(true);
+        setDetailError("");
+
+        try {
+            const { data } = await api.post(
+                `/admin/tasks/${taskId}/action`,
+                {
+                    action: "claim",
+                    expectedVersion: String(
+                        notice.task_version
+                    ),
+                }
+            );
+
+            if (
+                !data.success ||
+                data.task?.status !== "in_progress"
+            ) {
+                throw new Error("Invalid task response");
+            }
+
+            ++requestId.current;
+            ++detailRequestId.current;
+            loadingRef.current = false;
+
+            setItems(previous => previous.filter(
+                item => String(item.task_id) !== taskId
+            ));
+
+            notifyTaskChange();
+
+            const target = taskTarget(
+                data.task,
+                notice
+            );
+
+            navigate(
+                target || `/tasks?id=${taskId}`
+            );
+
+        } catch (error) {
+            setDetailError(
+                error.response?.data?.message ||
+                "Не удалось принять задачу"
+            );
+
+            void loadNotifications(null, true);
+            void loadDetail(true);
+
         } finally {
             setBusy(false);
         }
@@ -453,33 +528,73 @@ export default function AdminNotificationsPage() {
                             <div className="an-status">
                                 Статус уведомления
                                 <strong>
-                                    {selected.read_at
-                                        ? "Прочитано"
-                                        : "Новое"}
+                                    {selected.task_id
+                                        ? TASK_STATUS[selected.task_status]
+                                            || "Задача"
+                                        : selected.read_at
+                                            ? "Прочитано"
+                                            : "Новое"}
                                 </strong>
                             </div>
 
-                            <button
-                                className="an-secondary"
-                                disabled={busy || !!selected.read_at}
-                                onClick={markRead}
-                            >
-                                <FiCheck />
-                                {selected.read_at
-                                    ? "Прочитано"
-                                    : "Ознакомился"}
-                            </button>
+                            {selected.task_id ? (
+                                selected.task_status === "open" ? (
+                                    <button
+                                        className="an-primary"
+                                        disabled={busy}
+                                        onClick={claimTask}
+                                    >
+                                        {busy
+                                            ? "Назначение…"
+                                            : taskActionLabel(
+                                                selected.topic === "ideas"
+                                                    ? "ideas"
+                                                    : selected.task_type
+                                            )}
+                                        <FiChevronRight />
+                                    </button>
+                                ) : (
+                                    <button
+                                        className="an-primary"
+                                        onClick={() => navigate(
+                                            `/tasks?id=${selected.task_id}`
+                                        )}
+                                    >
+                                        Открыть задачу
+                                        <FiChevronRight />
+                                    </button>
+                                )
+                            ) : (
+                                <>
+                                    <button
+                                        className="an-secondary"
+                                        disabled={
+                                            busy || !!selected.read_at
+                                        }
+                                        onClick={markRead}
+                                    >
+                                        <FiCheck />
+                                        {selected.read_at
+                                            ? "Прочитано"
+                                            : "Ознакомился"}
+                                    </button>
 
-                            {safeTargetPath(selected.target_path) && (
-                                <button
-                                    className="an-primary"
-                                    onClick={() => navigate(
-                                        safeTargetPath(selected.target_path)
+                                    {safeTargetPath(
+                                        selected.target_path
+                                    ) && (
+                                        <button
+                                            className="an-primary"
+                                            onClick={() => navigate(
+                                                safeTargetPath(
+                                                    selected.target_path
+                                                )
+                                            )}
+                                        >
+                                            Открыть материалы
+                                            <FiChevronRight />
+                                        </button>
                                     )}
-                                >
-                                    Открыть материалы
-                                    <FiChevronRight />
-                                </button>
+                                </>
                             )}
                         </article>
                     )}

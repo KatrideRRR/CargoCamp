@@ -1,10 +1,12 @@
 import React, {
     useCallback,
     useEffect,
+    useRef,
     useState,
 } from "react";
 
 import axiosInstance from "../utils/axiosInstance";
+import useAdminQueueRefresh from "../utils/useAdminQueueRefresh";
 
 import {
     isAdminTokenValid,
@@ -49,39 +51,117 @@ function AdminBenefitsPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
 
-    const [selectedId, setSelectedId] = useState(null);
+    const [selectedId, setSelectedId] =
+        useState(() => {
+            const id = new URLSearchParams(
+                window.location.search
+            ).get("applicationId");
+
+            return id &&
+                /^[1-9]\\d{0,19}$/.test(id) &&
+                (id.length < 20 || id <= "18446744073709551615")
+                ? id
+                : null;
+        });
     const [reason, setReason] = useState("");
     const [validUntil, setValidUntil] = useState("");
 
     const [saving, setSaving] = useState(false);
     const [downloadingId, setDownloadingId] = useState(null);
 
-    const loadApplications = useCallback(async () => {
-        try {
+    const requestId = useRef(0);
+    const loadingRef = useRef(false);
+    const controllerRef = useRef(null);
+
+    const loadApplications = useCallback(async (
+        background = false
+    ) => {
+        background = background === true;
+
+        if (background && loadingRef.current) {
+            return;
+        }
+
+        const current = ++requestId.current;
+
+        controllerRef.current?.abort();
+
+        const controller = new AbortController();
+        controllerRef.current = controller;
+        loadingRef.current = true;
+
+        if (!background) {
             setLoading(true);
             setError("");
+        }
 
+        try {
             await ensureAdminSession();
 
+            if (
+                controller.signal.aborted ||
+                current !== requestId.current
+            ) {
+                return;
+            }
+
             const response = await axiosInstance.get(
-                "/admin/benefits/pending"
+                "/admin/benefits/pending",
+                {
+                    signal: controller.signal,
+                }
             );
+
+            if (
+                controller.signal.aborted ||
+                current !== requestId.current
+            ) {
+                return;
+            }
 
             const items = response.data?.applications;
 
-            setApplications(
-                Array.isArray(items) ? items : []
-            );
-        } catch (err) {
-            setError(getErrorMessage(err));
+            if (!Array.isArray(items)) {
+                throw new Error("Invalid applications response");
+            }
+
+            setApplications(items);
+        } catch (error) {
+            if (
+                current === requestId.current &&
+                !controller.signal.aborted &&
+                !background
+            ) {
+                setError(getErrorMessage(error));
+            }
         } finally {
-            setLoading(false);
+            if (current === requestId.current) {
+                loadingRef.current = false;
+                controllerRef.current = null;
+                setLoading(false);
+            }
         }
     }, []);
 
     useEffect(() => {
-        loadApplications();
+        const tracker = requestId;
+        const loadingTracker = loadingRef;
+        const controllerTracker = controllerRef;
+
+        void loadApplications();
+
+        return () => {
+            ++tracker.current;
+            controllerTracker.current?.abort();
+            controllerTracker.current = null;
+            loadingTracker.current = false;
+        };
     }, [loadApplications]);
+
+    useAdminQueueRefresh(
+        loadApplications,
+        saving || downloadingId !== null
+    );
 
     const selectedApplication =
         applications.find(
@@ -234,7 +314,7 @@ function AdminBenefitsPage() {
                     <button
                         type="button"
                         className="admin-benefits-refresh"
-                        onClick={loadApplications}
+                        onClick={() => void loadApplications()}
                         disabled={loading}
                     >
                         {loading

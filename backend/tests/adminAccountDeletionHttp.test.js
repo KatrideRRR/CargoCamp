@@ -29,6 +29,7 @@ async function createServer(t, options = {}) {
     ]);
 
     const logs = [];
+    const tasks = new Map();
     const transaction = {
         LOCK: { UPDATE: "UPDATE" },
     };
@@ -39,6 +40,7 @@ async function createServer(t, options = {}) {
     const sequelize = {
         async transaction(callback) {
             const snapshot = structuredClone(requests);
+            const taskSnapshot = structuredClone(tasks);
             const logCount = logs.length;
 
             try {
@@ -50,6 +52,10 @@ async function createServer(t, options = {}) {
                     requests.set(id, row);
                 }
 
+                tasks.clear();
+                for (const [id, task] of taskSnapshot) {
+                    tasks.set(id, task);
+                }
                 logs.length = logCount;
                 throw error;
             }
@@ -92,6 +98,9 @@ async function createServer(t, options = {}) {
                 if (row.status === "rejected") {
                     row.review_note =
                         params.replacements.reason;
+                } else {
+                    row.processing_admin_id =
+                        params.replacements.processingAdminId;
                 }
                 return [];
             }
@@ -135,10 +144,16 @@ async function createServer(t, options = {}) {
                 authMiddleware(req, res, next) {
                     const token = req.headers.authorization;
 
-                    if (token === "Bearer admin") {
+                    if (
+                        token === "Bearer admin" ||
+                        token === "Bearer admin2"
+                    ) {
                         req.user = {
-                            id: 100,
+                            id: token === "Bearer admin" ? 100 : 101,
                             role: "admin",
+                        };
+                        req.adminSession = {
+                            id: String(req.user.id),
                         };
                         return next();
                     }
@@ -160,6 +175,57 @@ async function createServer(t, options = {}) {
                     }
 
                     return next();
+                },
+            },
+
+            "../services/adminResourceTaskWorkflow": {
+                async claimResourceTask(input) {
+                    assert.equal(input.transaction, transaction);
+                    assert.equal(
+                        input.sessionId,
+                        String(input.adminId)
+                    );
+
+                    const existing = tasks.get(input.resourceId);
+                    const owner = existing?.owner_admin_id ??
+                        input.legacyOwnerId;
+
+                    if (owner != null && owner !== input.adminId) {
+                        throw Object.assign(
+                            new Error("Owner conflict"),
+                            { status: 403 }
+                        );
+                    }
+
+                    if (options.failTask) {
+                        throw new Error("SYNTHETIC_TASK_FAILURE");
+                    }
+
+                    const task = {
+                        id: input.resourceId,
+                        owner_admin_id: input.adminId,
+                        status: "in_progress",
+                    };
+
+                    tasks.set(input.resourceId, task);
+                    return task;
+                },
+
+                async completeResourceTask(input) {
+                    assert.equal(input.transaction, transaction);
+
+                    const task = tasks.get(input.task.id);
+                    assert.equal(
+                        task.owner_admin_id,
+                        input.adminId
+                    );
+
+                    if (options.failTaskCompletion) {
+                        throw new Error("SYNTHETIC_COMPLETION_FAILURE");
+                    }
+
+                    task.status = "completed";
+                    return task;
                 },
             },
 
@@ -273,6 +339,7 @@ async function createServer(t, options = {}) {
         request,
         requests,
         logs,
+        tasks,
         executions,
         getQueryCount: () => queryCount,
     };
@@ -432,6 +499,11 @@ test("Deletion execution requires administrator", async t => {
 
 test("Deletion execution returns completed state", async t => {
     const ctx = await createServer(t);
+    assert.equal(
+        (await ctx.request("/1/process", "POST")).status,
+        200
+    );
+
     const res = await ctx.request(
         "/1/execute", "POST", "admin", { confirmed: true }
     );
@@ -453,6 +525,11 @@ test("Deletion execution reports unresolved obligations", async t => {
         },
     });
 
+    assert.equal(
+        (await ctx.request("/1/process", "POST")).status,
+        200
+    );
+
     const res = await ctx.request(
         "/1/execute", "POST", "admin", { confirmed: true }
     );
@@ -469,6 +546,11 @@ test("Deletion execution reports retry requirement", async t => {
             retryRequired: true,
         },
     });
+
+    assert.equal(
+        (await ctx.request("/1/process", "POST")).status,
+        200
+    );
 
     const res = await ctx.request(
         "/1/execute", "POST", "admin", { confirmed: true }
@@ -540,4 +622,102 @@ test("Deletion rejection rolls back on audit failure", async t => {
     assert.equal(res.status, 500);
     assert.equal(ctx.requests.get("1").status, "requested");
     assert.equal(ctx.logs.length, 0);
+});
+
+test("Deletion tasks: ownership prevents foreign claim and rejection", async t => {
+    const ctx = await createServer(t);
+
+    assert.equal(
+        (await ctx.request("/1/process", "POST")).status,
+        200
+    );
+
+    assert.equal(ctx.tasks.get("1").owner_admin_id, 100);
+    assert.equal(ctx.requests.get("1").processing_admin_id, 100);
+
+    assert.equal(
+        (await ctx.request("/1/process", "POST", "admin2")).status,
+        403
+    );
+
+    assert.equal(
+        (await ctx.request(
+            "/1/reject", "POST", "admin2",
+            { reason: "Synthetic reason" }
+        )).status,
+        403
+    );
+
+    assert.equal(ctx.tasks.get("1").owner_admin_id, 100);
+    assert.equal(ctx.requests.get("1").status, "processing");
+    assert.equal(ctx.logs.length, 1);
+});
+
+test("Deletion tasks: successful rejection completes task", async t => {
+    const ctx = await createServer(t);
+
+    const res = await ctx.request(
+        "/1/reject", "POST", "admin",
+        { reason: "Synthetic reason" }
+    );
+
+    assert.equal(res.status, 200);
+    assert.equal(ctx.requests.get("1").status, "rejected");
+    assert.equal(ctx.tasks.get("1").status, "completed");
+});
+
+test("Deletion tasks: claim failure rolls back request", async t => {
+    const ctx = await createServer(t, { failTask: true });
+
+    const res = await ctx.request("/1/process", "POST");
+
+    assert.equal(res.status, 500);
+    assert.equal(ctx.requests.get("1").status, "requested");
+    assert.equal(ctx.tasks.size, 0);
+    assert.equal(ctx.logs.length, 0);
+});
+
+test("Deletion tasks: completion failure rolls back rejection", async t => {
+    const ctx = await createServer(t, {
+        failTaskCompletion: true,
+    });
+
+    const res = await ctx.request(
+        "/1/reject", "POST", "admin",
+        { reason: "Synthetic reason" }
+    );
+
+    assert.equal(res.status, 500);
+    assert.equal(ctx.requests.get("1").status, "requested");
+    assert.equal(ctx.tasks.size, 0);
+    assert.equal(ctx.logs.length, 0);
+});
+
+test("Deletion execution: unassigned request is rejected", async t => {
+    const ctx = await createServer(t);
+
+    const res = await ctx.request(
+        "/1/execute", "POST", "admin",
+        { confirmed: true }
+    );
+
+    assert.equal(res.status, 409);
+    assert.equal(ctx.executions.length, 0);
+});
+
+test("Deletion execution: foreign owner cannot execute deletion", async t => {
+    const ctx = await createServer(t);
+
+    assert.equal(
+        (await ctx.request("/1/process", "POST")).status,
+        200
+    );
+
+    const res = await ctx.request(
+        "/1/execute", "POST", "admin2",
+        { confirmed: true }
+    );
+
+    assert.equal(res.status, 403);
+    assert.equal(ctx.executions.length, 0);
 });

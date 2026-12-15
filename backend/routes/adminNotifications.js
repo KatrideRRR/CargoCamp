@@ -320,14 +320,39 @@ router.get("/", async (req, res) => {
                 n.message,
                 n.target_path,
                 n.created_at,
-                r.read_at
+                r.read_at,
+                CAST(t.id AS CHAR) AS task_id,
+                t.task_type,
+                t.resource_type,
+                t.resource_id,
+                t.status AS task_status,
+                t.owner_admin_id,
+                CAST(t.version AS CHAR) AS task_version
             FROM admin_notifications n
+            LEFT JOIN admin_tasks t
+                ON t.id = n.task_id
             LEFT JOIN admin_notification_reads r
                 ON r.notification_id = n.id
                 AND r.admin_id = :adminId
             WHERE (:before IS NULL OR n.id < :before)
               AND (:topic IS NULL OR n.topic = :topic)
-              AND (:unread = 0 OR r.read_at IS NULL)
+              AND (
+                  :unread = 0
+                  OR (
+                      n.task_id IS NULL
+                      AND r.read_at IS NULL
+                  )
+                  OR (
+                      t.status = 'open'
+                      AND t.owner_admin_id IS NULL
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM admin_notifications newer
+                          WHERE newer.task_id = n.task_id
+                            AND newer.id > n.id
+                      )
+                  )
+              )
             ORDER BY n.id DESC
             LIMIT :fetchLimit
         `, {
@@ -366,10 +391,25 @@ router.get("/unread-count", async (req, res) => {
         const rows = await sequelize.query(`
             SELECT COUNT(*) AS unread_count
             FROM admin_notifications n
+            LEFT JOIN admin_tasks t
+                ON t.id = n.task_id
             LEFT JOIN admin_notification_reads r
                 ON r.notification_id = n.id
                 AND r.admin_id = :adminId
-            WHERE r.notification_id IS NULL
+            WHERE (
+                n.task_id IS NULL
+                AND r.notification_id IS NULL
+            )
+            OR (
+                t.status = 'open'
+                AND t.owner_admin_id IS NULL
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM admin_notifications newer
+                    WHERE newer.task_id = n.task_id
+                      AND newer.id > n.id
+                )
+            )
         `, {
             replacements: {
                 adminId: req.user.id,
@@ -403,7 +443,8 @@ router.post("/read-all", async (req, res) => {
                 :adminId,
                 CURRENT_TIMESTAMP(3)
             FROM admin_notifications n
-            WHERE NOT EXISTS (
+            WHERE n.task_id IS NULL
+              AND NOT EXISTS (
                 SELECT 1
                 FROM admin_notification_reads r
                 WHERE r.notification_id = n.id
@@ -442,7 +483,7 @@ router.post("/:id/read", async (req, res) => {
 
     try {
         const rows = await sequelize.query(`
-            SELECT id
+            SELECT id, task_id
             FROM admin_notifications
             WHERE id = :id
         `, {
@@ -454,6 +495,15 @@ router.post("/:id/read", async (req, res) => {
             return res.status(404).json({
                 success: false,
                 message: "Уведомление не найдено",
+            });
+        }
+
+        if (rows[0].task_id !== null) {
+            return res.status(409).json({
+                success: false,
+                code: "TASK_ACTION_REQUIRED",
+                message:
+                    "Это уведомление требует выполнения задачи",
             });
         }
 
@@ -499,8 +549,17 @@ router.get("/:id", async (req, res) => {
                 n.message,
                 n.target_path,
                 n.created_at,
-                r.read_at
+                r.read_at,
+                CAST(t.id AS CHAR) AS task_id,
+                t.task_type,
+                t.resource_type,
+                t.resource_id,
+                t.status AS task_status,
+                t.owner_admin_id,
+                CAST(t.version AS CHAR) AS task_version
             FROM admin_notifications n
+            LEFT JOIN admin_tasks t
+                ON t.id = n.task_id
             LEFT JOIN admin_notification_reads r
                 ON r.notification_id = n.id
                 AND r.admin_id = :adminId

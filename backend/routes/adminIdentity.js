@@ -984,6 +984,25 @@ router.post(
                             );
                         }
 
+                        const {
+                            claimResourceTask,
+                            completeResourceTask,
+                        } = require(
+                            "../services/adminResourceTaskWorkflow"
+                        );
+
+                        const task = ["approve", "reject"].includes(action)
+                            ? await claimResourceTask({
+                                taskType: "identity",
+                                resourceType: "identity_verification",
+                                resourceId: String(verification.id),
+                                title: "Проверить документы личности",
+                                adminId: req.user.id,
+                                sessionId: String(req.adminSession.id),
+                                transaction,
+                            })
+                            : null;
+
                         if (action === "approve") {
                             /*
                              * Проверяем наличие документов.
@@ -1107,6 +1126,18 @@ router.post(
                          * Новый статус личности
                          * хранится отдельно.
                          */
+                        if (task) {
+                            await completeResourceTask({
+                                task,
+                                adminId: req.user.id,
+                                sessionId: String(req.adminSession.id),
+                                resolution: action === "approve"
+                                    ? "Заявка подтверждена"
+                                    : "Заявка отклонена",
+                                transaction,
+                            });
+                        }
+
                         return {
                             id:
                             verification.id,
@@ -1142,6 +1173,14 @@ router.post(
             });
 
         } catch (error) {
+            if ([400, 401, 403, 404, 409].includes(error.status)) {
+                return res.status(error.status).json({
+                    success: false,
+                    code: error.code,
+                    message: error.message,
+                });
+            }
+
             if (error.httpStatus) {
                 return res
                     .status(error.httpStatus)

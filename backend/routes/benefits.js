@@ -34,6 +34,10 @@ const {
     deletePrivateDocument,
 } = require("../services/privateDocumentStorage");
 
+const {
+    sendAdminNotification,
+} = require("../services/adminNotificationService");
+
 const router = express.Router();
 
 function checkBenefitAvailability(
@@ -328,6 +332,20 @@ router.post(
                             transaction,
                         }
                     );
+
+                    const notification = await sendAdminNotification({
+                        topic: "verification",
+                        title: "Новая заявка на проверку льгот",
+                        message: `Пользователь №${userId}. Заявка №${verification.id}.`,
+                        buttonUrl: "/benefits",
+                        eventKey: `verification:benefits:${verification.id}`,
+                        severity: "info",
+                        transaction,
+                    });
+
+                    if (!notification.success) {
+                        throw new Error("VERIFICATION_NOTIFICATION_FAILED");
+                    }
 
                     return {
                         id: verification.id,

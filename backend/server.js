@@ -398,6 +398,7 @@ app.use("/api/admin/identity", adminIdentityRoutes);
 app.use("/api/admin/pep", adminPepRoutes);
 app.use("/api/admin/mobile/session", require("./routes/adminMobileSession"));
 app.use("/api/admin/notifications", require("./routes/adminNotifications"));
+app.use("/api/admin/tasks", require("./routes/adminTasks"));
 app.use("/api/admin", adminRoutes);
 app.use("/api/admin/account-deletion", require("./routes/adminAccountDeletion"));
 app.use("/api/payments/guarantee", guaranteeQuoteRoutes);
@@ -693,14 +694,51 @@ const {
     recoverAdminNotificationDeliveries,
 } = require("./services/adminNotificationDeliveryService");
 
-function runAdminNotificationRecovery() {
-    void recoverAdminNotificationDeliveries()
-        .catch(error => {
+const {
+    recoverAdminVerificationNotifications,
+} = require("./services/adminVerificationNotificationRecovery");
+
+const {
+    recoverAdminResourceTasks,
+} = require("./services/adminResourceTaskRecovery");
+
+let adminNotificationRecoveryRunning = false;
+
+async function runAdminNotificationRecovery() {
+    if (adminNotificationRecoveryRunning) return;
+
+    adminNotificationRecoveryRunning = true;
+
+    try {
+        try {
+            await recoverAdminVerificationNotifications();
+        } catch (error) {
+            console.error(
+                "[AdminNotifications] verification recovery failed:",
+                error?.code || error?.name || "Error"
+            );
+        }
+
+        try {
+            await recoverAdminResourceTasks();
+        } catch (error) {
+            console.error(
+                "[AdminTasks] resource recovery failed:",
+                error?.code || error?.name || "Error"
+            );
+        }
+
+        try {
+            await recoverAdminNotificationDeliveries();
+        } catch (error) {
             console.error(
                 "[AdminNotifications] delivery worker failed:",
                 error?.code || error?.name || "Error"
             );
-        });
+        }
+    } finally {
+        adminNotificationRecoveryRunning = false;
+    }
 }
 
 const adminNotificationTimer = setInterval(

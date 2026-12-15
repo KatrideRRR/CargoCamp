@@ -103,6 +103,11 @@ router.post("/messages", authenticateToken, async (req, res) => {
                 .filter(Boolean)
                 .join("\n"),
 
+            taskResource: {
+                kind: "support_conversation",
+                id: String(userId),
+            },
+
             buttonText: "Открыть поддержку",
             buttonUrl: "https://admin.cargocamp.ru/support",
         });

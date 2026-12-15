@@ -210,3 +210,45 @@
         min-height: 100px;
     }
 }
+
+.dashboard-workspace-links {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin: 16px 0;
+}
+
+.dashboard-workspace-links a {
+    display: grid;
+    gap: 6px;
+    padding: 14px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #fff;
+    color: #172033;
+    text-decoration: none;
+}
+
+.dashboard-workspace-links strong {
+    font-size: 25px;
+}
+
+.dashboard-workspace-links span {
+    font-size: 13px;
+    color: #64748b;
+}
+
+.dashboard-workspace-open {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    text-decoration: none;
+    font-weight: 600;
+}
+
+@media (max-width: 700px) {
+    .dashboard-workspace-links {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

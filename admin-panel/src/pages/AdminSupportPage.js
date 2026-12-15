@@ -43,7 +43,17 @@ function mergeSupportMessages(previous, incoming) {
 
 const AdminSupportPage = () => {
     const [chats, setChats] = useState([]);
-    const [selectedUserId, setSelectedUserId] = useState(null);
+    const [selectedUserId, setSelectedUserId] = useState(() => {
+        const value = new URLSearchParams(
+            window.location.search
+        ).get("userId");
+
+        return value &&
+            /^[1-9]\\d{0,9}$/.test(value) &&
+            Number(value) <= 2147483647
+            ? Number(value)
+            : null;
+    });
     const [messages, setMessages] = useState([]);
     const [newMessage, setNewMessage] = useState("");
 

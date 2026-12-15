@@ -169,3 +169,90 @@ test("Account deletion notification reaches storage", async () => {
     assert.equal(calls.length, 1);
     assert.equal(calls[0].topic, "account_deletion");
 });
+
+
+test("Transactional notification uses caller transaction", async () => {
+    const calls = [];
+    const callbacks = [];
+
+    const transaction = {
+        afterCommit(callback) {
+            callbacks.push(callback);
+        },
+    };
+
+    const service = createService(async payload => {
+        calls.push(payload);
+        return { notificationId: "789" };
+    });
+
+    const result = await service.sendAdminNotification({
+        topic: "verification",
+        title: "Новая заявка",
+        message: "Synthetic application",
+        buttonUrl: "/benefits",
+        transaction,
+    });
+
+    assert.equal(result.success, true);
+    assert.equal(result.notificationId, "789");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].transaction, transaction);
+    assert.equal(calls[0].buttonUrl, "/benefits");
+    assert.equal(callbacks.length, 1);
+});
+
+test("Transactional notification failure propagates", async () => {
+    const callbacks = [];
+
+    const transaction = {
+        afterCommit(callback) {
+            callbacks.push(callback);
+        },
+    };
+
+    const service = createService(async () => {
+        throw new Error("Synthetic transaction failure");
+    });
+
+    await assert.rejects(
+        () => service.sendAdminNotification({
+            topic: "verification",
+            title: "Test",
+            message: "Test",
+            transaction,
+        }),
+        /Synthetic transaction failure/
+    );
+
+    assert.equal(callbacks.length, 0);
+});
+
+test("Verification notifications support both queue paths", async () => {
+    const calls = [];
+
+    const service = createService(async payload => {
+        calls.push(payload);
+        return { notificationId: String(calls.length) };
+    });
+
+    for (const buttonUrl of ["/identity", "/benefits"]) {
+        const result = await service.sendAdminNotification({
+            topic: "verification",
+            title: "Test verification",
+            message: "Synthetic application",
+            buttonUrl,
+        });
+
+        assert.equal(result.success, true);
+    }
+
+    assert.deepEqual(
+        calls.map(item => item.buttonUrl),
+        ["/identity", "/benefits"]
+    );
+
+    assert.ok(
+        calls.every(item => item.topic === "verification")
+    );
+});

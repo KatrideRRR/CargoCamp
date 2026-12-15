@@ -1,12 +1,14 @@
 import React, {
     useCallback,
     useEffect,
+    useRef,
     useState,
 } from "react";
 
 import { Link } from "react-router-dom";
 
 import axiosInstance from "../utils/axiosInstance";
+import useAdminQueueRefresh from "../utils/useAdminQueueRefresh";
 
 import {
     isAdminTokenValid,
@@ -103,7 +105,17 @@ function AdminIdentityPage() {
         useState("");
 
     const [selectedId, setSelectedId] =
-        useState(null);
+        useState(() => {
+            const id = new URLSearchParams(
+                window.location.search
+            ).get("applicationId");
+
+            return id &&
+                /^[1-9]\\d{0,19}$/.test(id) &&
+                (id.length < 20 || id <= "18446744073709551615")
+                ? id
+                : null;
+        });
 
     const [validUntil, setValidUntil] =
         useState(getDefaultExpiryDate);
@@ -126,40 +138,99 @@ function AdminIdentityPage() {
      *
      * API возвращает до 50 ожидающих заявок.
      */
-    const loadApplications = useCallback(async () => {
-        try {
+    const requestId = useRef(0);
+    const loadingRef = useRef(false);
+    const controllerRef = useRef(null);
+
+    const loadApplications = useCallback(async (
+        background = false
+    ) => {
+        background = background === true;
+
+        if (background && loadingRef.current) {
+            return;
+        }
+
+        const current = ++requestId.current;
+
+        controllerRef.current?.abort();
+
+        const controller = new AbortController();
+        controllerRef.current = controller;
+        loadingRef.current = true;
+
+        if (!background) {
             setLoading(true);
             setError("");
+        }
 
+        try {
             await ensureAdminSession();
 
+            if (
+                controller.signal.aborted ||
+                current !== requestId.current
+            ) {
+                return;
+            }
+
             const response = await axiosInstance.get(
-                "/admin/identity/pending"
+                "/admin/identity/pending",
+                {
+                    signal: controller.signal,
+                }
             );
 
-            const list =
-                response.data?.applications;
+            if (
+                controller.signal.aborted ||
+                current !== requestId.current
+            ) {
+                return;
+            }
 
-            setApplications(
-                Array.isArray(list)
-                    ? list
-                    : []
-            );
+            const items = response.data?.applications;
 
-        } catch (err) {
-            setError(
-                getErrorMessage(err)
-            );
+            if (!Array.isArray(items)) {
+                throw new Error("Invalid applications response");
+            }
 
+            setApplications(items);
+        } catch (error) {
+            if (
+                current === requestId.current &&
+                !controller.signal.aborted &&
+                !background
+            ) {
+                setError(getErrorMessage(error));
+            }
         } finally {
-            setLoading(false);
+            if (current === requestId.current) {
+                loadingRef.current = false;
+                controllerRef.current = null;
+                setLoading(false);
+            }
         }
     }, []);
 
-
     useEffect(() => {
-        loadApplications();
+        const tracker = requestId;
+        const loadingTracker = loadingRef;
+        const controllerTracker = controllerRef;
+
+        void loadApplications();
+
+        return () => {
+            ++tracker.current;
+            controllerTracker.current?.abort();
+            controllerTracker.current = null;
+            loadingTracker.current = false;
+        };
     }, [loadApplications]);
+
+    useAdminQueueRefresh(
+        loadApplications,
+        saving || downloadingId !== null
+    );
 
 
     /*
@@ -428,7 +499,7 @@ function AdminIdentityPage() {
                     <button
                         type="button"
                         className="admin-identity-refresh"
-                        onClick={loadApplications}
+                        onClick={() => void loadApplications()}
                         disabled={loading || saving}
                     >
                         {loading

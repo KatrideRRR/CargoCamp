@@ -134,6 +134,25 @@ router.post(
                             }
                         );
 
+                        const [insertedRequest] =
+                            await sequelize.query(`
+                                SELECT CAST(LAST_INSERT_ID() AS CHAR) AS id
+                            `, {
+                                type: QueryTypes.SELECT,
+                                transaction,
+                            });
+
+                        if (
+                            !insertedRequest ||
+                            !/^[1-9][0-9]{0,19}$/.test(
+                                insertedRequest.id
+                            )
+                        ) {
+                            throw new Error(
+                                "DELETION_REQUEST_ID_MISSING"
+                            );
+                        }
+
                         await ActionLog.create(
                             {
                                 actorUserId:
@@ -162,6 +181,33 @@ router.post(
                             }
                         );
 
+                        const {
+                            sendAdminNotification,
+                        } = require(
+                            "../services/adminNotificationService"
+                        );
+
+                        const notification =
+                            await sendAdminNotification({
+                                topic: "account_deletion",
+                                title: "Удаление аккаунта",
+                                message:
+                                    `Пользователь №${userId}. ` +
+                                    `Заявление №${insertedRequest.id}.`,
+                                buttonUrl: "/account-deletion",
+                                taskResource: {
+                                    kind: "account_deletion_request",
+                                    id: insertedRequest.id,
+                                },
+                                transaction,
+                            });
+
+                        if (!notification.success) {
+                            throw new Error(
+                                "DELETION_NOTIFICATION_FAILED"
+                            );
+                        }
+
                         return {
                             status: 201,
 
@@ -179,39 +225,6 @@ router.post(
                         message:
                         result.message,
                     });
-            }
-
-            if (
-                result.status === 201 &&
-                !result.alreadyRequested
-            ) {
-                try {
-                    const {
-                        sendAdminNotification,
-                    } = require(
-                        "../services/adminNotificationService"
-                    );
-
-                    const adminUrl = (
-                        process.env.ADMIN_PANEL_URL ||
-                        "https://admin.cargocamp.ru"
-                    ).replace(/\/+$/, "");
-
-                    await sendAdminNotification({
-                        topic: "system",
-                        title: "Удаление аккаунта",
-                        message:
-                            "Поступило новое заявление на удаление аккаунта.\n" +
-                            `ID пользователя: ${userId}`,
-                        buttonText: "Открыть заявления",
-                        buttonUrl:
-                            `${adminUrl}/account-deletion`,
-                    });
-                } catch {
-                    console.error(
-                        "Account deletion notification failed"
-                    );
-                }
             }
 
             return res

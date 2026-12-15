@@ -236,6 +236,10 @@ router.post(
 
             void sendAdminNotification({
             topic: "disputes",
+            taskResource: {
+                kind: "dispute",
+                id: String(dispute.id),
+            },
 
             title:
                 orderType === "express"

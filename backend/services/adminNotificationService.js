@@ -52,6 +52,9 @@ async function sendAdminNotification({
     buttonText,
     buttonUrl,
     severity = "info",
+    transaction = null,
+    eventKey = null,
+    taskResource = null,
 }) {
     if (!ALLOWED_TOPICS.has(topic)) {
         console.error(
@@ -78,17 +81,25 @@ async function sendAdminNotification({
                 message: sanitizeMessage(message),
                 buttonUrl,
                 severity,
+                ...(transaction ? { transaction } : {}),
+                ...(eventKey !== null ? { eventKey } : {}),
+                ...(taskResource !== null ? { taskResource } : {}),
             });
 
-        // Notify authenticated administrators after DB commit.
-        // No personal data is sent through this event.
-        try {
-            const { getIo } = require("../socket");
-            getIo()?.to("admin_notification_updates")
-                .emit("admin_notifications_changed");
-        } catch {
-            // Notification is already persisted.
-            // Clients will recover it through HTTP synchronization.
+        const publishUpdate = () => {
+            try {
+                const { getIo } = require("../socket");
+                getIo()?.to("admin_notification_updates")
+                    .emit("admin_notifications_changed");
+            } catch {
+                // HTTP synchronization remains available.
+            }
+        };
+
+        if (transaction) {
+            transaction.afterCommit(publishUpdate);
+        } else {
+            publishUpdate();
         }
 
         return {
@@ -97,6 +108,10 @@ async function sendAdminNotification({
         };
 
     } catch (error) {
+        if (transaction) {
+            throw error;
+        }
+
         console.error(
             "[AdminNotifications] persistence failed:",
             error?.code ||

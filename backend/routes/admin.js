@@ -2543,40 +2543,75 @@ router.get("/orders/:id/logs", authMiddleware, adminMiddleware, async (req, res)
 
 router.patch('/disputes/:id/status', authMiddleware, adminMiddleware, async (req, res) => {
     try {
+        const { sequelize: taskDatabase } =
+            require("../models");
+
+        const {
+            claimResourceTask,
+            completeResourceTask,
+        } = require(
+            "../services/adminResourceTaskWorkflow"
+        );
+
+        const result = await taskDatabase.transaction(
+            async transaction => {
         const disputeId = Number(req.params.id);
         const { status } = req.body;
 
         const allowedStatuses = ['open', 'in_review', 'waiting_creator', 'waiting_executor', 'resolved', 'closed'];
 
         if (!allowedStatuses.includes(status)) {
-            return res.status(400).json({ message: 'Недопустимый статус спора' });
+            return { code: 400, body: { message: 'Недопустимый статус спора' } };
         }
 
-        const dispute = await Dispute.findByPk(disputeId);
+        const dispute = await Dispute.findByPk(
+            disputeId,
+            {
+                transaction,
+                lock: transaction.LOCK.UPDATE,
+            }
+        );
 
         if (!dispute) {
-            return res.status(404).json({ message: 'Спор не найден' });
+            return { code: 404, body: { message: 'Спор не найден' } };
         }
 
         if (dispute.status === status) {
-            return res.status(400).json({
+            return { code: 400, body: {
                 message: 'У спора уже такой статус'
-            });
+            } };
         }
 
         if (dispute.status === 'resolved' || dispute.status === 'closed') {
-            return res.status(400).json({
+            return { code: 400, body: {
                 message: 'Нельзя изменить уже завершённый спор'
-            });
+            } };
         }
 
         if (
             dispute.takenByAdminId &&
             dispute.takenByAdminId !== req.user.id
         ) {
-            return res.status(403).json({
+            return { code: 403, body: {
                 message: `Этот спор уже взят в работу другим администратором (ID: ${dispute.takenByAdminId})`
-            });
+            } };
+        }
+
+        const task = await claimResourceTask({
+            taskType: "dispute",
+            resourceType: "dispute",
+            resourceId: String(dispute.id),
+            title: "Рассмотреть спор",
+            adminId: req.user.id,
+            sessionId: String(req.adminSession.id),
+            legacyOwnerId:
+                dispute.takenByAdminId ?? null,
+            transaction,
+        });
+
+        if (!dispute.takenByAdminId) {
+            dispute.takenByAdminId = req.user.id;
+            dispute.takenAt = new Date();
         }
 
         const oldStatus = dispute.status;
@@ -2592,7 +2627,7 @@ router.patch('/disputes/:id/status', authMiddleware, adminMiddleware, async (req
             dispute.status = status;
         }
 
-        await dispute.save();
+        await dispute.save({ transaction });
 
         await ActionLog.create({
             entityType: "dispute",
@@ -2650,14 +2685,45 @@ router.patch('/disputes/:id/status', authMiddleware, adminMiddleware, async (req
                 takenAt:
                     dispute.takenAt || null,
             },
-        });
+        }, { transaction });
 
-        res.json({
+        if (
+            ["resolved", "closed"].includes(
+                dispute.status
+            )
+        ) {
+            await completeResourceTask({
+                task,
+                adminId: req.user.id,
+                sessionId: String(req.adminSession.id),
+                resolution:
+                    String(
+                        dispute.resolution ||
+                        "Рассмотрение спора завершено"
+                    ).slice(0, 1000),
+                transaction,
+            });
+        }
+
+        return { code: 200, body: {
             success: true,
             message: 'Статус спора обновлён',
             dispute
-        });
+        } };
+            }
+        );
+
+        return res.status(result.code)
+            .json(result.body);
     } catch (e) {
+        if ([400, 401, 403, 404, 409].includes(e.status)) {
+            return res.status(e.status).json({
+                success: false,
+                code: e.code,
+                message: e.message,
+            });
+        }
+
         console.error('Ошибка изменения статуса спора:', e);
         res.status(500).json({ success: false, message: 'Ошибка сервера' });
     }
@@ -2665,35 +2731,70 @@ router.patch('/disputes/:id/status', authMiddleware, adminMiddleware, async (req
 
 router.patch('/disputes/:id/resolve', authMiddleware, adminMiddleware, async (req, res) => {
     try {
+        const { sequelize: taskDatabase } =
+            require("../models");
+
+        const {
+            claimResourceTask,
+            completeResourceTask,
+        } = require(
+            "../services/adminResourceTaskWorkflow"
+        );
+
+        const result = await taskDatabase.transaction(
+            async transaction => {
         const disputeId = Number(req.params.id);
         const { resolution } = req.body;
 
         if (!resolution || !String(resolution).trim()) {
-            return res.status(400).json({ message: 'Нужно указать решение по спору' });
+            return { code: 400, body: { message: 'Нужно указать решение по спору' } };
         }
 
-        const dispute = await Dispute.findByPk(disputeId);
+        const dispute = await Dispute.findByPk(
+            disputeId,
+            {
+                transaction,
+                lock: transaction.LOCK.UPDATE,
+            }
+        );
 
         if (!dispute) {
-            return res.status(404).json({ message: 'Спор не найден' });
+            return { code: 404, body: { message: 'Спор не найден' } };
         }
 
         if (dispute.status !== 'in_review') {
-            return res.status(400).json({
+            return { code: 400, body: {
                 message: 'Решить можно только спор, который уже взят в работу'
-            });
+            } };
         }
 
         if (!dispute.takenByAdminId) {
-            return res.status(400).json({
+            return { code: 400, body: {
                 message: 'У спора не указан администратор, который взял его в работу'
-            });
+            } };
         }
 
         if (dispute.takenByAdminId !== req.user.id) {
-            return res.status(403).json({
+            return { code: 403, body: {
                 message: `Этот спор находится в работе у другого администратора (ID: ${dispute.takenByAdminId})`
-            });
+            } };
+        }
+
+        const task = await claimResourceTask({
+            taskType: "dispute",
+            resourceType: "dispute",
+            resourceId: String(dispute.id),
+            title: "Рассмотреть спор",
+            adminId: req.user.id,
+            sessionId: String(req.adminSession.id),
+            legacyOwnerId:
+                dispute.takenByAdminId ?? null,
+            transaction,
+        });
+
+        if (!dispute.takenByAdminId) {
+            dispute.takenByAdminId = req.user.id;
+            dispute.takenAt = new Date();
         }
 
         dispute.resolution = String(resolution).trim();
@@ -2701,7 +2802,7 @@ router.patch('/disputes/:id/resolve', authMiddleware, adminMiddleware, async (re
         dispute.resolvedById = req.user.id;
         dispute.resolvedAt = new Date();
 
-        await dispute.save();
+        await dispute.save({ transaction });
 
         await ActionLog.create({
             entityType:
@@ -2760,14 +2861,45 @@ router.patch('/disputes/:id/resolve', authMiddleware, adminMiddleware, async (re
                 resolvedById:
                     dispute.resolvedById || null,
             },
-        });
+        }, { transaction });
 
-        res.json({
+        if (
+            ["resolved", "closed"].includes(
+                dispute.status
+            )
+        ) {
+            await completeResourceTask({
+                task,
+                adminId: req.user.id,
+                sessionId: String(req.adminSession.id),
+                resolution:
+                    String(
+                        dispute.resolution ||
+                        "Рассмотрение спора завершено"
+                    ).slice(0, 1000),
+                transaction,
+            });
+        }
+
+        return { code: 200, body: {
             success: true,
             message: 'Спор решён',
             dispute
-        });
+        } };
+            }
+        );
+
+        return res.status(result.code)
+            .json(result.body);
     } catch (e) {
+        if ([400, 401, 403, 404, 409].includes(e.status)) {
+            return res.status(e.status).json({
+                success: false,
+                code: e.code,
+                message: e.message,
+            });
+        }
+
         console.error('Ошибка решения спора:', e);
         res.status(500).json({ success: false, message: 'Ошибка сервера' });
     }
@@ -2954,13 +3086,30 @@ router.put("/users/:id/vehicle-verification", authMiddleware, adminMiddleware, a
 
             const user = await mutateVehicleWithLock(
                 userId,
-                (user) => {
+                async (user, transaction) => {
                     // Администратор должен проверять именно
                     // те данные, которые видел на экране.
                     assertVehicleSnapshot(
                         user,
                         req.body.expectedVehicle
                     );
+
+                    const {
+                        claimResourceTask,
+                        completeResourceTask,
+                    } = require(
+                        "../services/adminResourceTaskWorkflow"
+                    );
+
+                    const task = await claimResourceTask({
+                        taskType: "vehicle",
+                        resourceType: "user_vehicle",
+                        resourceId: String(user.id),
+                        title: "Проверить автомобиль",
+                        adminId: req.user.id,
+                        sessionId: String(req.adminSession.id),
+                        transaction,
+                    });
 
                     const requiredVehicleFields = [
                         user.vehicleBrand,
@@ -3010,6 +3159,16 @@ router.put("/users/:id/vehicle-verification", authMiddleware, adminMiddleware, a
                         user.vehicleVerificationNote =
                             null;
                     }
+
+                    await completeResourceTask({
+                        task,
+                        adminId: req.user.id,
+                        sessionId: String(req.adminSession.id),
+                        resolution: status === "verified"
+                            ? "Автомобиль подтверждён"
+                            : "Автомобиль отклонён",
+                        transaction,
+                    });
                 }
             );
 
@@ -3129,6 +3288,14 @@ router.put("/users/:id/vehicle-verification", authMiddleware, adminMiddleware, a
 
 
         } catch (error) {
+            if ([400, 401, 403, 404, 409].includes(error.status)) {
+                return res.status(error.status).json({
+                    success: false,
+                    code: error.code,
+                    message: error.message,
+                });
+            }
+
             if (error?.httpStatus) {
                 return res.status(error.httpStatus).json({
                     success: false,

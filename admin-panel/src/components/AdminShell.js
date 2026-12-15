@@ -12,6 +12,11 @@ import "../styles/AdminShell.css";
 
 const sections = [
     { title: "Главная", path: "/dashboard", Icon: FiHome },
+    {
+        title: "Мои задачи",
+        path: "/tasks",
+        Icon: FiClipboard,
+    },
     { title: "Пользователи", path: "/users", Icon: FiUsers },
     { title: "Заказы", path: "/orders", Icon: FiClipboard },
     { title: "Поддержка", path: "/support", Icon: FiMessageCircle },

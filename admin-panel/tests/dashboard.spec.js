@@ -32,6 +32,27 @@ async function openDashboard(page) {
 
 test.beforeEach(async ({ page }) => {
     await page.route(
+        "**/api/admin/tasks/summary",
+        async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify({
+                    success: true,
+                    summary: {
+                        mine: 3,
+                        available: 5,
+                        participating: 1,
+                        assigned: 7,
+                        completed: 12,
+                    },
+                }),
+            });
+        }
+    );
+
+
+    await page.route(
         "**/api/admin/account-deletion?limit=1",
         async route => {
             if (route.request().method() !== "GET") {
@@ -154,7 +175,7 @@ test.describe("Dashboard", () => {
         await expect(dashboard).toBeVisible();
 
         await expect(
-            dashboard.getByText("Мои задачи", { exact: true })
+            dashboard.getByRole("heading", { name: "Мои задачи", exact: true })
         ).toBeVisible();
 
         await expect(

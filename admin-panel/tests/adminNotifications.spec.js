@@ -65,6 +65,27 @@ async function openNotification(page) {
 const stateByPage = new WeakMap();
 
 test.beforeEach(async ({ page }) => {
+    await page.route(
+        "**/api/admin/tasks/summary",
+        async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify({
+                    success: true,
+                    summary: {
+                        mine: 3,
+                        available: 5,
+                        participating: 1,
+                        assigned: 7,
+                        completed: 12,
+                    },
+                }),
+            });
+        }
+    );
+
+
     await setAdminAuth(page);
 
     const state = {
@@ -569,4 +590,210 @@ test("Notification material links reject unsafe destinations", async ({ page }) 
             })
         ).toHaveCount(0);
     }
+});
+
+function actionableNotification() {
+    return {
+        ...notification,
+        task_id: "501",
+        task_type: "support",
+        resource_type: "support_conversation",
+        resource_id: "101",
+        task_status: "open",
+        owner_admin_id: null,
+        task_version: "1",
+    };
+}
+
+test("Actionable notification: no read acknowledgement", async ({ page }) => {
+    const state = stateByPage.get(page);
+
+    state.rows = [actionableNotification()];
+
+    await openNotification(page);
+
+    const detail = page.locator(".an-selected");
+
+    await expect(
+        detail.getByRole("button", {
+            name: "Ответить на сообщение",
+        })
+    ).toBeVisible();
+
+    await expect(
+        detail.getByRole("button", {
+            name: "Ознакомился",
+        })
+    ).toHaveCount(0);
+
+    await expect(
+        detail.getByRole("button", {
+            name: "Открыть материалы",
+        })
+    ).toHaveCount(0);
+
+    expect(
+        state.requests.filter(
+            request => request.method === "POST"
+        )
+    ).toHaveLength(0);
+});
+
+test("Actionable notification: claim and navigation", async ({ page }) => {
+    const state = stateByPage.get(page);
+
+    state.rows = [actionableNotification()];
+
+    const actions = [];
+
+    await page.route(
+        "**/api/admin/tasks/501/action",
+        async route => {
+            expect(route.request().method()).toBe("POST");
+
+            const body = route.request().postDataJSON();
+
+            actions.push(body);
+
+            expect(body).toEqual({
+                action: "claim",
+                expectedVersion: "1",
+            });
+
+            state.rows = [];
+
+            await route.fulfill({
+                json: {
+                    success: true,
+                    changed: true,
+                    task: {
+                        id: "501",
+                        task_type: "support",
+                        resource_type: "support_conversation",
+                        resource_id: "101",
+                        status: "in_progress",
+                        owner_admin_id: 1,
+                        version: "2",
+                    },
+                },
+            });
+        }
+    );
+
+    await openNotification(page);
+
+    // Check navigation without invoking the support backend.
+    await page.evaluate(() => {
+        const original = window.history.pushState;
+
+        window.history.pushState = function (...args) {
+            const target = String(args[2] || "");
+
+            if (target.startsWith("/support?")) {
+                window.__taskNavigationTarget = target;
+
+                return;
+            }
+
+            return original.apply(this, args);
+        };
+    });
+
+    await page.locator(".an-selected")
+        .getByRole("button", {
+            name: "Ответить на сообщение",
+        }).click();
+
+    await expect.poll(
+        () => page.evaluate(
+            () => window.__taskNavigationTarget
+        )
+    ).toBe("/support?userId=101");
+
+    expect(actions).toHaveLength(1);
+
+    await expect(
+        notificationRow(page)
+    ).toHaveCount(0);
+
+    expect(
+        state.requests.filter(
+            request =>
+                request.method === "POST" &&
+                request.path.endsWith("/read")
+        )
+    ).toHaveLength(0);
+});
+
+test("Actionable notification: failed claim remains available", async ({ page }) => {
+    const state = stateByPage.get(page);
+
+    state.rows = [actionableNotification()];
+
+    await page.route(
+        "**/api/admin/tasks/501/action",
+        route => route.fulfill({
+            status: 503,
+            json: {
+                success: false,
+                message: "Не удалось назначить задачу",
+            },
+        })
+    );
+
+    await openNotification(page);
+
+    await page.locator(".an-selected")
+        .getByRole("button", {
+            name: "Ответить на сообщение",
+        }).click();
+
+    await expect(
+        page.getByText("Не удалось назначить задачу", {
+            exact: true,
+        })
+    ).toBeVisible();
+
+    await expect(
+        notificationRow(page)
+    ).toBeVisible();
+
+    await expect(page).toHaveURL(
+        /\/notifications\?id=123$/
+    );
+
+    expect(state.rows).toHaveLength(1);
+});
+
+test("Actionable notification: assigned task cannot be claimed again", async ({ page }) => {
+    const state = stateByPage.get(page);
+
+    state.rows = [{
+        ...actionableNotification(),
+        task_status: "in_progress",
+        owner_admin_id: 2,
+        task_version: "2",
+    }];
+
+    await page.goto("/notifications?id=123");
+
+    const detail = page.locator(".an-selected");
+
+    await expect(
+        detail.getByRole("button", {
+            name: "Открыть задачу",
+        })
+    ).toBeVisible();
+
+    await expect(
+        detail.getByRole("button", {
+            name: "Ответить на сообщение",
+        })
+    ).toHaveCount(0);
+
+    await expect(
+        detail.getByRole("button", {
+            name: "Ознакомился",
+        })
+    ).toHaveCount(0);
 });

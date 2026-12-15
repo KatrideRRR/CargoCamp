@@ -416,6 +416,25 @@ router.post("/:id/decision", async (req, res) => {
                     throw error;
                 }
 
+                const {
+                    claimResourceTask,
+                    completeResourceTask,
+                } = require(
+                    "../services/adminResourceTaskWorkflow"
+                );
+
+                const task = ["approve", "reject"].includes(action)
+                    ? await claimResourceTask({
+                        taskType: "benefits",
+                        resourceType: "benefit_verification",
+                        resourceId: String(verification.id),
+                        title: "Проверить социальную льготу",
+                        adminId: req.user.id,
+                        sessionId: String(req.adminSession.id),
+                        transaction,
+                    })
+                    : null;
+
                 if (action === "approve") {
                     const documentCount =
                         await BenefitVerificationDocument.count({
@@ -491,6 +510,18 @@ router.post("/:id/decision", async (req, res) => {
                     }
                 );
 
+                if (task) {
+                    await completeResourceTask({
+                        task,
+                        adminId: req.user.id,
+                        sessionId: String(req.adminSession.id),
+                        resolution: action === "approve"
+                            ? "Заявка подтверждена"
+                            : "Заявка отклонена",
+                        transaction,
+                    });
+                }
+
                 return {
                     id: verification.id,
                     userId: verification.userId,
@@ -510,7 +541,15 @@ router.post("/:id/decision", async (req, res) => {
         });
 
     } catch (error) {
-        if (error.httpStatus) {
+        if ([400, 401, 403, 404, 409].includes(error.status)) {
+                return res.status(error.status).json({
+                    success: false,
+                    code: error.code,
+                    message: error.message,
+                });
+            }
+
+            if (error.httpStatus) {
             return res.status(error.httpStatus).json({
                 success: false,
                 message: error.message,

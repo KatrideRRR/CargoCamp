@@ -11,6 +11,52 @@ import {
 function Dashboard() {
     const [deletionCount, setDeletionCount] = useState(null);
 
+    const [taskSummary, setTaskSummary] = useState(null);
+
+    useEffect(() => {
+        let active = true;
+
+        async function refreshTasks() {
+            try {
+                const { data } = await api.get(
+                    "/admin/tasks/summary"
+                );
+
+                if (active) {
+                    setTaskSummary(data.summary || null);
+                }
+            } catch {
+                if (active) setTaskSummary(null);
+            }
+        }
+
+        void refreshTasks();
+
+        window.addEventListener(
+            "admin-notification-received",
+            refreshTasks
+        );
+
+        window.addEventListener("focus", refreshTasks);
+
+        const timer = setInterval(refreshTasks, 30000);
+
+        return () => {
+            active = false;
+            clearInterval(timer);
+
+            window.removeEventListener(
+                "admin-notification-received",
+                refreshTasks
+            );
+
+            window.removeEventListener(
+                "focus",
+                refreshTasks
+            );
+        };
+    }, []);
+
     useEffect(() => {
         let active = true;
 
@@ -50,10 +96,32 @@ function Dashboard() {
                         <FiBriefcase aria-hidden="true" />
                         <h2>Мои задачи</h2>
                     </div>
-                    <p>
-                        Рабочее пространство будет доступно
-                        после подключения системы задач.
-                    </p>
+                    <div className="dashboard-workspace-links">
+                        {[
+                            ["mine", "Мои задачи"],
+                            ["available", "Свободные"],
+                            ["participating", "Участвую"],
+                            ["assigned", "Все в работе"],
+                        ].map(([scope, label]) => (
+                            <Link
+                                key={scope}
+                                to={`/tasks?scope=${scope}`}
+                            >
+                                <strong>
+                                    {taskSummary?.[scope] ?? "—"}
+                                </strong>
+                                <span>{label}</span>
+                            </Link>
+                        ))}
+                    </div>
+
+                    <Link
+                        className="dashboard-workspace-open"
+                        to="/tasks"
+                    >
+                        Открыть рабочее пространство
+                        <FiChevronRight />
+                    </Link>
                 </section>
 
                 <nav className="dashboard-nav">
