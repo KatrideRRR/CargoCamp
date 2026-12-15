@@ -1,4 +1,4 @@
-function makeAdminToken(adminId = 1) {
+function makeAdminToken(adminId = 1, sessionClaims = {}) {
     const encode = (value) =>
         Buffer.from(JSON.stringify(value))
             .toString("base64url");
@@ -11,6 +11,7 @@ function makeAdminToken(adminId = 1) {
     const payload = {
         id: adminId,
         role: "admin",
+        ...sessionClaims,
         exp: Math.floor(Date.now() / 1000) + 7200,
     };
 
@@ -23,7 +24,7 @@ function makeAdminToken(adminId = 1) {
 
 const ADMIN_TEST_TOKEN = makeAdminToken();
 
-async function setAdminAuth(page) {
+async function setAdminAuth(page, token = ADMIN_TEST_TOKEN) {
     const adminUser = {
         id: 1,
         username: "admin",
@@ -55,7 +56,7 @@ async function setAdminAuth(page) {
             );
         },
         {
-            token: ADMIN_TEST_TOKEN,
+            token,
             adminUser,
         }
     );

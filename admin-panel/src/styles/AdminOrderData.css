@@ -1,0 +1,300 @@
+.aod-page .ad-data-layout {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 14px;
+    min-width: 0;
+    margin-bottom: 16px;
+}
+
+.aod-page .ad-data-layout,
+.aod-page .ad-data-layout * {
+    box-sizing: border-box;
+}
+
+.aod-page .ad-overview,
+.aod-page .ad-data-card {
+    min-width: 0;
+    margin: 0;
+    padding: 18px;
+    border: 1px solid #e8ebf0;
+    border-radius: 16px;
+    background: #fff;
+    color: #172033;
+    overflow-wrap: anywhere;
+}
+
+.aod-page .ad-overview {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 22px;
+}
+
+.ad-overview-top {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.ad-overview-top > strong {
+    font-size: 16px;
+    font-weight: 650;
+}
+
+.aod-page .ad-overview-price {
+    font-size: 32px;
+    line-height: 1.15;
+    font-weight: 750;
+    letter-spacing: -.8px;
+    font-variant-numeric: tabular-nums;
+}
+
+.ad-overview-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    color: #748093;
+    font-size: 12px;
+}
+
+.aod-page .ad-overview .status-badge {
+    display: inline-flex;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    white-space: normal;
+}
+
+.aod-page .ad-data-card h3 {
+    margin: 0 0 14px;
+    padding: 0;
+    border: 0;
+    color: #172033;
+    font-size: 16px;
+    font-weight: 700;
+    text-align: left;
+}
+
+.ad-field {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    min-width: 0;
+    padding: 12px 0;
+    border-bottom: 1px solid #edf0f4;
+}
+
+.ad-field:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+}
+
+.ad-field-label {
+    flex: 1;
+    min-width: 0;
+    color: #748093;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.ad-field-value {
+    flex: 1;
+    min-width: 0;
+    color: #172033;
+    text-align: right;
+    font-size: 14px;
+    font-weight: 550;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.ad-field-full {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+}
+
+.ad-field-full .ad-field-value {
+    text-align: left;
+    white-space: pre-wrap;
+}
+
+.aod-page .ad-person {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    padding: 13px 0;
+    margin: 0;
+    color: #172033;
+    text-decoration: none;
+    border-bottom: 1px solid #edf0f4;
+}
+
+.aod-page .ad-person:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+}
+
+.ad-person-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: #eef2f8;
+    color: #64748b;
+    font-size: 20px;
+}
+
+.ad-person-info {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.ad-person-info small,
+.ad-route-point small {
+    color: #748093;
+    font-size: 12px;
+}
+
+.ad-person-info strong {
+    font-size: 14px;
+}
+
+.ad-person-chevron {
+    flex-shrink: 0;
+    color: #748093;
+}
+
+.ad-route {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-bottom: 12px;
+}
+
+.ad-route-point {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    min-width: 0;
+    padding: 10px 0;
+}
+
+.ad-route-point > div {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.ad-route-point strong {
+    font-size: 14px;
+    font-weight: 550;
+    line-height: 1.5;
+}
+
+.ad-route-marker {
+    display: flex;
+    flex: 0 0 32px;
+    height: 32px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    background: #eef2f8;
+    color: #345ed0;
+    font-weight: 650;
+    font-size: 14px;
+}
+
+.ad-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.aod-page .ad-actions button {
+    width: 100%;
+    min-height: 46px;
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid #dfe5ed;
+    border-radius: 10px;
+    background: #f8fafc;
+    color: #172033;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.aod-page .ad-actions .delete-button {
+    border-color: #f4d0d0;
+    color: #b42318;
+    background: #fff5f5;
+}
+
+.aod-page .ad-actions .restore-button {
+    border-color: #d3eadc;
+    color: #16834d;
+    background: #f0faf4;
+}
+
+.aod-page .ad-actions button:disabled {
+    opacity: .55;
+    cursor: default;
+}
+
+.ad-details summary {
+    color: #64748b;
+    font-size: 13px;
+    cursor: pointer;
+    padding: 10px 0;
+}
+
+.ad-hidden-status {
+    color: #b42318;
+    font-size: 12px;
+}
+
+@media (max-width: 1100px) {
+    .aod-page .ad-data-layout {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+    }
+}
+
+@media (max-width: 900px) {
+    .aod-page .ad-overview,
+    .aod-page .ad-data-card {
+        padding: 16px;
+    }
+
+    .aod-page .ad-overview-price {
+        font-size: 29px;
+    }
+
+    .ad-field {
+        gap: 10px;
+    }
+
+    .ad-field-label {
+        font-size: 12px;
+    }
+
+    .ad-field-value {
+        font-size: 13px;
+    }
+}

@@ -179,8 +179,32 @@ router.get(
     "/pending",
     async (req, res) => {
         try {
-            const applications =
-                await IdentityVerification.findAll({
+            const pageValue = String(req.query.page ?? "1");
+            const focusId = req.query.applicationId;
+
+            if (
+                !/^[1-9]\d{0,6}$/.test(pageValue) ||
+                (
+                    focusId !== undefined &&
+                    (
+                        typeof focusId !== "string" ||
+                        !/^[1-9]\d{0,19}$/.test(focusId) ||
+                        (
+                            focusId.length === 20 &&
+                            focusId > "18446744073709551615"
+                        )
+                    )
+                )
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Некорректные параметры очереди",
+                });
+            }
+
+            const page = Number(pageValue);
+
+            const queryOptions = {
                     where: {
                         status: "pending",
                         countryCode: "RU",
@@ -230,14 +254,43 @@ router.get(
 
                     order: [
                         ["createdAt", "ASC"],
+                        ["id", "ASC"],
                     ],
 
-                    limit: 50,
+                    limit: 51,
+                    offset: (page - 1) * 50,
+                };
+
+            const queue = await IdentityVerification.findAll(queryOptions);
+
+            const hasMore = queue.length > 50;
+            const applications = queue.slice(0, 50);
+
+            if (
+                focusId &&
+                !applications.some(item => String(item.id) === focusId)
+            ) {
+                const focused = await IdentityVerification.findOne({
+                    ...queryOptions,
+                    where: {
+                        ...queryOptions.where,
+                        id: focusId,
+                    },
+                    limit: 1,
+                    offset: 0,
                 });
+
+                if (focused) {
+                    applications.unshift(focused);
+                }
+            }
+
 
             return res.json({
                 success: true,
                 applications,
+                page,
+                hasMore,
             });
 
         } catch (error) {
@@ -984,6 +1037,25 @@ router.post(
                             );
                         }
 
+                        const {
+                            claimResourceTask,
+                            completeResourceTask,
+                        } = require(
+                            "../services/adminResourceTaskWorkflow"
+                        );
+
+                        const task = ["approve", "reject"].includes(action)
+                            ? await claimResourceTask({
+                                taskType: "identity",
+                                resourceType: "identity_verification",
+                                resourceId: String(verification.id),
+                                title: "Проверить документы личности",
+                                adminId: req.user.id,
+                                sessionId: String(req.adminSession.id),
+                                transaction,
+                            })
+                            : null;
+
                         if (action === "approve") {
                             /*
                              * Проверяем наличие документов.
@@ -1107,6 +1179,18 @@ router.post(
                          * Новый статус личности
                          * хранится отдельно.
                          */
+                        if (task) {
+                            await completeResourceTask({
+                                task,
+                                adminId: req.user.id,
+                                sessionId: String(req.adminSession.id),
+                                resolution: action === "approve"
+                                    ? "Заявка подтверждена"
+                                    : "Заявка отклонена",
+                                transaction,
+                            });
+                        }
+
                         return {
                             id:
                             verification.id,
@@ -1142,6 +1226,14 @@ router.post(
             });
 
         } catch (error) {
+            if ([400, 401, 403, 404, 409].includes(error.status)) {
+                return res.status(error.status).json({
+                    success: false,
+                    code: error.code,
+                    message: error.message,
+                });
+            }
+
             if (error.httpStatus) {
                 return res
                     .status(error.httpStatus)
@@ -1610,5 +1702,132 @@ router.get(
     }
 );
 
+
+
+/*
+ * Administrative order archive.
+ *
+ * Uses the existing admin role and active
+ * admin session checks declared above.
+ */
+
+const {
+    listOrderDocuments,
+    readOrderDocument,
+} = require("../services/adminOrderDocumentsService");
+
+router.get(
+    "/orders/:orderId/documents",
+    async (req, res) => {
+        try {
+            const result =
+                await listOrderDocuments(
+                    req.params.orderId
+                );
+
+            res.setHeader(
+                "Cache-Control",
+                "private, no-store, max-age=0"
+            );
+
+            return res.json(result);
+
+        } catch (error) {
+            if (error.httpStatus) {
+                return res.status(
+                    error.httpStatus
+                ).json({
+                    success: false,
+                    message: error.message,
+                });
+            }
+
+            console.error(
+                "Admin order documents error:",
+                error.name
+            );
+
+            return res.status(500).json({
+                success: false,
+                message:
+                    "Не удалось загрузить документы заказа",
+            });
+        }
+    }
+);
+
+router.get(
+    "/orders/:orderId/documents/:documentId/file",
+    async (req, res) => {
+        try {
+            const result =
+                await readOrderDocument({
+                    orderId:
+                        req.params.orderId,
+
+                    documentId:
+                        req.params.documentId,
+
+                    adminId:
+                        req.user.id,
+                });
+
+            res.setHeader(
+                "Cache-Control",
+                "private, no-store, max-age=0"
+            );
+
+            res.setHeader(
+                "Pragma",
+                "no-cache"
+            );
+
+            res.setHeader(
+                "X-Content-Type-Options",
+                "nosniff"
+            );
+
+            res.setHeader(
+                "Content-Type",
+                "application/pdf"
+            );
+
+            res.setHeader(
+                "Content-Disposition",
+                `attachment; filename="${result.filename}"`
+            );
+
+            res.setHeader(
+                "Content-Length",
+                result.buffer.length
+            );
+
+            return res.end(result.buffer);
+
+        } catch (error) {
+            if (res.headersSent) return;
+
+            if (error.httpStatus) {
+                return res.status(
+                    error.httpStatus
+                ).json({
+                    success: false,
+                    message: error.message,
+                });
+            }
+
+            console.error(
+                "Admin PDF access error:",
+                error.name
+            );
+
+            return res.status(500).json({
+                success: false,
+                message:
+                    "Не удалось получить оригинал документа",
+            });
+        }
+    }
+);
 
 module.exports = router;

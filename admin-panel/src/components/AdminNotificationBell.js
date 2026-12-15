@@ -2,9 +2,16 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import api from "../utils/axiosInstance";
+import {
+    connectAdminNotificationSocket,
+} from "../utils/adminNotificationSocket";
 
 export default function AdminNotificationBell() {
     const [count, setCount] = useState(null);
+
+    useEffect(() => {
+        return connectAdminNotificationSocket();
+    }, []);
 
     useEffect(() => {
         let active = true;

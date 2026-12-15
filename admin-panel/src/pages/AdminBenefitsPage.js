@@ -1,10 +1,12 @@
 import React, {
     useCallback,
     useEffect,
+    useRef,
     useState,
 } from "react";
 
 import axiosInstance from "../utils/axiosInstance";
+import useAdminQueueRefresh from "../utils/useAdminQueueRefresh";
 
 import {
     isAdminTokenValid,
@@ -12,6 +14,13 @@ import {
 } from "../utils/adminSession";
 
 import "../styles/AdminBenefitsPage.css";
+import "../styles/AdminVerificationShared.css";
+
+import AdminDocumentPreview
+    from "../components/AdminDocumentPreview";
+
+import AdminVerificationImagePreview
+    from "../components/AdminVerificationImagePreview";
 
 const BENEFIT_NAMES = {
     pension_recipient: "Пенсионер",
@@ -49,39 +58,156 @@ function AdminBenefitsPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
 
-    const [selectedId, setSelectedId] = useState(null);
+    const [selectedId, setSelectedId] =
+        useState(() => {
+            const id = new URLSearchParams(
+                window.location.search
+            ).get("applicationId");
+
+            return id &&
+                /^[1-9]\d{0,19}$/.test(id) &&
+                (id.length < 20 || id <= "18446744073709551615")
+                ? id
+                : null;
+        });
     const [reason, setReason] = useState("");
     const [validUntil, setValidUntil] = useState("");
 
     const [saving, setSaving] = useState(false);
     const [downloadingId, setDownloadingId] = useState(null);
 
-    const loadApplications = useCallback(async () => {
-        try {
+    const [preview, setPreview] = useState(null);
+
+    const previewRequest = useRef(null);
+
+    const closePreview = useCallback(() => {
+        setPreview(null);
+    }, []);
+
+    useEffect(() => () => {
+        previewRequest.current?.abort();
+    }, []);
+
+    const [page, setPage] = useState(1);
+    const [hasMore, setHasMore] = useState(false);
+
+    const focusId = useRef(selectedId);
+
+    const requestId = useRef(0);
+    const loadingRef = useRef(false);
+    const controllerRef = useRef(null);
+
+    const loadApplications = useCallback(async (
+        background = false
+    ) => {
+        background = background === true;
+
+        if (background && loadingRef.current) {
+            return;
+        }
+
+        const current = ++requestId.current;
+
+        controllerRef.current?.abort();
+
+        const controller = new AbortController();
+        controllerRef.current = controller;
+        loadingRef.current = true;
+
+        if (!background) {
             setLoading(true);
             setError("");
+        }
 
+        try {
             await ensureAdminSession();
 
+            if (
+                controller.signal.aborted ||
+                current !== requestId.current
+            ) {
+                return;
+            }
+
             const response = await axiosInstance.get(
-                "/admin/benefits/pending"
+                "/admin/benefits/pending",
+                {
+                    params: {
+                        ...(page > 1 ? { page } : {}),
+                        ...(focusId.current
+                            ? { applicationId: focusId.current }
+                            : {}),
+                    },
+                    signal: controller.signal,
+                }
             );
+
+            if (
+                controller.signal.aborted ||
+                current !== requestId.current
+            ) {
+                return;
+            }
 
             const items = response.data?.applications;
 
-            setApplications(
-                Array.isArray(items) ? items : []
-            );
-        } catch (err) {
-            setError(getErrorMessage(err));
+            if (!Array.isArray(items)) {
+                throw new Error("Invalid applications response");
+            }
+
+            setApplications(items);
+
+            setHasMore(response.data?.hasMore === true);
+
+            if (
+                !background &&
+                focusId.current &&
+                !items.some(
+                    item => String(item.id) === focusId.current
+                )
+            ) {
+                setError(
+                    "Заявка уже рассмотрена или не найдена"
+                );
+                setSelectedId(null);
+                focusId.current = null;
+            }
+        } catch (error) {
+            if (
+                current === requestId.current &&
+                !controller.signal.aborted &&
+                !background
+            ) {
+                setError(getErrorMessage(error));
+            }
         } finally {
-            setLoading(false);
+            if (current === requestId.current) {
+                loadingRef.current = false;
+                controllerRef.current = null;
+                setLoading(false);
+            }
         }
-    }, []);
+    }, [page]);
 
     useEffect(() => {
-        loadApplications();
+        const tracker = requestId;
+        const loadingTracker = loadingRef;
+        const controllerTracker = controllerRef;
+
+        void loadApplications();
+
+        return () => {
+            ++tracker.current;
+            controllerTracker.current?.abort();
+            controllerTracker.current = null;
+            loadingTracker.current = false;
+        };
     }, [loadApplications]);
+
+    useAdminQueueRefresh(
+        loadApplications,
+        saving || downloadingId !== null || Boolean(preview)
+    );
 
     const selectedApplication =
         applications.find(
@@ -89,15 +215,95 @@ function AdminBenefitsPage() {
         ) || null;
 
     const selectApplication = (application) => {
+        if (saving || downloadingId !== null) return;
+
         if (String(selectedId) === String(application.id)) {
+            focusId.current = null;
             setSelectedId(null);
             return;
         }
+
+        focusId.current = null;
 
         setSelectedId(application.id);
         setReason("");
         setValidUntil("");
         setError("");
+    };
+
+    const previewDocument = async (application, document) => {
+        if (saving || previewRequest.current) return;
+
+        const controller = new AbortController();
+        previewRequest.current = controller;
+
+        setDownloadingId(document.id);
+        setError("");
+
+        try {
+            await ensureAdminSession();
+
+            if (controller.signal.aborted) return;
+
+            const response = await axiosInstance.get(
+                `/admin/benefits/${application.id}/document/${document.id}`,
+                {
+                    responseType: "blob",
+                    signal: controller.signal,
+                }
+            );
+
+            if (controller.signal.aborted) return;
+
+            const mimeType = String(
+                document.mimeType || ""
+            );
+
+            const extension = {
+                "application/pdf": "pdf",
+                "image/jpeg": "jpg",
+                "image/png": "png",
+            }[mimeType];
+
+            if (!extension) {
+                throw new Error(
+                    "Неподдерживаемый формат документа"
+                );
+            }
+
+            const blob = new Blob(
+                [response.data],
+                { type: mimeType }
+            );
+
+            if (!blob.size) {
+                throw new Error("Пустой документ");
+            }
+
+            setPreview({
+                title: `Документ №${document.id}`,
+                filename: `benefit-${application.id}-document-${document.id}.${extension}`,
+                mimeType,
+                blob,
+            });
+
+        } catch (err) {
+            if (!controller.signal.aborted) {
+                setError(
+                    err?.response?.data?.message ||
+                    err.message ||
+                    "Не удалось открыть документ"
+                );
+            }
+        } finally {
+            if (previewRequest.current === controller) {
+                previewRequest.current = null;
+
+                if (!controller.signal.aborted) {
+                    setDownloadingId(null);
+                }
+            }
+        }
     };
 
     const downloadDocument = async (
@@ -163,7 +369,21 @@ function AdminBenefitsPage() {
     };
 
     const submitDecision = async (action) => {
-        if (!selectedApplication) return;
+        if (
+            !selectedApplication ||
+            saving ||
+            downloadingId !== null
+        ) return;
+
+        if (
+            action === "approve" &&
+            !selectedApplication.documents?.length
+        ) {
+            setError(
+                "Нельзя подтвердить льготу без документов"
+            );
+            return;
+        }
 
         if (action === "approve" && !validUntil) {
             setError(
@@ -211,6 +431,8 @@ function AdminBenefitsPage() {
             setReason("");
             setValidUntil("");
 
+            focusId.current = null;
+
             await loadApplications();
         } catch (err) {
             setError(getErrorMessage(err));
@@ -220,7 +442,7 @@ function AdminBenefitsPage() {
     };
 
     return (
-        <main className="admin-benefits-page">
+        <main className="admin-benefits-page admin-verification-page">
             <div className="admin-benefits-container">
                 <header className="admin-benefits-header">
                     <div>
@@ -234,8 +456,12 @@ function AdminBenefitsPage() {
                     <button
                         type="button"
                         className="admin-benefits-refresh"
-                        onClick={loadApplications}
-                        disabled={loading}
+                        onClick={() => void loadApplications()}
+                        disabled={
+                            loading ||
+                            saving ||
+                            downloadingId !== null
+                        }
                     >
                         {loading
                             ? "Обновляем..."
@@ -251,8 +477,7 @@ function AdminBenefitsPage() {
                     <div>
                         <strong>Ожидают проверки</strong>
                         <p>
-                            Заявки, по которым ещё
-                            не принято решение
+                            Заявки на текущей странице очереди
                         </p>
                     </div>
                 </section>
@@ -281,7 +506,12 @@ function AdminBenefitsPage() {
 
                             return (
                                 <article
-                                    className="admin-benefits-card"
+                                    className={
+                                        "admin-benefits-card" +
+                                        (isOpen
+                                            ? " verification-selected"
+                                            : "")
+                                    }
                                     key={application.id}
                                 >
                                     <div className="admin-benefits-card-top">
@@ -319,6 +549,11 @@ function AdminBenefitsPage() {
                                         <button
                                             type="button"
                                             className="admin-benefits-open"
+                                            aria-expanded={isOpen}
+                                            disabled={
+                                                saving ||
+                                                downloadingId !== null
+                                            }
                                             onClick={() =>
                                                 selectApplication(application)
                                             }
@@ -337,9 +572,12 @@ function AdminBenefitsPage() {
                                                 <div className="admin-benefits-documents">
                                                     {application.documents.map(
                                                         (file) => (
+                                                            <div
+                                                                className="verification-document-actions"
+                                                                key={file.id}
+                                                            >
                                                             <button
                                                                 type="button"
-                                                                key={file.id}
                                                                 onClick={() =>
                                                                     downloadDocument(
                                                                         application,
@@ -347,8 +585,8 @@ function AdminBenefitsPage() {
                                                                     )
                                                                 }
                                                                 disabled={
-                                                                    downloadingId ===
-                                                                    file.id
+                                                                    downloadingId !== null ||
+                                                                    saving
                                                                 }
                                                             >
                                                                 {downloadingId ===
@@ -356,6 +594,15 @@ function AdminBenefitsPage() {
                                                                     ? "Загружаем..."
                                                                     : `Получить документ №${file.id}`}
                                                             </button>
+
+                                                            <button
+                                                                type="button"
+                                                                disabled={saving || downloadingId !== null}
+                                                                onClick={() => previewDocument(application, file)}
+                                                            >
+                                                                Открыть документ
+                                                            </button>
+                                                            </div>
                                                         )
                                                     )}
                                                 </div>
@@ -436,7 +683,63 @@ function AdminBenefitsPage() {
                         })}
                     </div>
                 )}
+
+                {(page > 1 || hasMore) && (
+                    <nav
+                        className="verification-pagination"
+                        aria-label="Страницы заявок"
+                    >
+                        <button
+                            type="button"
+                            disabled={
+                                page === 1 ||
+                                loading ||
+                                saving ||
+                                downloadingId !== null
+                            }
+                            onClick={() => {
+                                focusId.current = null;
+                                setSelectedId(null);
+                                setPage(value => value - 1);
+                            }}
+                        >
+                            Назад
+                        </button>
+
+                        <span>Страница {page}</span>
+
+                        <button
+                            type="button"
+                            disabled={
+                                !hasMore ||
+                                loading ||
+                                saving ||
+                                downloadingId !== null
+                            }
+                            onClick={() => {
+                                focusId.current = null;
+                                setSelectedId(null);
+                                setPage(value => value + 1);
+                            }}
+                        >
+                            Далее
+                        </button>
+                    </nav>
+                )}
             </div>
+            {preview && (
+                preview.mimeType === "application/pdf" ? (
+                    <AdminDocumentPreview
+                        document={preview}
+                        onClose={closePreview}
+                    />
+                ) : (
+                    <AdminVerificationImagePreview
+                        document={preview}
+                        onClose={closePreview}
+                    />
+                )
+            )}
         </main>
     );
 }

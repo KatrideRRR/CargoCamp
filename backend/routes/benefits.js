@@ -34,34 +34,12 @@ const {
     deletePrivateDocument,
 } = require("../services/privateDocumentStorage");
 
+const {
+    sendAdminNotification,
+} = require("../services/adminNotificationService");
+
 const router = express.Router();
 
-function checkBenefitAvailability(
-    req,
-    res,
-    next
-) {
-    const code = String(
-        req.params.benefitCode || ""
-    );
-
-    if (
-        code === "disability_status" ||
-        code === "large_family_parent"
-    ) {
-        return res.status(403).json({
-            success: false,
-
-            code:
-                "BENEFIT_TEMPORARILY_UNAVAILABLE",
-
-            message:
-                "Приём новых заявок по этой категории временно недоступен.",
-        });
-    }
-
-    return next();
-}
 
 /*
  * Возвращает пользователю только
@@ -135,7 +113,6 @@ function benefitHttpError(status, message) {
 router.post(
     "/me/:benefitCode/apply",
     authenticateToken,
-    checkBenefitAvailability,
     benefitUpload.single("document"),
 
     async (req, res) => {
@@ -167,7 +144,11 @@ router.post(
 
             const consentDocument =
                 validateConsent({
-                    code: "pension_verification",
+                    code: {
+                        pension_recipient: "pension_verification",
+                        disability_status: "disability_verification",
+                        large_family_parent: "large_family_verification",
+                    }[benefitCode],
 
                     version:
                     req.body.consentVersion,
@@ -328,6 +309,20 @@ router.post(
                             transaction,
                         }
                     );
+
+                    const notification = await sendAdminNotification({
+                        topic: "verification",
+                        title: "Новая заявка на проверку льгот",
+                        message: `Пользователь №${userId}. Заявка №${verification.id}.`,
+                        buttonUrl: "/benefits",
+                        eventKey: `verification:benefits:${verification.id}`,
+                        severity: "info",
+                        transaction,
+                    });
+
+                    if (!notification.success) {
+                        throw new Error("VERIFICATION_NOTIFICATION_FAILED");
+                    }
 
                     return {
                         id: verification.id,

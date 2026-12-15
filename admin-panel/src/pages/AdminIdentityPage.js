@@ -1,12 +1,14 @@
 import React, {
     useCallback,
     useEffect,
+    useRef,
     useState,
 } from "react";
 
 import { Link } from "react-router-dom";
 
 import axiosInstance from "../utils/axiosInstance";
+import useAdminQueueRefresh from "../utils/useAdminQueueRefresh";
 
 import {
     isAdminTokenValid,
@@ -15,6 +17,13 @@ import {
 import AdminContractEvidencePanel
     from "../components/AdminContractEvidencePanel";
 import "../styles/AdminIdentityPage.css";
+import "../styles/AdminVerificationShared.css";
+
+import AdminDocumentPreview
+    from "../components/AdminDocumentPreview";
+
+import AdminVerificationImagePreview
+    from "../components/AdminVerificationImagePreview";
 import VerifiedIdentityManagement
     from "../components/VerifiedIdentityManagement";
 
@@ -103,7 +112,17 @@ function AdminIdentityPage() {
         useState("");
 
     const [selectedId, setSelectedId] =
-        useState(null);
+        useState(() => {
+            const id = new URLSearchParams(
+                window.location.search
+            ).get("applicationId");
+
+            return id &&
+                /^[1-9]\d{0,19}$/.test(id) &&
+                (id.length < 20 || id <= "18446744073709551615")
+                ? id
+                : null;
+        });
 
     const [validUntil, setValidUntil] =
         useState(getDefaultExpiryDate);
@@ -126,40 +145,138 @@ function AdminIdentityPage() {
      *
      * API возвращает до 50 ожидающих заявок.
      */
-    const loadApplications = useCallback(async () => {
-        try {
-            setLoading(true);
-            setError("");
+    const [preview, setPreview] = useState(null);
 
-            await ensureAdminSession();
+    const previewRequest = useRef(null);
 
-            const response = await axiosInstance.get(
-                "/admin/identity/pending"
-            );
-
-            const list =
-                response.data?.applications;
-
-            setApplications(
-                Array.isArray(list)
-                    ? list
-                    : []
-            );
-
-        } catch (err) {
-            setError(
-                getErrorMessage(err)
-            );
-
-        } finally {
-            setLoading(false);
-        }
+    const closePreview = useCallback(() => {
+        setPreview(null);
     }, []);
 
+    useEffect(() => () => {
+        previewRequest.current?.abort();
+    }, []);
+
+    const [page, setPage] = useState(1);
+    const [hasMore, setHasMore] = useState(false);
+
+    const focusId = useRef(selectedId);
+
+    const requestId = useRef(0);
+    const loadingRef = useRef(false);
+    const controllerRef = useRef(null);
+
+    const loadApplications = useCallback(async (
+        background = false
+    ) => {
+        background = background === true;
+
+        if (background && loadingRef.current) {
+            return;
+        }
+
+        const current = ++requestId.current;
+
+        controllerRef.current?.abort();
+
+        const controller = new AbortController();
+        controllerRef.current = controller;
+        loadingRef.current = true;
+
+        if (!background) {
+            setLoading(true);
+            setError("");
+        }
+
+        try {
+            await ensureAdminSession();
+
+            if (
+                controller.signal.aborted ||
+                current !== requestId.current
+            ) {
+                return;
+            }
+
+            const response = await axiosInstance.get(
+                "/admin/identity/pending",
+                {
+                    params: {
+                        ...(page > 1 ? { page } : {}),
+                        ...(focusId.current
+                            ? { applicationId: focusId.current }
+                            : {}),
+                    },
+                    signal: controller.signal,
+                }
+            );
+
+            if (
+                controller.signal.aborted ||
+                current !== requestId.current
+            ) {
+                return;
+            }
+
+            const items = response.data?.applications;
+
+            if (!Array.isArray(items)) {
+                throw new Error("Invalid applications response");
+            }
+
+            setApplications(items);
+
+            setHasMore(response.data?.hasMore === true);
+
+            if (
+                !background &&
+                focusId.current &&
+                !items.some(
+                    item => String(item.id) === focusId.current
+                )
+            ) {
+                setError(
+                    "Заявка уже рассмотрена или не найдена"
+                );
+                setSelectedId(null);
+                focusId.current = null;
+            }
+        } catch (error) {
+            if (
+                current === requestId.current &&
+                !controller.signal.aborted &&
+                !background
+            ) {
+                setError(getErrorMessage(error));
+            }
+        } finally {
+            if (current === requestId.current) {
+                loadingRef.current = false;
+                controllerRef.current = null;
+                setLoading(false);
+            }
+        }
+    }, [page]);
 
     useEffect(() => {
-        loadApplications();
+        const tracker = requestId;
+        const loadingTracker = loadingRef;
+        const controllerTracker = controllerRef;
+
+        void loadApplications();
+
+        return () => {
+            ++tracker.current;
+            controllerTracker.current?.abort();
+            controllerTracker.current = null;
+            loadingTracker.current = false;
+        };
     }, [loadApplications]);
+
+    useAdminQueueRefresh(
+        loadApplications,
+        saving || downloadingId !== null || Boolean(preview)
+    );
 
 
     /*
@@ -177,13 +294,18 @@ function AdminIdentityPage() {
      * Открываем или закрываем заявку.
      */
     const selectApplication = (application) => {
+        if (saving || downloadingId !== null) return;
+
         if (
             String(selectedId) ===
             String(application.id)
         ) {
+            focusId.current = null;
             setSelectedId(null);
             return;
         }
+
+        focusId.current = null;
 
         setSelectedId(application.id);
 
@@ -212,6 +334,81 @@ function AdminIdentityPage() {
      * - проверяет SHA-256;
      * - записывает событие аудита.
      */
+    const previewDocument = async (application, file) => {
+        if (saving || previewRequest.current) return;
+
+        const controller = new AbortController();
+        previewRequest.current = controller;
+
+        setDownloadingId(file.id);
+        setError("");
+
+        try {
+            await ensureAdminSession();
+
+            if (controller.signal.aborted) return;
+
+            const response = await axiosInstance.get(
+                `/admin/identity/${application.id}/document/${file.id}`,
+                {
+                    responseType: "blob",
+                    signal: controller.signal,
+                }
+            );
+
+            if (controller.signal.aborted) return;
+
+            const mimeType = String(
+                file.mimeType || ""
+            );
+
+            const extension = {
+                "application/pdf": "pdf",
+                "image/jpeg": "jpg",
+                "image/png": "png",
+            }[mimeType];
+
+            if (!extension) {
+                throw new Error(
+                    "Неподдерживаемый формат документа"
+                );
+            }
+
+            const blob = new Blob(
+                [response.data],
+                { type: mimeType }
+            );
+
+            if (!blob.size) {
+                throw new Error("Пустой документ");
+            }
+
+            setPreview({
+                title: `Документ №${file.id}`,
+                filename: `identity-${application.id}-document-${file.id}.${extension}`,
+                mimeType,
+                blob,
+            });
+
+        } catch (err) {
+            if (!controller.signal.aborted) {
+                setError(
+                    err?.response?.data?.message ||
+                    err.message ||
+                    "Не удалось открыть документ"
+                );
+            }
+        } finally {
+            if (previewRequest.current === controller) {
+                previewRequest.current = null;
+
+                if (!controller.signal.aborted) {
+                    setDownloadingId(null);
+                }
+            }
+        }
+    };
+
     const downloadDocument = async (
         application,
         file
@@ -300,7 +497,12 @@ function AdminIdentityPage() {
      * validUntil: YYYY-MM-DD
      */
     const submitDecision = async (action) => {
-        if (!selectedApplication || saving) {
+        if (
+            !selectedApplication ||
+            saving ||
+            downloadingId !== null ||
+            preview
+        ) {
             return;
         }
 
@@ -389,6 +591,8 @@ function AdminIdentityPage() {
 
             setReason("");
 
+            focusId.current = null;
+
             await loadApplications();
 
         } catch (err) {
@@ -403,7 +607,7 @@ function AdminIdentityPage() {
 
 
     return (
-        <main className="admin-identity-page">
+        <main className="admin-identity-page admin-verification-page">
             <div className="admin-identity-container">
 
                 <header className="admin-identity-header">
@@ -428,7 +632,7 @@ function AdminIdentityPage() {
                     <button
                         type="button"
                         className="admin-identity-refresh"
-                        onClick={loadApplications}
+                        onClick={() => void loadApplications()}
                         disabled={loading || saving}
                     >
                         {loading
@@ -436,10 +640,6 @@ function AdminIdentityPage() {
                             : "Обновить"}
                     </button>
                 </header>
-
-                <VerifiedIdentityManagement />
-
-                <AdminContractEvidencePanel />
 
                 <section className="admin-identity-summary">
                     <div className="admin-identity-counter">
@@ -452,8 +652,7 @@ function AdminIdentityPage() {
                         </strong>
 
                         <p>
-                            Показано до 50 заявок,
-                            ожидающих решения администратора
+                            Заявки на текущей странице очереди
                         </p>
                     </div>
                 </section>
@@ -518,7 +717,12 @@ function AdminIdentityPage() {
 
                             return (
                                 <article
-                                    className="admin-identity-card"
+                                    className={
+                                        "admin-identity-card" +
+                                        (isOpen
+                                            ? " verification-selected"
+                                            : "")
+                                    }
                                     key={application.id}
                                 >
                                     <div className="admin-identity-card-top">
@@ -572,7 +776,7 @@ function AdminIdentityPage() {
                                                     application
                                                 )
                                             }
-                                            disabled={saving}
+                                            disabled={saving || downloadingId !== null}
                                         >
                                             {isOpen
                                                 ? "Свернуть"
@@ -589,7 +793,7 @@ function AdminIdentityPage() {
                                             </h3>
 
                                             <p className="admin-identity-help">
-                                                Скачайте документы
+                                                Откройте или скачайте документы
                                                 и проверьте их перед
                                                 принятием решения.
                                             </p>
@@ -636,6 +840,14 @@ function AdminIdentityPage() {
                                                                 file.id
                                                                     ? "Загружаем..."
                                                                     : "Скачать"}
+                                                            </button>
+
+                                                            <button
+                                                                type="button"
+                                                                disabled={saving || downloadingId !== null}
+                                                                onClick={() => previewDocument(application, file)}
+                                                            >
+                                                                Открыть документ
                                                             </button>
                                                         </div>
                                                     ))}
@@ -759,7 +971,71 @@ function AdminIdentityPage() {
                     </div>
                 )}
 
+
+                {(page > 1 || hasMore) && (
+                    <nav
+                        className="verification-pagination"
+                        aria-label="Страницы заявок"
+                    >
+                        <button
+                            type="button"
+                            disabled={
+                                page === 1 ||
+                                loading ||
+                                saving ||
+                                downloadingId !== null
+                            }
+                            onClick={() => {
+                                focusId.current = null;
+                                setSelectedId(null);
+                                setPage(value => value - 1);
+                            }}
+                        >
+                            Назад
+                        </button>
+
+                        <span>Страница {page}</span>
+
+                        <button
+                            type="button"
+                            disabled={
+                                !hasMore ||
+                                loading ||
+                                saving ||
+                                downloadingId !== null
+                            }
+                            onClick={() => {
+                                focusId.current = null;
+                                setSelectedId(null);
+                                setPage(value => value + 1);
+                            }}
+                        >
+                            Далее
+                        </button>
+                    </nav>
+                )}
+
+                <section className="verification-management">
+                    <h2>Дополнительные инструменты</h2>
+
+                    <VerifiedIdentityManagement />
+
+                    <AdminContractEvidencePanel />
+                </section>
             </div>
+            {preview && (
+                preview.mimeType === "application/pdf" ? (
+                    <AdminDocumentPreview
+                        document={preview}
+                        onClose={closePreview}
+                    />
+                ) : (
+                    <AdminVerificationImagePreview
+                        document={preview}
+                        onClose={closePreview}
+                    />
+                )
+            )}
         </main>
     );
 }

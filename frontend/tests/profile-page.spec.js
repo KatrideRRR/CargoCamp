@@ -2527,45 +2527,148 @@ test.describe("ProfilePage", () => {
         }
     );
 
-    test(
-        "не позволяет загружать документы для временно недоступных льгот",
-        async ({ page }) => {
-            const section =
-                await openBenefitsSheet(page);
+    for (const program of [
+        {
+            code: "pension_recipient",
+            consent: "pension_verification",
+        },
+        {
+            code: "disability_status",
+            consent: "disability_verification",
+        },
+        {
+            code: "large_family_parent",
+            consent: "large_family_verification",
+        },
+    ]) {
+        test(
+            `Социальные льготы: подача документов ${program.code}`,
+            async ({ page }) => {
+                let submittedBody = null;
+                let submittedCalls = 0;
+                let consentRequests = 0;
 
-            const disabledPrograms = section
-                .locator(".cc-benefit-item")
-                .filter({
-                    hasText:
-                        /Приём новых заявок временно недоступен/,
-                });
+                const consentHash = "b".repeat(64);
 
-            await expect(disabledPrograms)
-                .toHaveCount(2);
+                await page.route(
+                    `**/api/legal/consents/${program.consent}`,
+                    async route => {
+                        consentRequests++;
 
-            await expect(
-                disabledPrograms.locator(
-                    'input[type="file"]'
-                )
-            ).toHaveCount(0);
+                        await route.fulfill({
+                            status: 200,
+                            json: {
+                                success: true,
+                                document: {
+                                    code: program.consent,
+                                    version: "2026-12-15",
+                                    sha256: consentHash,
+                                    title: "Тестовое согласие",
+                                    text: "Согласие на обработку данных",
+                                },
+                            },
+                        });
+                    }
+                );
 
-            await expect(
-                disabledPrograms.locator(
+                await page.route(
+                    `**/api/benefits/me/${program.code}/apply`,
+                    async route => {
+                        submittedCalls++;
+                        submittedBody =
+                            route.request().postData();
+
+                        await route.fulfill({
+                            status: 200,
+                            json: {
+                                success: true,
+                            },
+                        });
+                    }
+                );
+
+                const section =
+                    await openBenefitsSheet(page);
+
+                await expect(
+                    section.getByText(
+                        "Приём новых заявок временно недоступен",
+                        { exact: false }
+                    )
+                ).toHaveCount(0);
+
+                const input = section.locator(
+                    `#cc-benefit-file-${program.code}`
+                );
+
+                const card = section
+                    .locator(".cc-benefit-item")
+                    .filter({ has: page.locator(
+                        `#cc-benefit-file-${program.code}`
+                    ) });
+
+                await expect(input).toHaveCount(1);
+
+                const submit = card.locator(
                     ".cc-benefit-submit"
-                )
-            ).toHaveCount(0);
+                );
 
-            const pension = section
-                .locator(".cc-benefit-item")
-                .filter({
-                    hasText: "Пенсионер",
+                await expect(submit).toBeDisabled();
+
+                await input.setInputFiles({
+                    name: "benefit.pdf",
+                    mimeType: "application/pdf",
+                    buffer: Buffer.from("mock-pdf"),
                 });
 
-            await expect(
-                pension.locator('input[type="file"]')
-            ).toHaveCount(1);
-        }
-    );
+                await expect(submit).toBeDisabled();
+
+                await card.getByRole("checkbox", {
+                    name: /Я ознакомился с отдельным согласием/,
+                }).check();
+
+                await expect(submit).toBeEnabled();
+
+                page.once(
+                    "dialog",
+                    dialog => dialog.accept()
+                );
+
+                await submit.click();
+
+                await expect.poll(
+                    () => submittedCalls
+                ).toBe(1);
+
+                expect(consentRequests)
+                    .toBeGreaterThan(0);
+
+                expect(submittedBody).toContain(
+                    'filename="benefit.pdf"'
+                );
+
+                expect(submittedBody).toContain(
+                    'name="consentVersion"'
+                );
+
+                expect(submittedBody).toContain(
+                    "2026-12-15"
+                );
+
+                expect(submittedBody).toContain(
+                    'name="consentSha256"'
+                );
+
+                expect(submittedBody).toContain(
+                    consentHash
+                );
+
+                expect(submittedBody).toMatch(
+                    /name="consentConfirmed"\r?\n\r?\ntrue/
+                );
+            }
+        );
+    }
 
     test(
         "отправляет документ на социальную льготу",

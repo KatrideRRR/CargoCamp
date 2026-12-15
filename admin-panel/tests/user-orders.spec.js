@@ -1,359 +1,467 @@
 import { test, expect } from "./fixtures/safeTest";
-import { setAdminAuth, ADMIN_TEST_TOKEN } from "./utils/adminTestAuth";
+
+import {
+    setAdminAuth,
+    ADMIN_TEST_TOKEN,
+} from "./utils/adminTestAuth";
+
 import {
     mockOrderDetailsNavigation,
+    mockExpressOrderDetailsNavigation,
     mockCreateOrderNavigation,
 } from "./utils/mockAdminNavigation";
-const FRONT_URL = "http://localhost:3001";
 
-// Если route в App.js другой — поменяй только это:
-const USER_ORDERS_PATH = "/users/123/orders";
+const PATH = "/users/123/orders";
 
-const orders = [
+const USER = {
+    id: 123,
+    username: "Тестовый пользователь",
+};
+
+const ORDERS = [
     {
         id: 101,
-        createdAt: "2026-07-01T10:00:00.000Z",
+        creatorId: 123,
+        executorId: null,
         status: "pending",
-        adminDeleted: false,
-        creatorHidden: false,
+        createdAt: "2026-07-01T10:00:00Z",
+        subcategory: { name: "Перевозка мебели" },
     },
     {
         id: 202,
-        createdAt: "2026-07-02T11:00:00.000Z",
+        creatorId: 123,
+        executorId: 20,
         status: "active",
         adminDeleted: true,
-        creatorHidden: false,
+        activeDispute: { id: 1, status: "open" },
+        createdAt: "2026-07-02T10:00:00Z",
     },
     {
         id: 303,
-        createdAt: "2026-07-03T12:00:00.000Z",
+        creatorId: 20,
+        executorId: 123,
         status: "completed",
-        adminDeleted: false,
         creatorHidden: true,
+        createdAt: "2026-07-03T10:00:00Z",
     },
     {
         id: 404,
-        createdAt: "2026-07-04T13:00:00.000Z",
+        creatorId: 123,
         status: "pending_payment",
-        adminDeleted: false,
-        creatorHidden: false,
+        createdAt: "2026-07-04T10:00:00Z",
     },
 ];
 
+const EXPRESS = [
+    {
+        id: 901,
+        type: "taxi",
+        creatorId: 123,
+        executorId: 20,
+        status: "completed",
+        createdAt: "2026-07-05T10:00:00Z",
+    },
+    {
+        id: 902,
+        type: "courier",
+        creatorId: 20,
+        executorId: 123,
+        status: "accepted",
+        createdAt: "2026-07-06T10:00:00Z",
+    },
+];
 
-async function setupMocks(page, options = {}) {
-    const {
-        status = 200,
-        body = {
-            orders,
-        },
-        delayMs = 0,
-        onFetch,
-    } = options;
-
-    page.on("pageerror", (error) => {
-        console.log("[PAGE ERROR]", error.message);
-    });
-
-    page.on("console", (msg) => {
-        const text = msg.text();
-
-        if (
-            text.includes("Ошибка") ||
-            text.includes("error") ||
-            text.includes("React")
-        ) {
-            console.log(`[BROWSER ${msg.type()}]`, text);
-        }
-    });
-
-    await page.route("**/api/admin/users/123/orders", async (route) => {
-        onFetch?.({
-            url: route.request().url(),
-            headers: route.request().headers(),
-        });
-
-        if (delayMs > 0) {
-            await new Promise((resolve) => setTimeout(resolve, delayMs));
-        }
-
-        await route.fulfill({
-            status,
-            contentType: "application/json",
-            body: JSON.stringify(body),
-        });
-    });
-}
-
-async function openUserOrdersPage(page, options = {}) {
+async function setup(page, options = {}) {
     await setAdminAuth(page);
-    await setupMocks(page, options);
 
-    await page.goto(`${FRONT_URL}${USER_ORDERS_PATH}`);
-    await page.waitForLoadState("domcontentloaded");
+    const requests = [];
 
-    if (page.url().includes("/login")) {
-        await page.screenshot({
-            path: "user-orders-redirected-to-login.png",
-            fullPage: true,
-        });
+    await page.route(
+        "**/api/admin/users/123/orders",
+        async route => {
+            if (route.request().method() !== "GET") {
+                return route.fallback();
+            }
 
-        throw new Error("UserOrdersPage редиректит на /login. Проверь PrivateRoute.");
-    }
+            requests.push({
+                method: route.request().method(),
+                authorization:
+                    route.request().headers().authorization,
+            });
 
-    if (!(await page.locator(".orders-container").count())) {
-        await page.screenshot({
-            path: "user-orders-wrong-route.png",
-            fullPage: true,
-        });
+            if (options.delay) {
+                await new Promise(resolve =>
+                    setTimeout(resolve, options.delay)
+                );
+            }
 
-        throw new Error(
-            `UserOrdersPage не найдена. Текущий URL: ${page.url()}. Проверь USER_ORDERS_PATH в тесте.`
-        );
-    }
-
-    await expect(page.locator(".orders-container")).toBeVisible({
-        timeout: 15000,
-    });
-}
-
-function rows(page) {
-    return page.locator(".orders-table tbody tr");
-}
-
-test.describe("UserOrdersPage", () => {
-    test("отображает заголовок страницы", async ({ page }) => {
-        await openUserOrdersPage(page);
-
-        await expect(page.getByRole("heading", {
-            name: "Заказы пользователя #123",
-        })).toBeVisible();
-    });
-
-    test("запрашивает заказы пользователя с authToken", async ({ page }) => {
-        let requestData = null;
-
-        await openUserOrdersPage(page, {
-            onFetch: (data) => {
-                requestData = data;
-            },
-        });
-
-        await expect
-            .poll(() => requestData, {
-                timeout: 10000,
-            })
-            .toEqual(
-                expect.objectContaining({
-                    url: expect.stringContaining("/api/admin/users/123/orders"),
-                    headers: expect.objectContaining({
-                        authorization: `Bearer ${ADMIN_TEST_TOKEN}`,
-                    }),
-                })
-            );
-    });
-
-    test("отображает toolbar с поиском и кнопкой создания заказа", async ({ page }) => {
-        await openUserOrdersPage(page);
-
-        await expect(page.locator(".orders-toolbar")).toBeVisible();
-
-        await expect(page.getByPlaceholder("Поиск по ID заказа")).toBeVisible();
-
-        await expect(page.getByRole("button", {
-            name: "Создать заказ",
-        })).toBeVisible();
-    });
-
-    test("отображает таблицу заказов пользователя", async ({ page }) => {
-        await openUserOrdersPage(page);
-
-        await expect(page.locator(".orders-table-wrapper")).toBeVisible();
-        await expect(page.locator(".orders-table")).toBeVisible();
-
-        await expect(page.locator("thead")).toContainText("ID заказа");
-        await expect(page.locator("thead")).toContainText("Дата создания");
-        await expect(page.locator("thead")).toContainText("Статус");
-        await expect(page.locator("thead")).toContainText("Видимость");
-        await expect(page.locator("thead")).toContainText("Действия");
-
-        await expect(rows(page)).toHaveCount(4);
-
-        await expect(rows(page).nth(0)).toContainText("101");
-        await expect(rows(page).nth(0)).toContainText("pending");
-        await expect(rows(page).nth(0)).toContainText("Видимый");
-
-        await expect(rows(page).nth(1)).toContainText("202");
-        await expect(rows(page).nth(1)).toContainText("active");
-        await expect(rows(page).nth(1)).toContainText("Удалён админом");
-
-        await expect(rows(page).nth(2)).toContainText("303");
-        await expect(rows(page).nth(2)).toContainText("completed");
-        await expect(rows(page).nth(2)).toContainText("Скрыт пользователем");
-
-        await expect(rows(page).nth(3)).toContainText("404");
-        await expect(rows(page).nth(3)).toContainText("pending_payment");
-    });
-
-    test("ставит правильные классы статусов", async ({ page }) => {
-        await openUserOrdersPage(page);
-
-        await expect(rows(page).nth(0).locator(".status-badge")).toHaveClass(/pending/);
-        await expect(rows(page).nth(1).locator(".status-badge")).toHaveClass(/active/);
-        await expect(rows(page).nth(2).locator(".status-badge")).toHaveClass(/completed/);
-        await expect(rows(page).nth(3).locator(".status-badge")).toHaveClass(/pending-payment/);
-    });
-
-    test("ставит правильные классы видимости", async ({ page }) => {
-        await openUserOrdersPage(page);
-
-        await expect(rows(page).nth(0).locator(".admin-order-visibility-badge")).toHaveClass(/visible/);
-        await expect(rows(page).nth(1).locator(".admin-order-visibility-badge")).toHaveClass(/admin-deleted/);
-        await expect(rows(page).nth(2).locator(".admin-order-visibility-badge")).toHaveClass(/creator-hidden/);
-    });
-
-    test("ищет заказ по ID", async ({ page }) => {
-        await openUserOrdersPage(page);
-
-        await page.getByPlaceholder("Поиск по ID заказа").fill("202");
-
-        await expect(rows(page)).toHaveCount(1);
-        await expect(rows(page).first()).toContainText("202");
-        await expect(rows(page).first()).toContainText("Удалён админом");
-    });
-
-    test("сбрасывает поиск при очистке поля", async ({ page }) => {
-        await openUserOrdersPage(page);
-
-        const search = page.getByPlaceholder("Поиск по ID заказа");
-
-        await search.fill("202");
-        await expect(rows(page)).toHaveCount(1);
-
-        await search.fill("");
-        await expect(rows(page)).toHaveCount(4);
-    });
-
-    test("если поиск ничего не нашёл, показывает empty state", async ({ page }) => {
-        await openUserOrdersPage(page);
-
-        await page.getByPlaceholder("Поиск по ID заказа").fill("999");
-
-        await expect(page.locator(".orders-table")).not.toBeVisible();
-        await expect(page.getByText("У пользователя нет заказов.")).toBeVisible();
-    });
-
-    test("кнопка Создать заказ ведёт на create-order пользователя", async ({ page }) => {
-        await openUserOrdersPage(page);
-
-        await mockCreateOrderNavigation(page);
-
-        await page.getByRole("button", {
-            name: "Создать заказ",
-        }).click();
-
-        await expect(page).toHaveURL(
-            /\/create-order\/123/
-        );
-
-        await expect(
-            page.locator(".admin-create-page")
-        ).toBeVisible();
-    });
-
-    test("кнопка Подробнее ведёт в детали заказа", async ({ page }) => {
-        await openUserOrdersPage(page);
-
-        await mockOrderDetailsNavigation(page, 202);
-
-        await rows(page).nth(1).getByRole("button", {
-            name: "Подробнее",
-        }).click();
-
-        await expect(page).toHaveURL(
-            /\/orders\/202/
-        );
-
-        await expect(
-            page.getByRole("heading", {
-                name: "Детали заказа #202",
-            })
-        ).toBeVisible();
-    });
-
-    test("если заказов нет, показывает empty state", async ({ page }) => {
-        await openUserOrdersPage(page, {
-            body: {
-                orders: [],
-            },
-        });
-
-        await expect(page.locator(".orders-table")).not.toBeVisible();
-        await expect(page.locator(".empty-state")).toBeVisible();
-        await expect(page.getByText("У пользователя нет заказов.")).toBeVisible();
-    });
-
-    test("если orders не пришли, показывает empty state", async ({ page }) => {
-        await openUserOrdersPage(page, {
-            body: {},
-        });
-
-        await expect(page.locator(".orders-table")).not.toBeVisible();
-        await expect(page.getByText("У пользователя нет заказов.")).toBeVisible();
-    });
-
-    test("если загрузка заказов упала, показывает ошибку", async ({ page }) => {
-        await openUserOrdersPage(page, {
-            status: 500,
-            body: {
-                message: "Ошибка",
-            },
-        });
-
-        await expect(page.getByRole("heading", {
-            name: "Заказы пользователя #123",
-        })).toBeVisible();
-
-        await expect(page.locator(".orders-message.error")).toHaveText(
-            "Не удалось загрузить заказы"
-        );
-    });
-
-    test("показывает loading state", async ({ page }) => {
-        await setAdminAuth(page);
-        await setupMocks(page, {
-            delayMs: 1000,
-        });
-
-        await page.goto(`${FRONT_URL}${USER_ORDERS_PATH}`);
-        await page.waitForLoadState("domcontentloaded");
-
-        if (page.url().includes("/login")) {
-            throw new Error("UserOrdersPage редиректит на /login");
+            await route.fulfill({
+                status: options.status ?? 200,
+                json: options.body ?? {
+                    user: USER,
+                    orders: ORDERS,
+                    expressOrders: EXPRESS,
+                },
+            });
         }
+    );
 
-        await expect(page.locator(".orders-container")).toBeVisible();
-        await expect(page.locator(".orders-message")).toHaveText("Загрузка...");
+    await page.goto(PATH);
+
+    await expect(
+        page.getByRole("heading", {
+            name: "Заказы пользователя",
+            exact: true,
+        })
+    ).toBeVisible();
+
+    return requests;
+}
+
+function cards(page) {
+    return page.locator(".aua-order");
+}
+
+function card(page, type, id) {
+    return cards(page).filter({
+        has: page.getByText(`${type} · №${id}`, {
+            exact: true,
+        }),
     });
+}
 
-    test("корректно показывает неизвестный статус", async ({ page }) => {
-        await openUserOrdersPage(page, {
-            body: {
-                orders: [
-                    {
-                        id: 505,
-                        createdAt: "2026-07-05T10:00:00.000Z",
-                        status: "custom_status",
-                        adminDeleted: false,
-                        creatorHidden: false,
-                    },
-                ],
-            },
+test("отображает пользователя и его ID", async ({ page }) => {
+    await setup(page);
+
+    await expect(
+        page.getByText("Тестовый пользователь · ID 123")
+    ).toBeVisible();
+});
+
+test("запрашивает историю с административным токеном", async ({ page }) => {
+    const requests = await setup(page);
+
+    await expect(cards(page)).toHaveCount(6);
+
+    expect(requests.length).toBeGreaterThan(0);
+
+    for (const request of requests) {
+        expect(request).toEqual({
+            method: "GET",
+            authorization: `Bearer ${ADMIN_TEST_TOKEN}`,
         });
+    }
+});
 
-        await expect(rows(page)).toHaveCount(1);
-        await expect(rows(page).first()).toContainText("505");
-        await expect(rows(page).first()).toContainText("custom_status");
-        await expect(rows(page).first().locator(".status-badge")).toHaveClass(/^status-badge$/);
+test("объединяет обычные и экспресс-заказы", async ({ page }) => {
+    await setup(page);
+
+    await expect(cards(page)).toHaveCount(6);
+
+    await expect(
+        page.getByText("Найдено: 6 из 6")
+    ).toBeVisible();
+
+    await expect(card(page, "Экспресс", 901))
+        .toContainText("Такси");
+
+    await expect(card(page, "Экспресс", 902))
+        .toContainText("Курьер");
+
+    await expect(card(page, "Обычный", 101))
+        .toContainText("Перевозка мебели");
+});
+
+test("сортирует заказы от новых к старым", async ({ page }) => {
+    await setup(page);
+
+    await expect(cards(page)).toHaveCount(6);
+
+    const expected = [
+        "Экспресс · №902",
+        "Экспресс · №901",
+        "Обычный · №404",
+        "Обычный · №303",
+        "Обычный · №202",
+        "Обычный · №101",
+    ];
+
+    for (let i = 0; i < expected.length; i++) {
+        await expect(cards(page).nth(i))
+            .toContainText(expected[i]);
+    }
+});
+
+test("отображает статусы на русском", async ({ page }) => {
+    await setup(page);
+
+    for (const [type, id, label] of [
+        ["Обычный", 101, "Ожидает исполнителя"],
+        ["Обычный", 202, "В работе"],
+        ["Обычный", 303, "Завершён"],
+        ["Обычный", 404, "Ожидает оплаты"],
+        ["Экспресс", 901, "Завершён"],
+        ["Экспресс", 902, "Принят"],
+    ]) {
+        await expect(card(page, type, id))
+            .toContainText(label);
+    }
+});
+
+test("отображает роли пользователя в заказах", async ({ page }) => {
+    await setup(page);
+
+    await expect(card(page, "Обычный", 101))
+        .toContainText("Заказчик");
+
+    await expect(card(page, "Обычный", 303))
+        .toContainText("Исполнитель");
+
+    await expect(card(page, "Экспресс", 902))
+        .toContainText("Исполнитель");
+});
+
+test("отображает скрытие и открытые споры", async ({ page }) => {
+    await setup(page);
+
+    await expect(card(page, "Обычный", 202))
+        .toContainText("Удалён админом");
+
+    await expect(card(page, "Обычный", 202))
+        .toContainText("Спор открыт");
+
+    await expect(card(page, "Обычный", 303))
+        .toContainText("Скрыт пользователем");
+
+    await expect(card(page, "Обычный", 101))
+        .not.toContainText("Удалён админом");
+});
+
+test("ищет заказы по ID", async ({ page }) => {
+    await setup(page);
+
+    await page.getByRole("searchbox", {
+        name: "Поиск по ID заказа",
+    }).fill("202");
+
+    await expect(cards(page)).toHaveCount(1);
+
+    await expect(card(page, "Обычный", 202))
+        .toBeVisible();
+});
+
+test("очистка поиска восстанавливает список", async ({ page }) => {
+    await setup(page);
+
+    const search = page.getByRole("searchbox", {
+        name: "Поиск по ID заказа",
     });
+
+    await search.fill("902");
+
+    await expect(cards(page)).toHaveCount(1);
+
+    await search.fill("");
+
+    await expect(cards(page)).toHaveCount(6);
+});
+
+test("показывает отсутствие результатов поиска", async ({ page }) => {
+    await setup(page);
+
+    await page.getByRole("searchbox").fill("99999");
+
+    await expect(cards(page)).toHaveCount(0);
+
+    await expect(
+        page.getByText("Нет заказов", { exact: true })
+    ).toBeVisible();
+});
+
+test("фильтрует обычные и экспресс-заказы", async ({ page }) => {
+    await setup(page);
+
+    const filter = page.getByRole("combobox", {
+        name: "Тип заказа",
+    });
+
+    await filter.selectOption("regular");
+    await expect(cards(page)).toHaveCount(4);
+
+    await filter.selectOption("express");
+    await expect(cards(page)).toHaveCount(2);
+
+    await filter.selectOption("all");
+    await expect(cards(page)).toHaveCount(6);
+});
+
+test("фильтрует по статусу", async ({ page }) => {
+    await setup(page);
+
+    await page.getByRole("combobox", {
+        name: "Статус заказа",
+    }).selectOption("completed");
+
+    await expect(cards(page)).toHaveCount(2);
+
+    await expect(card(page, "Обычный", 303))
+        .toBeVisible();
+
+    await expect(card(page, "Экспресс", 901))
+        .toBeVisible();
+});
+
+test("совмещает фильтры и поиск", async ({ page }) => {
+    await setup(page);
+
+    await page.getByRole("combobox", {
+        name: "Тип заказа",
+    }).selectOption("express");
+
+    await page.getByRole("combobox", {
+        name: "Статус заказа",
+    }).selectOption("completed");
+
+    await expect(cards(page)).toHaveCount(1);
+
+    await page.getByRole("searchbox").fill("902");
+
+    await expect(cards(page)).toHaveCount(0);
+
+    await page.getByRole("searchbox").fill("901");
+
+    await expect(card(page, "Экспресс", 901))
+        .toBeVisible();
+});
+
+test("открывает обычный заказ", async ({ page }) => {
+    await setup(page);
+    await mockOrderDetailsNavigation(page, 202);
+
+    await card(page, "Обычный", 202).click();
+
+    await expect(page).toHaveURL(
+        "http://localhost:3001/orders/202"
+    );
+
+    await expect(page.getByRole("heading", {
+        name: "Детали заказа #202",
+    })).toBeVisible();
+});
+
+test("открывает экспресс-заказ", async ({ page }) => {
+    await setup(page);
+    await mockExpressOrderDetailsNavigation(page, 902);
+
+    await card(page, "Экспресс", 902).click();
+
+    await expect(page).toHaveURL(
+        "http://localhost:3001/express-orders/902"
+    );
+
+    await expect(page.getByRole("heading", {
+        name: "Детали экспресс-заказа #902",
+    })).toBeVisible();
+});
+
+test("открывает создание заказа пользователя", async ({ page }) => {
+    await setup(page);
+    await mockCreateOrderNavigation(page);
+
+    await page.getByRole("button", {
+        name: "Создать заказ",
+        exact: true,
+    }).click();
+
+    await expect(page).toHaveURL(
+        "http://localhost:3001/create-order/123"
+    );
+
+    await expect(
+        page.locator(".admin-create-page")
+    ).toBeVisible();
+});
+
+test("показывает пустую историю", async ({ page }) => {
+    await setup(page, {
+        body: {
+            user: USER,
+            orders: [],
+            expressOrders: [],
+        },
+    });
+
+    await expect(
+        page.getByText("Нет заказов", { exact: true })
+    ).toBeVisible();
+
+    await expect(cards(page)).toHaveCount(0);
+});
+
+test("отличает поврежденный ответ от пустой истории", async ({ page }) => {
+    await setup(page, {
+        body: { user: USER },
+    });
+
+    await expect(page.locator(".aua-page").getByRole("alert"))
+        .toHaveText("Не удалось загрузить заказы");
+
+    await expect(
+        page.getByText("Нет заказов", { exact: true })
+    ).toHaveCount(0);
+});
+
+test("отображает ошибку API", async ({ page }) => {
+    await setup(page, {
+        status: 500,
+        body: { message: "Test error" },
+    });
+
+    await expect(page.locator(".aua-page").getByRole("alert"))
+        .toHaveText("Не удалось загрузить заказы");
+});
+
+test("отображает состояние загрузки", async ({ page }) => {
+    await setup(page, { delay: 1500 });
+
+    await expect(page.locator(".aua-page").getByRole("status"))
+        .toHaveText("Загрузка...");
+
+    await expect(cards(page)).toHaveCount(6);
+});
+
+test("не теряет заказ с неизвестным статусом", async ({ page }) => {
+    await setup(page, {
+        body: {
+            user: USER,
+            orders: [{
+                id: 505,
+                creatorId: 123,
+                status: "custom_status",
+            }],
+            expressOrders: [],
+        },
+    });
+
+    await expect(card(page, "Обычный", 505))
+        .toContainText("custom_status");
+});
+
+test("история помещается на мобильном экране", async ({ page }) => {
+    await page.setViewportSize({
+        width: 390,
+        height: 844,
+    });
+
+    await setup(page);
+
+    await expect(cards(page)).toHaveCount(6);
+
+    const width = await page.evaluate(() => ({
+        actual: document.documentElement.scrollWidth,
+        viewport: window.innerWidth,
+    }));
+
+    expect(width.actual)
+        .toBeLessThanOrEqual(width.viewport + 1);
 });

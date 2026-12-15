@@ -1,0 +1,301 @@
+.admin-verification-page {
+    min-height: 0;
+    padding: 18px;
+    background: transparent;
+}
+
+.admin-verification-page *,
+.admin-verification-page *::before,
+.admin-verification-page *::after {
+    box-sizing: border-box;
+}
+
+.admin-verification-page .admin-identity-container,
+.admin-verification-page .admin-benefits-container {
+    width: 100%;
+    max-width: 1280px;
+    min-width: 0;
+}
+
+.admin-verification-page .admin-identity-header,
+.admin-verification-page .admin-benefits-header {
+    margin-bottom: 18px;
+    gap: 12px;
+}
+
+.admin-verification-page .admin-identity-header h1,
+.admin-verification-page .admin-benefits-header h1 {
+    margin: 0 0 6px;
+    font-size: 24px;
+    line-height: 1.3;
+    font-weight: 750;
+}
+
+.admin-verification-page .admin-identity-back {
+    display: inline-block;
+    margin-bottom: 10px;
+}
+
+.admin-verification-page .admin-identity-header p,
+.admin-verification-page .admin-benefits-header p {
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.admin-verification-page .admin-identity-summary,
+.admin-verification-page .admin-benefits-summary {
+    gap: 14px;
+    padding: 16px;
+    border-radius: 14px;
+    margin-bottom: 16px;
+}
+
+.admin-verification-page .admin-identity-counter,
+.admin-verification-page .admin-benefits-summary-value {
+    font-size: 32px;
+    min-width: 48px;
+    text-align: center;
+}
+
+.admin-verification-page .admin-identity-summary p,
+.admin-verification-page .admin-benefits-summary p {
+    font-size: 13px;
+    margin-top: 4px;
+}
+
+.admin-verification-page .admin-identity-list,
+.admin-verification-page .admin-benefits-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+}
+
+.admin-verification-page .admin-identity-card,
+.admin-verification-page .admin-benefits-card {
+    min-width: 0;
+    padding: 18px;
+    border-radius: 14px;
+    border: 1px solid #e2e8f0;
+    box-shadow: none;
+    overflow-wrap: anywhere;
+}
+
+.admin-verification-page .verification-selected {
+    border-color: #93c5fd;
+}
+
+.admin-verification-page .admin-identity-card h2,
+.admin-verification-page .admin-benefits-card h2 {
+    font-size: 18px;
+    margin: 10px 0;
+}
+
+.admin-verification-page .admin-benefits-card-top > div {
+    min-width: 0;
+}
+
+.admin-verification-page .admin-benefits-card-top p {
+    font-size: 13px;
+    margin: 4px 0;
+}
+
+.admin-verification-page .admin-identity-refresh,
+.admin-verification-page .admin-benefits-refresh,
+.admin-verification-page .admin-identity-open,
+.admin-verification-page .admin-benefits-open {
+    min-height: 44px;
+    padding: 10px 16px;
+    border-radius: 10px;
+    flex-shrink: 0;
+}
+
+.admin-verification-page .admin-identity-open,
+.admin-verification-page .admin-benefits-open {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+}
+
+.admin-verification-page .admin-identity-details,
+.admin-verification-page .admin-benefits-details {
+    padding-top: 18px;
+    margin-top: 18px;
+}
+
+.admin-verification-page .admin-identity-details h3,
+.admin-verification-page .admin-benefits-details h3 {
+    font-size: 16px;
+}
+
+.admin-verification-page .admin-identity-document {
+    border-radius: 11px;
+}
+
+.admin-verification-page .admin-benefits-documents {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+}
+
+.admin-verification-page .admin-benefits-documents button {
+    min-height: 46px;
+    text-align: left;
+    color: #1d4ed8;
+    font-weight: 600;
+}
+
+.admin-verification-page .admin-identity-form input,
+.admin-verification-page .admin-identity-form textarea,
+.admin-verification-page .admin-benefits-label input,
+.admin-verification-page .admin-benefits-label textarea {
+    font-size: 16px;
+    min-width: 0;
+}
+
+.admin-verification-page .admin-identity-actions,
+.admin-verification-page .admin-benefits-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.admin-verification-page .admin-identity-actions button,
+.admin-verification-page .admin-benefits-actions button {
+    min-height: 46px;
+    width: 100%;
+}
+
+.admin-verification-page .admin-identity-reject,
+.admin-verification-page .admin-benefits-reject {
+    color: #b91c1c;
+    background: #fff;
+    border: 1px solid #fecaca;
+}
+
+.admin-verification-page button:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+.admin-verification-page button:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 3px;
+}
+
+.verification-management {
+    margin-top: 28px;
+}
+
+.verification-management > h2 {
+    margin: 0 0 16px;
+    font-size: 20px;
+    color: #172033;
+}
+
+@media (max-width: 640px) {
+    .admin-verification-page {
+        padding: 10px;
+    }
+
+    .admin-verification-page .admin-identity-header h1,
+    .admin-verification-page .admin-benefits-header h1 {
+        font-size: 22px;
+    }
+
+    .admin-verification-page .admin-identity-card,
+    .admin-verification-page .admin-benefits-card {
+        padding: 14px;
+    }
+
+    .admin-verification-page .admin-identity-actions,
+    .admin-verification-page .admin-benefits-actions {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .admin-verification-page .admin-identity-summary,
+    .admin-verification-page .admin-benefits-summary {
+        padding: 14px;
+    }
+}
+
+.verification-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 20px 0;
+}
+
+.verification-pagination button {
+    min-height: 44px;
+    padding: 8px 18px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    background: white;
+    color: #1d4ed8;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.verification-document-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.verification-image-preview {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: flex;
+    flex-direction: column;
+    background: #111827;
+    color: white;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.verification-image-preview header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px;
+    background: #1e293b;
+}
+
+.verification-image-preview header button {
+    min-height: 44px;
+    padding: 10px;
+    border: 1px solid #64748b;
+    border-radius: 9px;
+    background: transparent;
+    color: white;
+    cursor: pointer;
+}
+
+.verification-image-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 12px;
+    text-align: center;
+}
+
+.verification-image-body img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 0 auto;
+    border-radius: 4px;
+}
+
+@media (max-width: 640px) {
+    .verification-document-actions {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .admin-verification-page .admin-identity-document {
+        flex-wrap: wrap;
+    }
+}

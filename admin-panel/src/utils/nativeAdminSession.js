@@ -66,7 +66,7 @@ export function getNativeAccessToken() {
 }
 
 async function removeStoredToken() {
-    const { keys } =
+    const { value: keys } =
         await SecureStoragePlugin.keys();
 
     if (!keys.includes(STORAGE_KEY)) return;
@@ -84,7 +84,7 @@ async function removeStoredToken() {
 }
 
 async function readRefreshToken() {
-    const { keys } =
+    const { value: keys } =
         await SecureStoragePlugin.keys();
 
     if (!keys.includes(STORAGE_KEY)) {

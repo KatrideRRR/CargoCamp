@@ -887,6 +887,37 @@ async function finalizeAccountDeletion({
                 transaction,
             });
 
+            const [task] = await sequelize.query(`
+                SELECT
+                    CAST(id AS CHAR) AS id,
+                    CAST(version AS CHAR) AS version
+                FROM admin_tasks
+                WHERE active_resource_key = :activeKey
+                FOR UPDATE
+            `, {
+                replacements: {
+                    activeKey:
+                        `account_deletion:account_deletion_request:${id}`,
+                },
+                type: QueryTypes.SELECT,
+                transaction,
+            });
+
+            if (task) {
+                const {
+                    mutateAdminTask,
+                } = require("./adminTaskService");
+
+                await mutateAdminTask({
+                    taskId: task.id,
+                    expectedVersion: task.version,
+                    adminId: Number(adminId),
+                    action: "complete",
+                    resolution: "Аккаунт успешно удалён",
+                    transaction,
+                });
+            }
+
             return {
                 requestId: id,
                 userId,

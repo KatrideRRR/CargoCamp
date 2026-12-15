@@ -44,6 +44,7 @@ async function createTestServer({
 
     const notifications = [];
     const writes = [];
+    const tasks = new Map();
 
     const User = {
         async findByPk(id) {
@@ -96,6 +97,8 @@ async function createTestServer({
                 role: "admin",
             };
 
+            req.adminSession = { id: "1" };
+
             return next();
         }
 
@@ -145,11 +148,23 @@ async function createTestServer({
         Service: {},
         sequelize: {
             async transaction(callback) {
-                return callback({
-                    LOCK: {
-                        UPDATE: "UPDATE",
-                    },
-                });
+                const snapshot = structuredClone(tasks);
+
+                try {
+                    return await callback({
+                        LOCK: {
+                            UPDATE: "UPDATE",
+                        },
+                    });
+                } catch (error) {
+                    tasks.clear();
+
+                    for (const [id, task] of snapshot) {
+                        tasks.set(id, task);
+                    }
+
+                    throw error;
+                }
             },
         },
     };
@@ -187,6 +202,36 @@ async function createTestServer({
 
             "../services/vehicleVerificationService":
             vehicleService,
+
+            "../services/adminResourceTaskWorkflow": {
+                async claimResourceTask(input) {
+                    assert.equal(input.taskType, "vehicle");
+                    assert.equal(input.resourceType, "user_vehicle");
+                    assert.equal(input.sessionId, "1");
+                    assert.ok(input.transaction);
+
+                    const task = {
+                        id: input.resourceId,
+                        owner_admin_id: input.adminId,
+                        status: "in_progress",
+                    };
+
+                    tasks.set(task.id, task);
+                    return task;
+                },
+
+                async completeResourceTask(input) {
+                    assert.ok(input.transaction);
+                    assert.equal(
+                        input.task.owner_admin_id,
+                        input.adminId
+                    );
+
+                    input.task.status = "completed";
+
+                    return input.task;
+                },
+            },
 
             "../services/notificationService": {
                 notifyUser,
@@ -323,6 +368,7 @@ async function createTestServer({
 
         notifications,
         writes,
+        tasks,
 
         async close() {
             await new Promise((resolve, reject) => {
@@ -730,5 +776,42 @@ test("HTTP: устаревший снимок автомобиля запрещ�
             api.getUser(101).vehicleVerificationStatus,
             "pending"
         );
+    });
+});
+
+test("HTTP: vehicle decision completes administrative task", async () => {
+    await withServer(async api => {
+        const response = await api.request(
+            "PUT",
+            VERIFY,
+            { status: "verified" }
+        );
+
+        assert.equal(response.status, 200);
+        assert.equal(
+            api.tasks.get("101").status,
+            "completed"
+        );
+
+        assert.equal(
+            api.tasks.get("101").owner_admin_id,
+            1
+        );
+    });
+});
+
+test("HTTP: failed vehicle save rolls back administrative task", async () => {
+    await withServer(async api => {
+        const response = await api.request(
+            "PUT",
+            VERIFY,
+            { status: "verified" }
+        );
+
+        assert.equal(response.status, 500);
+        assert.equal(api.tasks.size, 0);
+        assert.equal(api.notifications.length, 0);
+    }, {
+        saveFails: true,
     });
 });

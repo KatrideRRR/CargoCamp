@@ -141,22 +141,55 @@ async function openUsers(page, options = {}) {
 
     const state = await setupMocks(page, options);
 
+
+    await page.route(
+        "**/api/admin/users/61/profile-summary",
+        async route => {
+            if (route.request().method() !== "GET") {
+                return route.fallback();
+            }
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    success: true,
+                    completedOrders: 0,
+                    totalOrders: 0,
+                    reviewsCount: 0,
+                },
+            });
+        }
+    );
+
     await page.goto("/users");
 
+    const rows = page.locator(".up-user-row");
+
+    await expect(rows).toHaveCount(1);
+    await rows.first().click();
+
     await expect(
-        page.locator(".users-table tbody tr")
-    ).toHaveCount(1);
+        page.locator(".up-detail-panel .up-profile")
+    ).toBeVisible();
+
+    await page.getByRole("navigation", {
+        name: "Разделы профиля",
+    }).getByRole("button", {
+        name: "Управление",
+        exact: true,
+    }).click();
 
     return state;
 }
 
-// Колонка ПЭП — шестая колонка таблицы.
+// ПЭП находится во вкладке управления профилем.
 function pepCell(page) {
-    return page
-        .locator(".users-table tbody tr")
-        .first()
-        .locator("td")
-        .nth(5);
+    return page.locator(".up-detail-panel .up-card").filter({
+        has: page.getByRole("heading", {
+            name: "Электронная подпись",
+            exact: true,
+        }),
+    });
 }
 
 function revokeButton(page) {

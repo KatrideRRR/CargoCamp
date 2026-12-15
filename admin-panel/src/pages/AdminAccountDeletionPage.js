@@ -1,11 +1,13 @@
 import React, {
     useCallback,
     useEffect,
+    useRef,
     useState,
 } from "react";
 
 import { Link } from "react-router-dom";
 import api from "../utils/axiosInstance";
+import useAdminQueueRefresh from "../utils/useAdminQueueRefresh";
 import "../styles/AdminAccountDeletionPage.css";
 
 const BASE = "/admin/account-deletion";
@@ -68,11 +70,32 @@ export default function AdminAccountDeletionPage() {
     const [rejectOpen, setRejectOpen] = useState(false);
     const [reason, setReason] = useState("");
 
-    const loadRequests = useCallback(async () => {
-        setLoading(true);
+    const requestId = useRef(0);
+    const loadingRef = useRef(false);
+    const controllerRef = useRef(null);
+
+    const loadRequests = useCallback(async (
+        background = false
+    ) => {
+        background = background === true;
+
+        if (background && loadingRef.current) {
+            return;
+        }
+
+        const current = ++requestId.current;
+
+        controllerRef.current?.abort();
+
+        const controller = new AbortController();
+        controllerRef.current = controller;
+        loadingRef.current = true;
+
+        if (!background) setLoading(true);
 
         try {
             const { data } = await api.get(BASE, {
+                signal: controller.signal,
                 params: {
                     ...(filter ? { status: filter } : {}),
                     limit: PAGE_SIZE,
@@ -80,18 +103,121 @@ export default function AdminAccountDeletionPage() {
                 },
             });
 
-            setRequests(data.requests || []);
+            if (
+                controller.signal.aborted ||
+                current !== requestId.current
+            ) {
+                return;
+            }
+
+            if (!Array.isArray(data.requests)) {
+                throw new Error("Invalid requests response");
+            }
+
+            setRequests(data.requests);
             setSummary(data.summary || {});
+        } catch (error) {
+            if (
+                current === requestId.current &&
+                !controller.signal.aborted &&
+                !background
+            ) {
+                throw error;
+            }
         } finally {
-            setLoading(false);
+            if (current === requestId.current) {
+                loadingRef.current = false;
+                controllerRef.current = null;
+                setLoading(false);
+            }
         }
     }, [filter, offset]);
 
     useEffect(() => {
+        const tracker = requestId;
+        const loadingTracker = loadingRef;
+        const controllerTracker = controllerRef;
+
+        let active = true;
+
         loadRequests().catch(error => {
-            setError(errorMessage(error));
+            if (active) {
+                setError(errorMessage(error));
+            }
         });
+
+        return () => {
+            active = false;
+            ++tracker.current;
+            controllerTracker.current?.abort();
+            controllerTracker.current = null;
+            loadingTracker.current = false;
+        };
     }, [loadRequests]);
+
+    useAdminQueueRefresh(
+        loadRequests,
+        busy || selected !== null
+    );
+
+    useEffect(() => {
+        const id = new URLSearchParams(
+            window.location.search
+        ).get("applicationId");
+
+        if (
+            !id ||
+            !/^[1-9]\d{0,19}$/.test(id) ||
+            (id.length === 20 && id > "18446744073709551615")
+        ) {
+            return;
+        }
+
+        let active = true;
+        const controller = new AbortController();
+
+        async function openApplication() {
+            try {
+                const { data } = await api.get(
+                    `${BASE}/${id}/inspection`,
+                    {
+                        signal: controller.signal,
+                    }
+                );
+
+                if (!active) return;
+
+                const request = data.inspection?.request;
+
+                if (!request) {
+                    throw new Error("Invalid inspection");
+                }
+
+                setSelected({
+                    id: String(request.id),
+                    user_id: request.userId,
+                    status: request.status,
+                });
+
+                setInspection(data.inspection);
+
+            } catch (error) {
+                if (active && !controller.signal.aborted) {
+                    setError(
+                        error.response?.data?.message ||
+                        "Не удалось открыть заявление"
+                    );
+                }
+            }
+        }
+
+        void openApplication();
+
+        return () => {
+            active = false;
+            controller.abort();
+        };
+    }, []);
 
     async function readInspection(id) {
         const { data } = await api.get(

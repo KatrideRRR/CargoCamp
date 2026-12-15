@@ -2,6 +2,10 @@ import { getAdminAccessToken } from "../utils/adminSession";
 import React, { useRef, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
+import {
+    FiArrowLeft, FiUserPlus, FiUser,
+    FiPhone, FiLock, FiEye, FiEyeOff,
+} from "react-icons/fi";
 import "../styles/CreateUserPage.css";
 
 const apiUrl = process.env.REACT_APP_API_URL;
@@ -10,6 +14,7 @@ function CreateUserPage() {
     const [username, setUsername] = useState("");
     const [phone, setPhone] = useState("");
     const [password, setPassword] = useState("");
+    const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const submittingRef = useRef(false);
@@ -63,61 +68,149 @@ function CreateUserPage() {
     };
 
     return (
-        <div className="create-user-page">
-            <div className="create-user-card">
-                <h2>Создать нового пользователя</h2>
+        <main className="create-user-page">
 
-                {error && <p className="error-message">{error}</p>}
+            <div className="cu-container">
+                <button
+                    className="cu-back"
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => navigate("/users")}
+                >
+                    <FiArrowLeft />
+                    К пользователям
+                </button>
 
-                <form onSubmit={handleSubmit} className="create-user-form">
-                    <div className="form-group">
-                        <label htmlFor="username">Имя</label>
-                        <input
-                            type="text"
-                            id="username"
-                            value={username}
-                            onChange={(e) => setUsername(e.target.value)}
-                            placeholder="Введите имя"
-                            required
-                        />
+                <h1 className="cu-title">
+                    Новый пользователь
+                </h1>
+
+                <section className="create-user-card">
+                    <div className="cu-intro">
+                        <span className="cu-icon">
+                            <FiUserPlus aria-hidden="true" />
+                        </span>
+
+                        <h2>Создание аккаунта</h2>
                     </div>
 
-                    <div className="form-group">
-                        <label htmlFor="phone">Номер телефона</label>
-                        <input
-                            type="text"
-                            id="phone"
-                            value={phone}
-                            onChange={(e) => setPhone(e.target.value)}
-                            placeholder="+7XXXXXXXXXX"
-                            required
-                        />
-                    </div>
+                    {error && (
+                        <p role="alert" className="error-message">
+                            {error}
+                        </p>
+                    )}
 
-                    <div className="form-group">
-                        <label htmlFor="password">Пароль</label>
-                        <input
-                            type="password"
-                            id="password"
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            placeholder="Введите пароль"
-                            required
-                        />
-                    </div>
-
-                    <button
-                        type="submit"
-                        className="submit-button"
-                        disabled={submitting}
+                    <form
+                        onSubmit={handleSubmit}
+                        className="create-user-form"
                     >
-                        {submitting
-                            ? "Создаём..."
-                            : "Создать пользователя"}
-                    </button>
-                </form>
+                        <div className="form-group">
+                            <label htmlFor="username">Имя</label>
+
+                            <div className="cu-field">
+                                <FiUser aria-hidden="true" />
+
+                                <input
+                                    type="text"
+                                    id="username"
+                                    autoComplete="off"
+                                    value={username}
+                                    disabled={submitting}
+                                    onChange={e =>
+                                        setUsername(e.target.value)
+                                    }
+                                    placeholder="Введите имя"
+                                    required
+                                />
+                            </div>
+                        </div>
+
+                        <div className="form-group">
+                            <label htmlFor="phone">
+                                Номер телефона
+                            </label>
+
+                            <div className="cu-field">
+                                <FiPhone aria-hidden="true" />
+
+                                <input
+                                    type="tel"
+                                    id="phone"
+                                    inputMode="tel"
+                                    autoComplete="off"
+                                    value={phone}
+                                    disabled={submitting}
+                                    onChange={e =>
+                                        setPhone(e.target.value)
+                                    }
+                                    placeholder="+7XXXXXXXXXX"
+                                    required
+                                />
+                            </div>
+                        </div>
+
+                        <div className="form-group">
+                            <label htmlFor="password">
+                                Пароль
+                            </label>
+
+                            <div className="cu-field">
+                                <FiLock aria-hidden="true" />
+
+                                <input
+                                    type={showPassword
+                                        ? "text"
+                                        : "password"}
+                                    id="password"
+                                    autoComplete="new-password"
+                                    value={password}
+                                    disabled={submitting}
+                                    onChange={e =>
+                                        setPassword(e.target.value)
+                                    }
+                                    placeholder="Введите пароль"
+                                    required
+                                />
+
+                                <button
+                                    type="button"
+                                    className="cu-password-toggle"
+                                    aria-label={showPassword
+                                        ? "Скрыть пароль"
+                                        : "Показать пароль"}
+                                    onClick={() =>
+                                        setShowPassword(value => !value)
+                                    }
+                                >
+                                    {showPassword
+                                        ? <FiEyeOff />
+                                        : <FiEye />}
+                                </button>
+                            </div>
+                        </div>
+
+                        <button
+                            type="submit"
+                            className="submit-button"
+                            disabled={submitting}
+                        >
+                            {submitting
+                                ? "Создаём..."
+                                : "Создать пользователя"}
+                        </button>
+
+                        <button
+                            type="button"
+                            className="cu-cancel"
+                            disabled={submitting}
+                            onClick={() => navigate("/users")}
+                        >
+                            Отмена
+                        </button>
+                    </form>
+                </section>
             </div>
-        </div>
+        </main>
     );
 }
 

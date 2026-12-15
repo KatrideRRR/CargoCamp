@@ -1,7 +1,19 @@
 import { getAdminAccessToken } from "../utils/adminSession";
 import React, { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import axios from "axios";
+import AdminOrderDetailsNav from "../components/AdminOrderDetailsNav";
+import AdminOrderLogs from "../components/AdminOrderLogs";
+import {
+    OrderDataCard,
+    OrderDataField,
+    OrderOverview,
+    OrderParticipants,
+    OrderRoute,
+    orderDate,
+    orderValue,
+} from "../components/AdminOrderData";
+
 import "../styles/AdminExpressOrderDetailsPage.css";
 import DisputeEvidenceGallery from "../components/DisputeEvidenceGallery";
 
@@ -9,10 +21,10 @@ const apiUrl = process.env.REACT_APP_API_URL;
 
 function AdminExpressOrderDetailsPage() {
     const { id } = useParams();
-    const navigate = useNavigate();
     const token = getAdminAccessToken();
 
     const [order, setOrder] = useState(null);
+    const [activeTab, setActiveTab] = useState("data");
     const [logs, setLogs] = useState([]);
     const [loading, setLoading] = useState(true);
     const [logsLoading, setLogsLoading] = useState(false);
@@ -154,12 +166,6 @@ function AdminExpressOrderDetailsPage() {
     const getTypeLabel = (type) => {
         if (type === "taxi") return "Такси";
         if (type === "courier") return "Курьер";
-        return type || "—";
-    };
-
-    const getPaymentLabel = (type) => {
-        if (type === "cash") return "Наличные";
-        if (type === "guarantee") return "Гарантия";
         return type || "—";
     };
 
@@ -326,7 +332,7 @@ function AdminExpressOrderDetailsPage() {
 
     if (loading) {
         return (
-            <div className="express-details-container">
+            <div className="express-details-container aod-page">
                 <h2>Детали экспресс-заказа</h2>
                 <p className="page-message">Загрузка...</p>
             </div>
@@ -335,7 +341,7 @@ function AdminExpressOrderDetailsPage() {
 
     if (error) {
         return (
-            <div className="express-details-container">
+            <div className="express-details-container aod-page">
                 <h2>Детали экспресс-заказа</h2>
                 <p className="page-message error">{error}</p>
             </div>
@@ -344,7 +350,7 @@ function AdminExpressOrderDetailsPage() {
 
     if (!order) {
         return (
-            <div className="express-details-container">
+            <div className="express-details-container aod-page">
                 <h2>Детали экспресс-заказа</h2>
                 <p className="page-message">Заказ не найден</p>
             </div>
@@ -356,201 +362,154 @@ function AdminExpressOrderDetailsPage() {
         order.executorId == null;
 
     return (
-        <div className="express-details-container">
+        <div className="express-details-container aod-page">
+
+            <AdminOrderDetailsNav
+                activeTab={activeTab}
+                onChange={setActiveTab}
+                express
+            />
+
             <h2>Детали экспресс-заказа #{order.id}</h2>
 
-            <div className="express-card">
-                <div className="express-card-header">
-                    <h3>Основная информация</h3>
+            <div
+                className="ad-data-layout aod-panel"
+                hidden={activeTab !== "data"}
+            >
+                <OrderOverview
+                    title={getTypeLabel(order.type)}
+                    status={order.status}
+                    statusClass={getStatusClass(order.status)}
+                    price={orderValue(order.totalPrice, " ₽")}
+                    payment={order.paymentType}
+                    createdAt={order.created_at || order.createdAt}
+                >
+                    {order.adminDeleted && (
+                        <span className="ad-hidden-status">
+                            Удалён админом
+                        </span>
+                    )}
 
-                    <div className="express-card-actions">
-                        <button
-                            className="back-button"
-                            onClick={() => navigate("/orders")}
-                        >
-                            Назад
-                        </button>
-
-                        {order.adminDeleted || order.creatorHidden ? (
-                            <button
-                                className="restore-button"
-                                onClick={restoreOrder}
-                                disabled={orderActionLoading}
-                            >
-                                {orderActionLoading
-                                    ? "Восстанавливаем..."
-                                    : "Восстановить"}
-                            </button>
-                        ) : canHideOrder ? (
-                            <button
-                                className="delete-button"
-                                onClick={deleteOrder}
-                                disabled={orderActionLoading}
-                            >
-                                {orderActionLoading
-                                    ? "Скрываем..."
-                                    : "Скрыть заказ"}
-                            </button>
-                        ) : null}
-                    </div>
-                </div>
-
-                <div className="express-info-grid">
-                    <div className="info-item">
-                        <span className="info-label">Тип</span>
-                        <span className="info-value">{getTypeLabel(order.type)}</span>
-                    </div>
-
-                    <div className="info-item">
-                        <span className="info-label">Статус</span>
-                        <span className="info-value">
-                            <span className={getStatusClass(order.status)}>
-                                {order.status || "—"}
+                    {!order.adminDeleted &&
+                        order.creatorHidden && (
+                            <span className="ad-hidden-status">
+                                Скрыт пользователем
                             </span>
-                        </span>
-                    </div>
+                        )}
+                </OrderOverview>
 
-                    <div className="info-item">
-                        <span className="info-label">Дата создания</span>
-                        <span className="info-value">
-{order.created_at || order.createdAt
-    ? new Date(
-        order.created_at || order.createdAt
-    ).toLocaleString("ru-RU")
-    : "—"}
-                        </span>
-                    </div>
+                <OrderParticipants order={order} />
 
-                    <div className="info-item">
-                        <span className="info-label">Заказчик ID</span>
-                        <span className="info-value">{order.creatorId || "—"}</span>
-                    </div>
+                <OrderDataCard title="Маршрут">
+                    <OrderRoute
+                        from={order.fromAddress}
+                        to={order.toAddress}
+                    />
 
-                    <div className="info-item">
-                        <span className="info-label">Исполнитель ID</span>
-                        <span className="info-value">{order.executorId || "—"}</span>
-                    </div>
+                    <OrderDataField label="Расстояние">
+                        {orderValue(order.distanceKm, " км")}
+                    </OrderDataField>
 
-                    <div className="info-item">
-                        <span className="info-label">Подкатегория</span>
-                        <span className="info-value">{order.subcategory || "—"}</span>
-                    </div>
+                    <OrderDataField label="Оценка времени">
+                        {orderValue(order.estimatedTimeMin, " мин")}
+                    </OrderDataField>
+                </OrderDataCard>
 
-                    <div className="info-item">
-                        <span className="info-label">Цена</span>
-                        <span className="info-value">
-                            {order.totalPrice !== null && order.totalPrice !== undefined
-                                ? `${order.totalPrice} ₽`
+                <OrderDataCard title="Финансы">
+                    <OrderDataField label="Итоговая стоимость">
+                        {orderValue(order.totalPrice, " ₽")}
+                    </OrderDataField>
+
+                    <OrderDataField label="Базовая цена">
+                        {orderValue(order.basePrice, " ₽")}
+                    </OrderDataField>
+
+                    <OrderDataField label="Цена за км">
+                        {orderValue(order.pricePerKm, " ₽")}
+                    </OrderDataField>
+
+                    <OrderDataField label="Статус сделки">
+                        {order.dealStatus || "—"}
+                    </OrderDataField>
+                </OrderDataCard>
+
+                <OrderDataCard title="Параметры заказа">
+                    <OrderDataField label="Подкатегория">
+                        {order.subcategory || "—"}
+                    </OrderDataField>
+
+                    <OrderDataField label="Описание" full>
+                        {order.description || "—"}
+                    </OrderDataField>
+                </OrderDataCard>
+
+                <OrderDataCard title="Время выполнения">
+                    <OrderDataField label="Прибыл в А">
+                        {orderDate(order.arrivedAt)}
+                    </OrderDataField>
+
+                    <OrderDataField label="Начал выполнение">
+                        {orderDate(order.startedAt)}
+                    </OrderDataField>
+
+                    <OrderDataField label="Завершён">
+                        {orderDate(order.completedAt)}
+                    </OrderDataField>
+                </OrderDataCard>
+
+                <OrderDataCard title="Дополнительные данные">
+                    <details className="ad-details">
+                        <summary>Координаты маршрута</summary>
+
+                        <OrderDataField label="Координаты точки A">
+                            {order.fromLat != null &&
+                             order.fromLng != null
+                                ? `${order.fromLat}, ${order.fromLng}`
                                 : "—"}
-                        </span>
-                    </div>
+                        </OrderDataField>
 
-                    <div className="info-item">
-                        <span className="info-label">Тип оплаты</span>
-                        <span className="info-value">{getPaymentLabel(order.paymentType)}</span>
-                    </div>
-
-                    <div className="info-item">
-                        <span className="info-label">Статус сделки</span>
-                        <span className="info-value">{order.dealStatus || "—"}</span>
-                    </div>
-
-                    <div className="info-item">
-                        <span className="info-label">Базовая цена</span>
-                        <span className="info-value">
-                            {order.basePrice !== null && order.basePrice !== undefined
-                                ? `${order.basePrice} ₽`
+                        <OrderDataField label="Координаты точки B">
+                            {order.toLat != null &&
+                             order.toLng != null
+                                ? `${order.toLat}, ${order.toLng}`
                                 : "—"}
-                        </span>
-                    </div>
+                        </OrderDataField>
+                    </details>
+                </OrderDataCard>
 
-                    <div className="info-item">
-                        <span className="info-label">Цена за км</span>
-                        <span className="info-value">
-                            {order.pricePerKm !== null && order.pricePerKm !== undefined
-                                ? `${order.pricePerKm} ₽`
-                                : "—"}
-                        </span>
-                    </div>
-
-                    <div className="info-item">
-                        <span className="info-label">Расстояние</span>
-                        <span className="info-value">
-                            {order.distanceKm !== null && order.distanceKm !== undefined
-                                ? `${order.distanceKm} км`
-                                : "—"}
-                        </span>
-                    </div>
-
-                    <div className="info-item">
-                        <span className="info-label">Оценка времени</span>
-                        <span className="info-value">
-                            {order.estimatedTimeMin !== null && order.estimatedTimeMin !== undefined
-                                ? `${order.estimatedTimeMin} мин`
-                                : "—"}
-                        </span>
-                    </div>
-
-                    <div className="info-item info-item-full">
-                        <span className="info-label">Маршрут</span>
-                        <div className="route-box">
-                            <div className="route-point">
-                                <span className="route-point-label">A</span>
-                                <span className="route-point-text">{order.fromAddress || "—"}</span>
-                            </div>
-
-                            <div className="route-arrow">→</div>
-
-                            <div className="route-point">
-                                <span className="route-point-label">B</span>
-                                <span className="route-point-text">{order.toAddress || "—"}</span>
-                            </div>
+                {(order.adminDeleted ||
+                    order.creatorHidden ||
+                    canHideOrder) && (
+                    <OrderDataCard title="Управление заказом">
+                        <div className="ad-actions">
+                            {order.adminDeleted ||
+                            order.creatorHidden ? (
+                                <button
+                                    className="restore-button"
+                                    onClick={restoreOrder}
+                                    disabled={orderActionLoading}
+                                >
+                                    {orderActionLoading
+                                        ? "Восстанавливаем..."
+                                        : "Восстановить"}
+                                </button>
+                            ) : canHideOrder ? (
+                                <button
+                                    className="delete-button"
+                                    onClick={deleteOrder}
+                                    disabled={orderActionLoading}
+                                >
+                                    {orderActionLoading
+                                        ? "Скрываем..."
+                                        : "Скрыть заказ"}
+                                </button>
+                            ) : null}
                         </div>
-                    </div>
-
-                    <div className="info-item info-item-full">
-                        <span className="info-label">Координаты точки A</span>
-                        <span className="info-value">
-                            {order.fromLat && order.fromLng ? `${order.fromLat}, ${order.fromLng}` : "—"}
-                        </span>
-                    </div>
-
-                    <div className="info-item info-item-full">
-                        <span className="info-label">Координаты точки B</span>
-                        <span className="info-value">
-                            {order.toLat && order.toLng ? `${order.toLat}, ${order.toLng}` : "—"}
-                        </span>
-                    </div>
-
-                    <div className="info-item info-item-full">
-                        <span className="info-label">Описание</span>
-                        <span className="info-value">{order.description || "—"}</span>
-                    </div>
-
-                    <div className="info-item">
-                        <span className="info-label">Прибыл в A</span>
-                        <span className="info-value">
-                            {order.arrivedAt ? new Date(order.arrivedAt).toLocaleString() : "—"}
-                        </span>
-                    </div>
-
-                    <div className="info-item">
-                        <span className="info-label">Начал выполнение</span>
-                        <span className="info-value">
-                            {order.startedAt ? new Date(order.startedAt).toLocaleString() : "—"}
-                        </span>
-                    </div>
-
-                    <div className="info-item">
-                        <span className="info-label">Завершён</span>
-                        <span className="info-value">
-                            {order.completedAt ? new Date(order.completedAt).toLocaleString() : "—"}
-                        </span>
-                    </div>
-                </div>
+                    </OrderDataCard>
+                )}
             </div>
 
-            <div className="express-card">
+            <div className="express-card aod-panel" hidden={activeTab !== "disputes"}>
                 <h3>Споры и проблемы</h3>
 
                 {disputesLoading && (
@@ -689,51 +648,13 @@ function AdminExpressOrderDetailsPage() {
                     ))}
             </div>
 
-            <div className="express-card">
-                <h3>История действий</h3>
-
-                {logsLoading && <p className="page-message">Загрузка логов...</p>}
-                {logsError && <p className="page-message error">{logsError}</p>}
-
-                {!logsLoading && !logsError && logs.length === 0 && (
-                    <p className="page-message">Логов пока нет</p>
-                )}
-
-                {!logsLoading && !logsError && logs.length > 0 && (
-                    <ul className="logs-list">
-                        {logs.map((l) => (
-                            <li key={l.id} className={`log-item ${l.severity || ""}`}>
-                                <div className="log-top">
-                                    <span className="log-time">
-                                        {l.ts ? new Date(l.ts).toLocaleString() : ""}
-                                    </span>
-
-                                    <span className="log-type">
-                                        <strong>{l.actionType}</strong>
-                                    </span>
-
-                                    <span className="log-actor">
-                                        {l.actorRole}
-                                        {l.actorUserId ? ` #${l.actorUserId}` : ""}
-                                    </span>
-
-                                    <span className={`log-status ${l.success ? "ok" : "fail"}`}>
-                                        {l.success ? "OK" : "FAIL"}
-                                    </span>
-                                </div>
-
-                                {l.reason && <div className="log-reason">Причина: {l.reason}</div>}
-
-                                {l.meta && (
-                                    <details className="log-meta">
-                                        <summary>meta</summary>
-                                        <pre>{JSON.stringify(l.meta, null, 2)}</pre>
-                                    </details>
-                                )}
-                            </li>
-                        ))}
-                    </ul>
-                )}
+            <div className="express-card aod-panel" hidden={activeTab !== "logs"}>
+                <AdminOrderLogs
+                    order={order}
+                    logs={logs}
+                    loading={logsLoading}
+                    error={logsError}
+                />
             </div>
         </div>
     );

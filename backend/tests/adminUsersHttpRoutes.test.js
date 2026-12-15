@@ -88,6 +88,147 @@ async function createTestServer({
         user.accountDeletionState = "active";
     }
 
+    // Artificial profile activity fixtures.
+    const Op = {
+        or: Symbol("or"),
+        in: Symbol("in"),
+    };
+
+    const regularOrders = [
+        { id: 101, creatorId: 3, executorId: 4, status: "completed" },
+        { id: 102, creatorId: 4, executorId: 3, status: "completed" },
+        { id: 103, creatorId: 3, executorId: 3, status: "completed" },
+        { id: 104, creatorId: 3, executorId: null, status: "pending" },
+        { id: 105, creatorId: 3, executorId: 4, status: "cancelled" },
+        { id: 106, creatorId: 4, executorId: 5, status: "completed" },
+        { id: 107, creatorId: 3, executorId: 4, status: "completed", adminDeleted: true },
+    ];
+
+    const expressOrders = [
+        { id: 101, creatorId: 3, executorId: 4, status: "completed" },
+        { id: 202, creatorId: 4, executorId: 3, status: "completed" },
+        { id: 203, creatorId: 3, executorId: 4, status: "cancelled" },
+        { id: 204, creatorId: 4, executorId: 3, status: "in_progress" },
+        { id: 205, creatorId: 4, executorId: 5, status: "completed" },
+    ];
+
+    const reviews = [
+        {
+            id: 1,
+            orderId: 101,
+            orderType: "regular",
+            fromUserId: 4,
+            toUserId: 3,
+            rating: 5,
+            text: "Отличная работа",
+            createdAt: "2026-01-02T10:00:00Z",
+        },
+        {
+            id: 2,
+            orderId: 102,
+            orderType: "regular",
+            fromUserId: 5,
+            toUserId: 3,
+            rating: 4,
+            text: null,
+            createdAt: "2026-01-01T10:00:00Z",
+        },
+        {
+            id: 3,
+            orderId: 106,
+            orderType: "regular",
+            fromUserId: 3,
+            toUserId: 4,
+            rating: 1,
+            text: "Чужой отзыв",
+            createdAt: "2026-01-03T10:00:00Z",
+        },
+    ];
+
+    function matches(row, where = {}) {
+        return Reflect.ownKeys(where).every(key => {
+            const value = where[key];
+
+            if (key === Op.or) {
+                return value.some(condition =>
+                    matches(row, condition)
+                );
+            }
+
+            if (
+                value &&
+                typeof value === "object" &&
+                Object.hasOwn(value, Op.in)
+            ) {
+                return value[Op.in].includes(row[key]);
+            }
+
+            return row[key] === value;
+        });
+    }
+
+    function mockActivityModel(rows) {
+        return {
+            async count({ where }) {
+                return rows.filter(row =>
+                    matches(row, where)
+                ).length;
+            },
+
+            async findAll(options = {}) {
+                const {
+                    where,
+                    attributes,
+                    order = [],
+                    limit,
+                    raw,
+                } = options;
+
+                let result = rows
+                    .filter(row => matches(row, where))
+                    .map(row => ({ ...row }));
+
+                result.sort((a, b) => {
+                    for (const [field, direction] of order) {
+                        if (a[field] === b[field]) continue;
+
+                        const sign =
+                            a[field] > b[field] ? 1 : -1;
+
+                        return direction === "DESC"
+                            ? -sign
+                            : sign;
+                    }
+
+                    return 0;
+                });
+
+                if (Number.isInteger(limit)) {
+                    result = result.slice(0, limit);
+                }
+
+                if (Array.isArray(attributes)) {
+                    result = result.map(row =>
+                        Object.fromEntries(
+                            attributes.map(key =>
+                                [key, row[key]]
+                            )
+                        )
+                    );
+                }
+
+                if (raw) return result;
+
+                return result.map(row => ({
+                    ...row,
+                    toJSON() {
+                        return { ...row };
+                    },
+                }));
+            },
+        };
+    }
+
     const writes = [];
     const failingIds = new Set(
         failingSaveIds.map(Number)
@@ -250,7 +391,7 @@ async function createTestServer({
             }),
 
             sequelize: {
-                Op: {},
+                Op,
             },
 
             "../services/notificationService": {
@@ -262,8 +403,9 @@ async function createTestServer({
             "../models": {
                 User,
                 Message: {},
-                Order: {},
-                ExpressOrder: {},
+                Order: mockActivityModel(regularOrders),
+                ExpressOrder: mockActivityModel(expressOrders),
+                OrderReview: mockActivityModel(reviews),
                 Category: {},
                 Subcategory: {},
                 Dispute: {},
@@ -997,5 +1139,185 @@ test("HTTP admin: concurrent role change prevents stale update", async () => {
         beforeUpdate(user) {
             user.role = "banned";
         },
+    });
+});
+
+
+const PROFILE = "/api/admin/users/3/profile-summary";
+const REVIEWS = "/api/admin/users/3/reviews";
+const ORDERS = "/api/admin/users/3/orders";
+
+test("HTTP admin profile: correct counters", async () => {
+    await withServer(async api => {
+        const response = await api.request("GET", PROFILE);
+
+        assert.equal(response.status, 200);
+
+        assert.deepEqual(response.body, {
+            success: true,
+            completedOrders: 6,
+            totalOrders: 10,
+            completedRegular: 4,
+            completedExpress: 2,
+            regularTotal: 6,
+            expressTotal: 4,
+            reviewsCount: 2,
+        });
+
+        assert.equal(api.writes.length, 0);
+    });
+});
+
+test("HTTP admin profile: empty activity returns zero", async () => {
+    await withServer(async api => {
+        const response = await api.request(
+            "GET",
+            "/api/admin/users/6/profile-summary"
+        );
+
+        assert.equal(response.status, 200);
+        assert.equal(response.body.completedOrders, 0);
+        assert.equal(response.body.totalOrders, 0);
+        assert.equal(response.body.reviewsCount, 0);
+    });
+});
+
+test("HTTP admin reviews: returns received reviews only", async () => {
+    await withServer(async api => {
+        const response = await api.request("GET", REVIEWS);
+
+        assert.equal(response.status, 200);
+        assert.equal(response.body.success, true);
+
+        const reviews = response.body.reviews;
+
+        assert.equal(reviews.length, 2);
+        assert.deepEqual(reviews.map(row => row.id), [1, 2]);
+        assert.equal(reviews[0].rating, 5);
+        assert.equal(reviews[0].text, "Отличная работа");
+        assert.equal(reviews[1].rating, 4);
+        assert.equal(reviews[1].text, null);
+        assert.equal(reviews[0].fromUserId, 4);
+        assert.equal(reviews[0].orderType, "regular");
+
+        assert.equal(api.writes.length, 0);
+    });
+});
+
+test("HTTP admin reviews: empty list for user without reviews", async () => {
+    await withServer(async api => {
+        const response = await api.request(
+            "GET",
+            "/api/admin/users/6/reviews"
+        );
+
+        assert.equal(response.status, 200);
+        assert.deepEqual(response.body.reviews, []);
+    });
+});
+
+test("HTTP admin orders: both order types and participant roles", async () => {
+    await withServer(async api => {
+        const response = await api.request("GET", ORDERS);
+
+        assert.equal(response.status, 200);
+        assert.equal(response.body.orders.length, 6);
+        assert.equal(response.body.expressOrders.length, 4);
+
+        assert.deepEqual(
+            response.body.orders.map(row => row.id).sort((a,b) => a-b),
+            [101, 102, 103, 104, 105, 107]
+        );
+
+        assert.deepEqual(
+            response.body.expressOrders.map(row => row.id).sort((a,b) => a-b),
+            [101, 202, 203, 204]
+        );
+
+        // Same numeric ID in different tables is not a duplicate.
+        assert.ok(response.body.orders.some(row => row.id === 101));
+        assert.ok(response.body.expressOrders.some(row => row.id === 101));
+
+        // Hidden orders remain visible to administrators.
+        assert.ok(response.body.orders.some(
+            row => row.id === 107 && row.adminDeleted
+        ));
+
+        // Unfinished and cancelled orders remain in full history.
+        assert.ok(response.body.orders.some(
+            row => row.status === "pending"
+        ));
+
+        assert.ok(response.body.expressOrders.some(
+            row => row.status === "cancelled"
+        ));
+
+        assert.equal(api.writes.length, 0);
+    });
+});
+
+test("HTTP admin activity: anonymous requests are rejected", async () => {
+    await withServer(async api => {
+        for (const endpoint of [PROFILE, REVIEWS, ORDERS]) {
+            const response = await api.request(
+                "GET",
+                endpoint,
+                undefined,
+                null
+            );
+
+            assert.equal(response.status, 401);
+        }
+    });
+});
+
+test("HTTP admin activity: regular users are rejected", async () => {
+    await withServer(async api => {
+        for (const endpoint of [PROFILE, REVIEWS, ORDERS]) {
+            const response = await api.request(
+                "GET",
+                endpoint,
+                undefined,
+                "user-3"
+            );
+
+            assert.equal(response.status, 403);
+        }
+    });
+});
+
+test("HTTP admin activity: invalid user IDs are rejected", async () => {
+    await withServer(async api => {
+        for (const id of ["0", "-1", "abc", "1.5"]) {
+            for (const endpoint of [
+                "profile-summary",
+                "reviews",
+                "orders",
+            ]) {
+                const response = await api.request(
+                    "GET",
+                    `/api/admin/users/${id}/${endpoint}`
+                );
+
+                assert.equal(response.status, 400);
+            }
+        }
+    });
+});
+
+test("HTTP admin activity: unknown user returns 404", async () => {
+    await withServer(async api => {
+        for (const endpoint of [
+            "profile-summary",
+            "reviews",
+            "orders",
+        ]) {
+            const response = await api.request(
+                "GET",
+                `/api/admin/users/999/${endpoint}`
+            );
+
+            assert.equal(response.status, 404);
+        }
     });
 });

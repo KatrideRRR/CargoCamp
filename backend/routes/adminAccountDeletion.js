@@ -140,7 +140,8 @@ router.post("/:id/process", async (req, res) => {
                     SELECT
                         CAST(id AS CHAR) AS id,
                         user_id,
-                        status
+                        status,
+                        processing_admin_id
                     FROM account_deletion_requests
                     WHERE id = :id
                     FOR UPDATE
@@ -157,14 +158,9 @@ router.post("/:id/process", async (req, res) => {
                     };
                 }
 
-                if (request.status === "processing") {
-                    return {
-                        code: 200,
-                        alreadyProcessing: true,
-                    };
-                }
-
-                if (request.status !== "requested") {
+                if (!["requested", "processing"].includes(
+                    request.status
+                )) {
                     return {
                         code: 409,
                         message: "Заявление уже рассмотрено",
@@ -180,6 +176,35 @@ router.post("/:id/process", async (req, res) => {
                     return {
                         code: 409,
                         message: "Обработка недоступна",
+                    };
+                }
+
+                const {
+                    claimResourceTask,
+                    completeResourceTask,
+                } = require(
+                    "../services/adminResourceTaskWorkflow"
+                );
+
+                const task = await claimResourceTask({
+                    taskType: "account_deletion",
+                    resourceType: "account_deletion_request",
+                    resourceId: id,
+                    title: "Рассмотреть заявление на удаление аккаунта",
+                    adminId: req.user.id,
+                    sessionId: String(req.adminSession.id),
+                    legacyOwnerId:
+                        request.processing_admin_id ?? null,
+                    transaction,
+                });
+
+                if (
+                    request.status === "processing" &&
+                    request.processing_admin_id != null
+                ) {
+                    return {
+                        code: 200,
+                        alreadyProcessing: true,
                     };
                 }
 
@@ -233,6 +258,14 @@ router.post("/:id/process", async (req, res) => {
         });
 
     } catch (error) {
+        if ([400, 401, 403, 404, 409].includes(error.status)) {
+            return res.status(error.status).json({
+                success: false,
+                code: error.code,
+                message: error.message,
+            });
+        }
+
         console.error(
             "Admin account deletion processing:",
             error.name
@@ -302,6 +335,65 @@ router.post("/:id/execute", async (req, res) => {
             "../services/accountDeletionExecutionService"
         );
 
+        // Require ownership before irreversible execution.
+        await sequelize.transaction(async transaction => {
+            const [request] = await sequelize.query(`
+                SELECT status, processing_admin_id
+                FROM account_deletion_requests
+                WHERE id = :id
+                FOR UPDATE
+            `, {
+                replacements: { id: req.params.id },
+                type: QueryTypes.SELECT,
+                transaction,
+            });
+
+            if (!request) {
+                throw Object.assign(
+                    new Error("Заявление не найдено"),
+                    { status: 404 }
+                );
+            }
+
+            if (request.status === "completed") {
+                return;
+            }
+
+            if (request.status !== "processing") {
+                throw Object.assign(
+                    new Error("Сначала возьмите заявление в обработку"),
+                    { status: 409 }
+                );
+            }
+
+            if (
+                String(request.processing_admin_id) !==
+                String(req.user.id)
+            ) {
+                throw Object.assign(
+                    new Error("Заявление закреплено за другим администратором"),
+                    { status: 403 }
+                );
+            }
+
+            const {
+                claimResourceTask,
+            } = require(
+                "../services/adminResourceTaskWorkflow"
+            );
+
+            await claimResourceTask({
+                taskType: "account_deletion",
+                resourceType: "account_deletion_request",
+                resourceId: req.params.id,
+                title: "Рассмотреть заявление на удаление аккаунта",
+                adminId: req.user.id,
+                sessionId: String(req.adminSession.id),
+                legacyOwnerId: request.processing_admin_id,
+                transaction,
+            });
+        });
+
         const result = await executeAccountDeletion({
             requestId: req.params.id,
             adminId: req.user.id,
@@ -338,7 +430,7 @@ router.post("/:id/execute", async (req, res) => {
             },
         });
     } catch (error) {
-        const status = [400, 404, 409].includes(
+        const status = [400, 401, 403, 404, 409].includes(
             error.status
         ) ? error.status : 500;
 
@@ -405,7 +497,7 @@ router.post("/:id/reject", async (req, res) => {
                 );
 
                 const [request] = await sequelize.query(`
-                    SELECT status
+                    SELECT status, processing_admin_id
                     FROM account_deletion_requests
                     WHERE id = :id
                       AND user_id = :userId
@@ -440,6 +532,25 @@ router.post("/:id/reject", async (req, res) => {
                 )) {
                     return { code: 409 };
                 }
+
+                const {
+                    claimResourceTask,
+                    completeResourceTask,
+                } = require(
+                    "../services/adminResourceTaskWorkflow"
+                );
+
+                const task = await claimResourceTask({
+                    taskType: "account_deletion",
+                    resourceType: "account_deletion_request",
+                    resourceId: id,
+                    title: "Рассмотреть заявление на удаление аккаунта",
+                    adminId: req.user.id,
+                    sessionId: String(req.adminSession.id),
+                    legacyOwnerId:
+                        request.processing_admin_id ?? null,
+                    transaction,
+                });
 
                 await sequelize.query(`
                     UPDATE account_deletion_requests
@@ -476,6 +587,14 @@ router.post("/:id/reject", async (req, res) => {
                     transaction,
                 });
 
+                await completeResourceTask({
+                    task,
+                    adminId: req.user.id,
+                    sessionId: String(req.adminSession.id),
+                    resolution: reason,
+                    transaction,
+                });
+
                 return {
                     code: 200,
                     alreadyRejected: false,
@@ -498,6 +617,14 @@ router.post("/:id/reject", async (req, res) => {
             alreadyRejected: result.alreadyRejected,
         });
     } catch (error) {
+        if ([400, 401, 403, 404, 409].includes(error.status)) {
+            return res.status(error.status).json({
+                success: false,
+                code: error.code,
+                message: error.message,
+            });
+        }
+
         console.error(
             "Account deletion rejection failed:",
             error.name

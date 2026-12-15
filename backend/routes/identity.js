@@ -24,6 +24,10 @@ const {
     deletePrivateDocument,
 } = require("../services/privateDocumentStorage");
 
+const {
+    sendAdminNotification,
+} = require("../services/adminNotificationService");
+
 const router = express.Router();
 
 const {
@@ -419,6 +423,20 @@ router.post(
                                 transaction,
                             }
                         );
+
+                        const notification = await sendAdminNotification({
+                            topic: "verification",
+                            title: "Новая заявка на проверку личности",
+                            message: `Пользователь №${userId}. Заявка №${verification.id}.`,
+                            buttonUrl: "/identity",
+                            eventKey: `verification:identity:${verification.id}`,
+                            severity: "info",
+                            transaction,
+                        });
+
+                        if (!notification.success) {
+                            throw new Error("VERIFICATION_NOTIFICATION_FAILED");
+                        }
 
                         return {
                             id: verification.id,

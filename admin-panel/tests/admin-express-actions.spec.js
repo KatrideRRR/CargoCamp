@@ -305,6 +305,11 @@ test.describe("Экспресс-заказы — действия и споры"
             evidence: true,
             evidenceStatus: 500,
         });
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Споры", exact: true,
+        }).click();
 
         await expect(
             page.getByRole("alert", {
@@ -337,6 +342,11 @@ test.describe("Экспресс-заказы — действия и споры"
             evidence: true,
             evidenceStatus: 500,
         });
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Споры", exact: true,
+        }).click();
 
         await expect(
             page.getByText(
@@ -553,6 +563,11 @@ test.describe("Экспресс-заказы — действия и споры"
 
     test("без споров показывает пустой список", async ({ page }) => {
         await openPage(page);
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Споры", exact: true,
+        }).click();
 
         await expect(
             page.getByText(
@@ -565,6 +580,11 @@ test.describe("Экспресс-заказы — действия и споры"
         await openPage(page, {
             disputes: [DISPUTE],
         });
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Споры", exact: true,
+        }).click();
 
         const dispute = page.locator(
             ".admin-dispute-box"
@@ -593,6 +613,11 @@ test.describe("Экспресс-заказы — действия и споры"
         await openPage(page, {
             disputesStatus: 500,
         });
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Споры", exact: true,
+        }).click();
 
         await expect(
             page.locator(".page-message.error")
@@ -620,6 +645,11 @@ test.describe("Экспресс-заказы — действия и споры"
             ],
             evidence: true,
         });
+        await page.getByRole("navigation", {
+            name: "Разделы заказа",
+        }).getByRole("button", {
+            name: "Споры", exact: true,
+        }).click();
 
         await expect.poll(
             () => state.evidenceRequests.length

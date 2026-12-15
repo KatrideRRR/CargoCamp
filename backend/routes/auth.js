@@ -1776,6 +1776,10 @@ router.post("/vehicle/me", authenticateToken, async (req, res) => {
 
         void sendAdminNotification({
             topic: "vehicles",
+            taskResource: {
+                kind: "user_vehicle",
+                id: String(userId),
+            },
 
             title: "🚗 Автомобиль отправлен на проверку",
 
@@ -1920,6 +1924,18 @@ router.post("/vehicle/photo", authenticateToken, (req, res, next) => {vehiclePho
             currentUser.vehicleVerificationNote = null;
         }
     );
+
+        void sendAdminNotification({
+            topic: "vehicles",
+            taskResource: {
+                kind: "user_vehicle",
+                id: String(userId),
+            },
+            title: "Фото автомобиля отправлено на проверку",
+            message: `Пользователь №${updatedUser.id}. Загружена новая фотография автомобиля.`,
+            buttonText: "Открыть пользователей",
+            buttonUrl: adminUsersUrl(),
+        });
 
         return res.json({
             success: true,

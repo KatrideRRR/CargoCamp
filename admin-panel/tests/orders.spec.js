@@ -161,7 +161,7 @@ async function openOrdersPage(page, options = {}) {
 }
 
 function regularRows(page) {
-    return page.locator(".orders-table tbody tr");
+    return page.locator(".ao-list .ao-order");
 }
 
 test.describe("OrdersPage", () => {
@@ -179,7 +179,7 @@ test.describe("OrdersPage", () => {
         })).toHaveClass(/active/);
 
         await expect(page.getByRole("button", {
-            name: "Экспресс",
+            name: "Экспресс", exact: true,
         })).toBeVisible();
 
         await expect(page.getByPlaceholder("Поиск по ID обычного заказа")).toBeVisible();
@@ -228,21 +228,27 @@ test.describe("OrdersPage", () => {
     test("по умолчанию показывает обычные заказы", async ({ page }) => {
         await openOrdersPage(page);
 
-        await expect(page.locator(".orders-table")).toBeVisible();
+        await expect(page.locator(".ao-list")).toBeVisible();
         await expect(regularRows(page)).toHaveCount(3);
 
         await expect(regularRows(page).nth(0)).toContainText("101");
-        await expect(regularRows(page).nth(0)).toContainText("pending");
-        await expect(regularRows(page).nth(0)).toContainText("Видимый");
-        await expect(regularRows(page).nth(0)).toContainText("Нет спора");
+        await expect(regularRows(page).nth(0)).toContainText("Ожидает исполнителя");
+        await expect(
+            regularRows(page).nth(0)
+                .locator(".admin-order-visibility-badge")
+        ).toHaveCount(0);
+        await expect(
+            regularRows(page).nth(0)
+                .locator(".admin-dispute-badge")
+        ).toHaveCount(0);
 
         await expect(regularRows(page).nth(1)).toContainText("202");
-        await expect(regularRows(page).nth(1)).toContainText("active");
+        await expect(regularRows(page).nth(1)).toContainText("В работе");
         await expect(regularRows(page).nth(1)).toContainText("Удалён админом");
         await expect(regularRows(page).nth(1)).toContainText("Спор открыт");
 
         await expect(regularRows(page).nth(2)).toContainText("303");
-        await expect(regularRows(page).nth(2)).toContainText("completed");
+        await expect(regularRows(page).nth(2)).toContainText("Завершён");
         await expect(regularRows(page).nth(2)).toContainText("Скрыт пользователем");
     });
 
@@ -257,11 +263,11 @@ test.describe("OrdersPage", () => {
     test("ставит правильные классы видимости и споров", async ({ page }) => {
         await openOrdersPage(page);
 
-        await expect(regularRows(page).nth(0).locator(".admin-order-visibility-badge")).toHaveClass(/visible/);
+        await expect(regularRows(page).nth(0).locator(".admin-order-visibility-badge")).toHaveCount(0);
         await expect(regularRows(page).nth(1).locator(".admin-order-visibility-badge")).toHaveClass(/admin-deleted/);
         await expect(regularRows(page).nth(2).locator(".admin-order-visibility-badge")).toHaveClass(/creator-hidden/);
 
-        await expect(regularRows(page).nth(0).locator(".admin-dispute-badge")).toHaveClass(/none/);
+        await expect(regularRows(page).nth(0).locator(".admin-dispute-badge")).toHaveCount(0);
         await expect(regularRows(page).nth(1).locator(".admin-dispute-badge")).toHaveClass(/open/);
         await expect(regularRows(page).nth(2).locator(".admin-dispute-badge")).toHaveClass(/in_review/);
     });
@@ -276,7 +282,7 @@ test.describe("OrdersPage", () => {
 
         await page.getByPlaceholder("Поиск по ID обычного заказа").fill("999");
 
-        await expect(page.locator(".orders-table")).not.toBeVisible();
+        await expect(page.locator(".ao-list")).not.toBeVisible();
         await expect(page.getByText("Нет заказов.")).toBeVisible();
     });
 
@@ -285,9 +291,7 @@ test.describe("OrdersPage", () => {
 
         await mockOrderDetailsNavigation(page, 101);
 
-        await regularRows(page).first().getByRole("button", {
-            name: "Подробнее",
-        }).click();
+        await regularRows(page).first().click();
 
         await expect(page).toHaveURL(/\/orders\/101/);
 
@@ -302,11 +306,11 @@ test.describe("OrdersPage", () => {
         await openOrdersPage(page);
 
         await page.getByRole("button", {
-            name: "Экспресс",
+            name: "Экспресс", exact: true,
         }).click();
 
         await expect(page.getByRole("button", {
-            name: "Экспресс",
+            name: "Экспресс", exact: true,
         })).toHaveClass(/active/);
 
         await expect(page.getByPlaceholder("Поиск по ID экспресс-заказа")).toBeVisible();
@@ -318,22 +322,22 @@ test.describe("OrdersPage", () => {
         await expect(regularRows(page).nth(0)).toContainText("Симферополь, улица Пушкина, 1");
         await expect(regularRows(page).nth(0)).toContainText("Симферополь, проспект Кирова, 10");
         await expect(regularRows(page).nth(0)).toContainText("700 ₽");
-        await expect(regularRows(page).nth(0)).toContainText("created");
-        await expect(regularRows(page).nth(0)).toContainText("10");
-        await expect(regularRows(page).nth(0)).toContainText("—");
+        await expect(regularRows(page).nth(0)).toContainText("Создан");
+
+
 
         await expect(regularRows(page).nth(1)).toContainText("902");
         await expect(regularRows(page).nth(1)).toContainText("Курьер");
         await expect(regularRows(page).nth(1)).toContainText("1200 ₽");
-        await expect(regularRows(page).nth(1)).toContainText("accepted");
-        await expect(regularRows(page).nth(1)).toContainText("22");
+        await expect(regularRows(page).nth(1)).toContainText("Принят");
+
     });
 
     test("ставит правильные классы статусов express-заказов", async ({ page }) => {
         await openOrdersPage(page);
 
         await page.getByRole("button", {
-            name: "Экспресс",
+            name: "Экспресс", exact: true,
         }).click();
 
         await expect(regularRows(page).nth(0).locator(".status-badge")).toHaveClass(/pending/);
@@ -344,7 +348,7 @@ test.describe("OrdersPage", () => {
         await openOrdersPage(page);
 
         await page.getByRole("button", {
-            name: "Экспресс",
+            name: "Экспресс", exact: true,
         }).click();
 
         await page.getByPlaceholder("Поиск по ID экспресс-заказа").fill("902");
@@ -360,12 +364,10 @@ test.describe("OrdersPage", () => {
         await mockExpressOrderDetailsNavigation(page, 901);
 
         await page.getByRole("button", {
-            name: "Экспресс",
+            name: "Экспресс", exact: true,
         }).click();
 
-        await regularRows(page).first().getByRole("button", {
-            name: "Подробнее",
-        }).click();
+        await regularRows(page).first().click();
 
         await expect(page).toHaveURL(
             /\/express-orders\/901/
@@ -383,7 +385,7 @@ test.describe("OrdersPage", () => {
             regularBody: [],
         });
 
-        await expect(page.locator(".orders-table")).not.toBeVisible();
+        await expect(page.locator(".ao-list")).not.toBeVisible();
         await expect(page.getByText("Нет заказов.")).toBeVisible();
     });
 
@@ -393,10 +395,10 @@ test.describe("OrdersPage", () => {
         });
 
         await page.getByRole("button", {
-            name: "Экспресс",
+            name: "Экспресс", exact: true,
         }).click();
 
-        await expect(page.locator(".orders-table")).not.toBeVisible();
+        await expect(page.locator(".ao-list")).not.toBeVisible();
         await expect(page.getByText("Нет заказов.")).toBeVisible();
     });
 
@@ -409,7 +411,7 @@ test.describe("OrdersPage", () => {
         await expect(page.getByText("Нет заказов.")).toBeVisible();
 
         await page.getByRole("button", {
-            name: "Экспресс",
+            name: "Экспресс", exact: true,
         }).click();
 
         await expect(page.getByText("Нет заказов.")).toBeVisible();
@@ -476,7 +478,7 @@ test.describe("OrdersPage", () => {
         });
 
         await page.getByRole("button", {
-            name: "Экспресс",
+            name: "Экспресс", exact: true,
         }).click();
 
         const row = regularRows(page).first();
@@ -484,7 +486,182 @@ test.describe("OrdersPage", () => {
         await expect(row).toContainText("999");
         await expect(row).toContainText("delivery");
         await expect(row).toContainText("—");
-        await expect(row).toContainText("in_progress");
+        await expect(row).toContainText("Выполняется");
         await expect(row.locator(".status-badge")).toHaveClass(/active/);
+    });
+
+    test("фильтрует обычные заказы по статусу", async ({ page }) => {
+        await openOrdersPage(page);
+
+        const filter = page.getByRole("combobox", {
+            name: "Фильтр заказов",
+        });
+
+        await filter.selectOption("active");
+
+        await expect(regularRows(page)).toHaveCount(1);
+
+        await expect(
+            page.getByRole("button", {
+                name: "Открыть заказ №202",
+                exact: true,
+            })
+        ).toBeVisible();
+
+        await expect(
+            page.getByText("Найдено: 1", {
+                exact: true,
+            })
+        ).toBeVisible();
+
+        await filter.selectOption("all");
+
+        await expect(regularRows(page)).toHaveCount(3);
+    });
+
+    test("фильтрует заказы с открытыми спорами", async ({ page }) => {
+        await openOrdersPage(page);
+
+        await page.getByRole("combobox", {
+            name: "Фильтр заказов",
+        }).selectOption("disputes");
+
+        await expect(regularRows(page)).toHaveCount(2);
+
+        await expect(
+            page.getByRole("button", {
+                name: "Открыть заказ №101",
+                exact: true,
+            })
+        ).toHaveCount(0);
+
+        await expect(
+            page.getByRole("button", {
+                name: "Открыть заказ №202",
+                exact: true,
+            })
+        ).toBeVisible();
+
+        await expect(
+            page.getByRole("button", {
+                name: "Открыть заказ №303",
+                exact: true,
+            })
+        ).toBeVisible();
+    });
+
+    test("сбрасывает фильтр при смене типа заказов", async ({ page }) => {
+        await openOrdersPage(page);
+
+        const filter = page.getByRole("combobox", {
+            name: "Фильтр заказов",
+        });
+
+        await filter.selectOption("disputes");
+
+        await page.getByRole("button", {
+            name: "Экспресс", exact: true,
+        }).click();
+
+        await expect(filter).toHaveValue("all");
+        await expect(regularRows(page)).toHaveCount(2);
+
+        await expect(
+            filter.locator('option[value="disputes"]')
+        ).toHaveCount(0);
+
+        await filter.selectOption("accepted");
+
+        await expect(regularRows(page)).toHaveCount(1);
+
+        await expect(
+            page.getByRole("button", {
+                name: "Открыть экспресс-заказ №902",
+                exact: true,
+            })
+        ).toBeVisible();
+    });
+
+    test("открывает экспресс-заказы по прямой ссылке", async ({ page }) => {
+        await setAdminAuth(page);
+        await setupMocks(page);
+
+        await page.goto(`${FRONT_URL}/orders?type=express`);
+
+        await expect(
+            page.getByRole("button", {
+                name: "Экспресс", exact: true,
+            })
+        ).toHaveAttribute("aria-pressed", "true");
+
+        await expect(regularRows(page)).toHaveCount(2);
+    });
+
+    test("возвращается из деталей в список экспресс-заказов", async ({ page }) => {
+        await openOrdersPage(page);
+
+        await mockExpressOrderDetailsNavigation(page, 901);
+
+        await page.getByRole("button", {
+            name: "Экспресс", exact: true,
+        }).click();
+
+        await page.getByRole("button", {
+            name: "Открыть экспресс-заказ №901",
+            exact: true,
+        }).click();
+
+        await expect(page).toHaveURL(`${FRONT_URL}/express-orders/901`);
+
+        await page.getByRole("button", {
+            name: "К заказам",
+            exact: true,
+        }).click();
+
+        await expect(page).toHaveURL(`${FRONT_URL}/orders?type=express`);
+
+        await expect(
+            page.getByRole("button", {
+                name: "Экспресс", exact: true,
+            })
+        ).toHaveAttribute("aria-pressed", "true");
+
+        await expect(regularRows(page)).toHaveCount(2);
+    });
+
+    test("список заказов помещается на мобильном экране", async ({ page }) => {
+        await page.setViewportSize({
+            width: 390,
+            height: 844,
+        });
+
+        await openOrdersPage(page);
+
+        await expect(regularRows(page)).toHaveCount(3);
+
+        async function expectNoOverflow() {
+            const dimensions = await page.evaluate(() => ({
+                viewport: window.innerWidth,
+                document: document.documentElement.scrollWidth,
+                list: document.querySelector(".ao-list").scrollWidth,
+                listWidth: document.querySelector(".ao-list").clientWidth,
+            }));
+
+            expect(dimensions.document)
+                .toBeLessThanOrEqual(dimensions.viewport + 1);
+
+            expect(dimensions.list)
+                .toBeLessThanOrEqual(dimensions.listWidth + 1);
+        }
+
+        await expectNoOverflow();
+
+        await page.getByRole("button", {
+            name: "Экспресс", exact: true,
+        }).click();
+
+        await expect(regularRows(page)).toHaveCount(2);
+
+        await expectNoOverflow();
     });
 });

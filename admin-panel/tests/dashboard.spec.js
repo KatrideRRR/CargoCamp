@@ -19,33 +19,39 @@ async function openDashboard(page) {
     await page.goto(`${FRONT_URL}${DASHBOARD_PATH}`);
     await page.waitForLoadState("domcontentloaded");
 
-    if (page.url().includes("/login")) {
-        await page.screenshot({
-            path: "dashboard-redirected-to-login.png",
-            fullPage: true,
-        });
-
-        throw new Error("Dashboard редиректит на /login. Проверь PrivateRoute.");
-    }
-
-    if (!(await page.locator(".dashboard-page").count())) {
-        await page.screenshot({
-            path: "dashboard-wrong-route.png",
-            fullPage: true,
-        });
-
-        throw new Error(
-            `Dashboard не найден. Текущий URL: ${page.url()}. Проверь DASHBOARD_PATH в тесте.`
-        );
-    }
+    await expect(page).toHaveURL(`${FRONT_URL}${DASHBOARD_PATH}`);
 
     await expect(page.locator(".dashboard-page")).toBeVisible({
         timeout: 15000,
     });
+
+    await expect(page.locator(".cc-admin-shell")).toBeVisible();
+
 }
 
 
 test.beforeEach(async ({ page }) => {
+    await page.route(
+        "**/api/admin/tasks/summary",
+        async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify({
+                    success: true,
+                    summary: {
+                        mine: 3,
+                        available: 5,
+                        participating: 1,
+                        assigned: 7,
+                        completed: 12,
+                    },
+                }),
+            });
+        }
+    );
+
+
     await page.route(
         "**/api/admin/account-deletion?limit=1",
         async route => {
@@ -85,8 +91,29 @@ test.describe("Dashboard", () => {
 
             await openDashboard(page);
 
+            const menuButton = page.getByRole("button", {
+                name: "Открыть меню",
+            });
+
+            await expect(menuButton).toBeVisible();
+            await expect(menuButton).toHaveAttribute(
+                "aria-expanded", "false"
+            );
+
             await expect(
-                page.locator(".dashboard-nav")
+                page.getByRole("navigation", {
+                    name: "Основное меню",
+                })
+            ).toBeHidden();
+
+            await menuButton.click();
+
+            await expect(menuButton).toHaveAttribute(
+                "aria-expanded", "true"
+            );
+
+            await expect(
+                page.getByRole("navigation", { name: "Основное меню" })
             ).toBeVisible();
 
             const links = [
@@ -99,7 +126,7 @@ test.describe("Dashboard", () => {
 
             for (const name of links) {
                 await expect(
-                    page.getByRole("link", { name })
+                    page.getByRole("navigation", { name: "Основное меню" }).getByRole("link", { name })
                 ).toBeVisible();
             }
 
@@ -126,7 +153,7 @@ test.describe("Dashboard", () => {
                 }
             );
 
-            await page.getByRole("link", {
+            await page.getByRole("navigation", { name: "Основное меню" }).getByRole("link", {
                 name: "Проверка льгот",
             }).click();
 
@@ -143,25 +170,33 @@ test.describe("Dashboard", () => {
     test("отображает панель администратора", async ({ page }) => {
         await openDashboard(page);
 
-        await expect(page.locator(".dashboard-container")).toBeVisible();
+        const dashboard = page.locator(".dashboard-page");
 
-        await expect(page.getByRole("heading", {
-            name: "Панель администратора",
-        })).toBeVisible();
+        await expect(dashboard).toBeVisible();
 
-        await expect(page.locator(".dashboard-title")).toHaveText(
-            "Панель администратора"
-        );
+        await expect(
+            dashboard.getByRole("heading", { name: "Мои задачи", exact: true })
+        ).toBeVisible();
+
+        await expect(
+            dashboard.getByText("Требуют внимания", { exact: true })
+        ).toBeVisible();
+
+        await expect(
+            page.locator(".cc-admin-header")
+                .getByRole("link", { name: /Уведомления/ })
+        ).toBeVisible();
+
     });
 
     test("показывает новые административные разделы", async ({ page }) => {
         await openDashboard(page);
 
-        const identityLink = page.getByRole("link", {
+        const identityLink = page.getByRole("navigation", { name: "Основное меню" }).getByRole("link", {
             name: "Проверка личности",
         });
 
-        const benefitsLink = page.getByRole("link", {
+        const benefitsLink = page.getByRole("navigation", { name: "Основное меню" }).getByRole("link", {
             name: "Проверка льгот",
         });
 
@@ -182,17 +217,17 @@ test.describe("Dashboard", () => {
     test("отображает основные ссылки навигации", async ({ page }) => {
         await openDashboard(page);
 
-        await expect(page.locator(".dashboard-nav")).toBeVisible();
+        await expect(page.getByRole("navigation", { name: "Основное меню" })).toBeVisible();
 
-        await expect(page.getByRole("link", {
+        await expect(page.getByRole("navigation", { name: "Основное меню" }).getByRole("link", {
             name: "Пользователи",
         })).toBeVisible();
 
-        await expect(page.getByRole("link", {
+        await expect(page.getByRole("navigation", { name: "Основное меню" }).getByRole("link", {
             name: "Заказы",
         })).toBeVisible();
 
-        await expect(page.getByRole("link", {
+        await expect(page.getByRole("navigation", { name: "Основное меню" }).getByRole("link", {
             name: "Поддержка",
         })).toBeVisible();
     });
@@ -200,15 +235,15 @@ test.describe("Dashboard", () => {
     test("ссылки имеют правильные href", async ({ page }) => {
         await openDashboard(page);
 
-        await expect(page.getByRole("link", {
+        await expect(page.getByRole("navigation", { name: "Основное меню" }).getByRole("link", {
             name: "Пользователи",
         })).toHaveAttribute("href", "/users");
 
-        await expect(page.getByRole("link", {
+        await expect(page.getByRole("navigation", { name: "Основное меню" }).getByRole("link", {
             name: "Заказы",
         })).toHaveAttribute("href", "/orders");
 
-        await expect(page.getByRole("link", {
+        await expect(page.getByRole("navigation", { name: "Основное меню" }).getByRole("link", {
             name: "Поддержка",
         })).toHaveAttribute("href", "/support");
     });
@@ -218,13 +253,13 @@ test.describe("Dashboard", () => {
 
         await mockUsersNavigation(page);
 
-        await page.getByRole("link", {
+        await page.getByRole("navigation", { name: "Основное меню" }).getByRole("link", {
             name: "Пользователи",
         }).click();
 
         await expect(page).toHaveURL(/\/users/);
         await expect(
-            page.locator(".users-container")
+            page.locator(".cc-admin-content").getByRole("heading", { name: /Пользователи/ })
         ).toBeVisible();
     });
 
@@ -233,13 +268,13 @@ test.describe("Dashboard", () => {
 
         await mockOrdersNavigation(page);
 
-        await page.getByRole("link", {
+        await page.getByRole("navigation", { name: "Основное меню" }).getByRole("link", {
             name: "Заказы",
         }).click();
 
         await expect(page).toHaveURL(/\/orders/);
         await expect(
-            page.locator(".orders-container")
+            page.locator(".cc-admin-content").getByRole("heading", { name: /Заказы/ })
         ).toBeVisible();
     });
 
@@ -275,7 +310,7 @@ test.describe("Dashboard", () => {
                 }
             );
 
-            await page.getByRole("link", {
+            await page.getByRole("navigation", { name: "Основное меню" }).getByRole("link", {
                 name: "Проверка личности",
             }).click();
 
@@ -311,7 +346,7 @@ test.describe("Dashboard", () => {
                 }
             );
 
-            await page.getByRole("link", {
+            await page.getByRole("navigation", { name: "Основное меню" }).getByRole("link", {
                 name: "Проверка льгот",
             }).click();
 
@@ -334,7 +369,7 @@ test.describe("Dashboard", () => {
 
         await mockSupportNavigation(page);
 
-        await page.getByRole("link", {
+        await page.getByRole("navigation", { name: "Основное меню" }).getByRole("link", {
             name: "Поддержка",
         }).click();
 
@@ -367,10 +402,11 @@ test("Dashboard: счётчик заявлений и переход к удал
 
     await openDashboard(page);
 
-    const link = page.getByRole("link", {
-        name: "Удаление аккаунтов (2)",
-        exact: true,
-    });
+    const link = page.locator(".dashboard-page")
+        .locator('a[href="/account-deletion"]');
+
+    await expect(link).toContainText("Удаление аккаунтов");
+    await expect(link).toContainText(/2/);
 
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute(
@@ -405,4 +441,69 @@ test.beforeEach(async ({ page }) => {
             },
         })
     );
+});
+
+
+test("Dashboard: desktop sidebar and single notification bell", async ({ page }) => {
+    await page.setViewportSize({
+        width: 1440,
+        height: 900,
+    });
+
+    await openDashboard(page);
+
+    const nav = page.getByRole("navigation", {
+        name: "Основное меню",
+    });
+
+    await expect(nav).toBeVisible();
+
+    await expect(
+        nav.getByRole("link", { name: "Главная", exact: true })
+    ).toHaveAttribute("aria-current", "page");
+
+    await expect(
+        page.getByRole("button", { name: "Выйти из аккаунта" })
+    ).toBeVisible();
+
+    await expect(
+        page.getByRole("link", { name: /Уведомления/ })
+    ).toHaveCount(1);
+
+    await expect(
+        page.getByRole("button", { name: "Открыть меню" })
+    ).toBeHidden();
+});
+
+test("Dashboard: mobile sidebar closes with Escape", async ({ page }) => {
+    await page.setViewportSize({
+        width: 390,
+        height: 844,
+    });
+
+    await openDashboard(page);
+
+    const menuButton = page.getByRole("button", {
+        name: "Открыть меню",
+    });
+
+    await menuButton.click();
+
+    await expect(menuButton).toHaveAttribute(
+        "aria-expanded", "true"
+    );
+
+    await page.keyboard.press("Escape");
+
+    await expect(menuButton).toHaveAttribute(
+        "aria-expanded", "false"
+    );
+
+    await expect(
+        page.getByRole("navigation", {
+            name: "Основное меню",
+        })
+    ).toBeHidden();
+
+    await expect(menuButton).toBeFocused();
 });

@@ -1,9 +1,13 @@
 import { getAdminAccessToken } from "../utils/adminSession";
 import React, { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import axios from "axios";
 import "../styles/UserOrdersPage.css";
-import OrderServiceDetails from "../components/OrderServiceDetails";
+import {
+    FiSearch, FiChevronRight, FiAlertCircle,
+    FiClipboard, FiTruck,
+} from "react-icons/fi";
+import "../styles/AdminOrdersList.css";
 
 const apiUrl = process.env.REACT_APP_API_URL;
 
@@ -11,7 +15,12 @@ function OrdersPage() {
     const [regularOrders, setRegularOrders] = useState([]);
     const [expressOrders, setExpressOrders] = useState([]);
     const [searchQuery, setSearchQuery] = useState("");
-    const [activeTab, setActiveTab] = useState("regular");
+    const [searchParams, setSearchParams] = useSearchParams();
+
+    const activeTab = searchParams.get("type") === "express"
+        ? "express"
+        : "regular";
+    const [statusFilter, setStatusFilter] = useState("all");
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
@@ -129,6 +138,8 @@ function OrdersPage() {
                 return "status-badge active";
             case "arrived_at_A":
                 return "status-badge active";
+            case "waiting_at_A":
+            case "picked_up":
             case "in_progress":
                 return "status-badge active";
             default:
@@ -160,34 +171,94 @@ function OrdersPage() {
         );
     }
 
-    const currentOrders = activeTab === "regular" ? filteredRegularOrders : filteredExpressOrders;
+    const statusLabels = {
+        pending: "Ожидает исполнителя",
+        pending_payment: "Ожидает оплаты",
+        active: "В работе",
+        completed: "Завершён",
+        cancelled: "Отменён",
+        expired: "Истёк",
+        created: "Создан",
+        accepted: "Принят",
+        on_the_way_to_A: "Едет к заказчику",
+        arrived_at_A: "Прибыл",
+        waiting_at_A: "Ожидает",
+        picked_up: "Получен",
+        in_progress: "Выполняется",
+    };
+
+    const sourceOrders = activeTab === "regular"
+        ? filteredRegularOrders
+        : filteredExpressOrders;
+
+    const availableStatuses = [
+        ...new Set(sourceOrders.map(order => order.status))
+    ].filter(Boolean);
+
+    const currentOrders = sourceOrders.filter(order => {
+        if (statusFilter === "all") return true;
+        if (statusFilter === "disputes") return !!order.activeDispute;
+
+        return order.status === statusFilter;
+    });
+
+    function changeTab(tab) {
+        setSearchParams(
+            tab === "express" ? { type: "express" } : {}
+        );
+        setStatusFilter("all");
+    }
+
+    function formatDate(value) {
+        const date = new Date(value);
+
+        if (!value || Number.isNaN(date.getTime())) {
+            return "—";
+        }
+
+        return date.toLocaleString("ru-RU", {
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+        });
+    }
 
     return (
-        <div className="orders-container">
-            <h1>Заказы</h1>
+        <div className="orders-container ao-page">
+            <h1 className="ao-title">Заказы</h1>
 
-            <div className="orders-tabs">
+            <div className="orders-tabs ao-tabs">
                 <button
                     type="button"
-                    className={`orders-tab-button ${activeTab === "regular" ? "active" : ""}`}
-                    onClick={() => setActiveTab("regular")}
+                    className={`orders-tab-button ${
+                        activeTab === "regular" ? "active" : ""
+                    }`}
+                    aria-pressed={activeTab === "regular"}
+                    onClick={() => changeTab("regular")}
                 >
                     Обычные
                 </button>
 
                 <button
                     type="button"
-                    className={`orders-tab-button ${activeTab === "express" ? "active" : ""}`}
-                    onClick={() => setActiveTab("express")}
+                    className={`orders-tab-button ${
+                        activeTab === "express" ? "active" : ""
+                    }`}
+                    aria-pressed={activeTab === "express"}
+                    onClick={() => changeTab("express")}
                 >
                     Экспресс
                 </button>
             </div>
 
-            <div className="orders-toolbar">
+            <label className="ao-search">
+                <FiSearch aria-hidden="true" />
+
                 <input
-                    type="text"
-                    className="search-input"
+                    type="search"
+                    aria-label="Поиск заказа"
                     placeholder={
                         activeTab === "regular"
                             ? "Поиск по ID обычного заказа"
@@ -196,132 +267,134 @@ function OrdersPage() {
                     value={searchQuery}
                     onChange={handleSearch}
                 />
+            </label>
+
+            <div className="ao-filter-row">
+                <span>Найдено: {currentOrders.length}</span>
+
+                <select
+                    aria-label="Фильтр заказов"
+                    value={statusFilter}
+                    onChange={event =>
+                        setStatusFilter(event.target.value)
+                    }
+                >
+                    <option value="all">Все статусы</option>
+
+                    {activeTab === "regular" && (
+                        <option value="disputes">
+                            Открытые споры
+                        </option>
+                    )}
+
+                    {availableStatuses.map(status => (
+                        <option key={status} value={status}>
+                            {statusLabels[status] || status}
+                        </option>
+                    ))}
+                </select>
             </div>
 
-            {currentOrders.length === 0 ? (
-                <div className="empty-state">
+            {!currentOrders.length ? (
+                <div className="ao-empty">
+                    <FiClipboard aria-hidden="true" />
                     <p>Нет заказов.</p>
                 </div>
             ) : (
-                <div className="orders-table-wrapper">
-                    {activeTab === "regular" ? (
-                        <table className="orders-table">
-                            <thead>
-                            <tr>
-                                <th>ID заказа</th>
-                                <th>Услуга</th>
-                                <th>Параметры</th>
-                                <th>Дата создания</th>
-                                <th>Статус заказа</th>
-                                <th>Видимость</th>
-                                <th>Спор</th>
-                                <th>Действия</th>
-                            </tr>
-                            </thead>
+                <div className="ao-list">
+                    {currentOrders.map(order => {
+                        const express = activeTab === "express";
 
-                            <tbody>
-                            {filteredRegularOrders.map((order) => (
-                                <tr key={order.id}>
-                                    <td>{order.id}</td>
-                                    <td className="admin-order-service-cell">
-                                        <div className="admin-order-service-name">
-                                            {order.service?.name ||
-                                                order.subcategory?.name ||
-                                                "Не указано"}
-                                        </div>
+                        const title = express
+                            ? getExpressTypeLabel(order.type)
+                            : order.service?.name ||
+                                order.subcategory?.name ||
+                                "Услуга не указана";
 
-                                        <div className="admin-order-service-path">
-                                            {[
-                                                order.category?.name,
-                                                order.subcategory?.name,
-                                            ]
-                                                .filter(Boolean)
-                                                .join(" • ")}
-                                        </div>
-                                    </td>
+                        const price = express
+                            ? order.totalPrice
+                            : null;
 
-                                    <td className="admin-order-details-cell">
-                                        {order.serviceDetails ? (
-                                            <OrderServiceDetails
-                                                order={order}
-                                                compact
-                                            />
-                                        ) : (
-                                            <span className="admin-order-no-details">
-            Нет параметров
-        </span>
+                        return (
+                            <button
+                                key={`${activeTab}-${order.id}`}
+                                type="button"
+                                className="ao-order"
+                                aria-label={
+                                    `Открыть ${
+                                        express ? "экспресс-заказ" : "заказ"
+                                    } №${order.id}`
+                                }
+                                onClick={() => {
+                                    if (express) {
+                                        handleExpressOrderDetails(order.id);
+                                    } else {
+                                        handleOrderDetails(order.id);
+                                    }
+                                }}
+                            >
+                                <span className="ao-icon">
+                                    {express
+                                        ? <FiTruck />
+                                        : <FiClipboard />}
+                                </span>
+
+                                <span className="ao-order-content">
+                                    <span className="ao-meta">
+                                        <span>№{order.id}</span>
+
+                                        <time>
+                                            {formatDate(order.createdAt)}
+                                        </time>
+                                    </span>
+
+                                    <span className="ao-order-heading">
+                                        <strong>{title}</strong>
+
+                                        {price != null && (
+                                            <strong>{price} ₽</strong>
                                         )}
-                                    </td>
-                                    <td>{new Date(order.createdAt).toLocaleDateString()}</td>
-                                    <td>
-        <span className={getStatusClass(order.status)}>
-            {order.status}
-        </span>
-                                    </td>
-                                    <td>{renderVisibilityBadge(order)}</td>
-                                    <td>{renderDisputeBadge(order)}</td>
-                                    <td>
-                                        <button
-                                            className="details-button"
-                                            onClick={() => handleOrderDetails(order.id)}
-                                        >
-                                            Подробнее
-                                        </button>
-                                    </td>
-                                </tr>
-                            ))}
-                            </tbody>
-                        </table>
-                    ) : (
-                        <table className="orders-table">
-                            <thead>
-                            <tr>
-                                <th>ID</th>
-                                <th>Тип</th>
-                                <th>Маршрут</th>
-                                <th>Цена</th>
-                                <th>Статус</th>
-                                <th>Заказчик</th>
-                                <th>Исполнитель</th>
-                                <th>Дата</th>
-                                <th>Видимость</th>
-                                <th>Действия</th>
-                            </tr>
-                            </thead>
+                                    </span>
 
-                            <tbody>
-                            {filteredExpressOrders.map((order) => (
-                                <tr key={order.id}>
-                                    <td>{order.id}</td>
-                                    <td>{getExpressTypeLabel(order.type)}</td>
-                                    <td className="express-route-cell">
-                                        <div>{order.fromAddress || "—"}</div>
-                                        <div className="route-arrow">→</div>
-                                        <div>{order.toAddress || "—"}</div>
-                                    </td>
-                                    <td>{order.totalPrice ?? "—"} ₽</td>
-                                    <td>
-                                            <span className={getStatusClass(order.status)}>
-                                                {order.status}
-                                            </span>
-                                    </td>
-                                    <td>{order.creatorId || "—"}</td>
-                                    <td>{order.executorId || "—"}</td>
-                                    <td>{new Date(order.createdAt).toLocaleDateString()}</td>
-                                    <td>{renderVisibilityBadge(order)}</td>
-                                    <td>
-                                        <button
-                                            className="details-button"
-                                            onClick={() => handleExpressOrderDetails(order.id)}
+                                    {express && (
+                                        <span className="ao-route">
+                                            {order.fromAddress || "—"}
+                                            {" → "}
+                                            {order.toAddress || "—"}
+                                        </span>
+                                    )}
+
+                                    <span className="ao-statuses">
+                                        <span
+                                            className={
+                                                getStatusClass(order.status)
+                                            }
+                                            data-status={order.status}
                                         >
-                                            Подробнее
-                                        </button>
-                                    </td>
-                                </tr>
-                            ))}
-                            </tbody>
-                        </table>
-                    )}
+                                            {statusLabels[order.status] ||
+                                                order.status || "—"}
+                                        </span>
+
+                                        {(order.adminDeleted ||
+                                            order.creatorHidden) &&
+                                            renderVisibilityBadge(order)}
+
+                                        {order.activeDispute && (
+                                            <span className="ao-dispute">
+                                                <FiAlertCircle />
+                                                {renderDisputeBadge(order)}
+                                            </span>
+                                        )}
+                                    </span>
+                                </span>
+
+                                <FiChevronRight
+                                    className="ao-chevron"
+                                    aria-hidden="true"
+                                />
+                            </button>
+                        );
+                    })}
                 </div>
             )}
         </div>

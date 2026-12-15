@@ -1,0 +1,314 @@
+.at-page {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 20px;
+    color: #172033;
+}
+
+.at-page * {
+    box-sizing: border-box;
+}
+
+.at-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.at-header h1 {
+    font-size: 24px;
+    margin: 0 0 6px;
+}
+
+.at-header p {
+    margin: 0;
+    color: #64748b;
+    font-size: 14px;
+}
+
+.at-tabs {
+    display: flex;
+    overflow-x: auto;
+    gap: 8px;
+    padding: 2px 0 14px;
+}
+
+.at-tab {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    border: 1px solid #e2e8f0;
+    background: white;
+    padding: 12px 14px;
+    border-radius: 12px;
+    font: inherit;
+    cursor: pointer;
+}
+
+.at-tab.active {
+    color: #1d4ed8;
+    background: #eff6ff;
+    border-color: #93c5fd;
+}
+
+.at-tab span {
+    font-weight: 700;
+}
+
+.at-layout {
+    display: grid;
+    grid-template-columns:
+        minmax(270px, 360px) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.at-list,
+.at-card,
+.at-empty {
+    background: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+}
+
+.at-list {
+    overflow: hidden;
+}
+
+.at-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 16px;
+    background: white;
+    color: inherit;
+    border: 0;
+    border-bottom: 1px solid #e2e8f0;
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+}
+
+.at-row.selected {
+    background: #eff6ff;
+}
+
+.at-row > svg {
+    flex-shrink: 0;
+}
+
+.at-row > span {
+    display: grid;
+    gap: 5px;
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.at-row small,
+.at-card small,
+.at-event small {
+    color: #64748b;
+}
+
+.at-detail {
+    min-width: 0;
+    display: grid;
+    gap: 12px;
+}
+
+.at-card {
+    display: grid;
+    gap: 14px;
+    padding: 20px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.at-card h2,
+.at-card h3,
+.at-card p {
+    margin: 0;
+}
+
+.at-card h2 {
+    font-size: 21px;
+}
+
+.at-card h3 {
+    font-size: 16px;
+}
+
+.at-card p {
+    font-size: 14px;
+    color: #64748b;
+}
+
+.at-status {
+    width: fit-content;
+    font-size: 13px;
+    font-weight: 600;
+    background: #f1f5f9;
+    padding: 7px 10px;
+    border-radius: 8px;
+}
+
+.at-data {
+    margin: 0;
+    display: grid;
+    grid-template-columns: minmax(90px, 1fr) 1.4fr;
+    gap: 12px;
+    font-size: 14px;
+}
+
+.at-data dt {
+    color: #64748b;
+}
+
+.at-data dd {
+    margin: 0;
+    font-weight: 500;
+}
+
+.at-button,
+.at-back {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 11px 15px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.at-primary {
+    background: #2563eb;
+    color: white;
+}
+
+.at-neutral,
+.at-back {
+    background: #f8fafc;
+    color: #334155;
+    border-color: #e2e8f0;
+}
+
+.at-button:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+.at-back {
+    justify-self: start;
+}
+
+.at-card label {
+    display: grid;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.at-card select,
+.at-card textarea {
+    width: 100%;
+    min-width: 0;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    padding: 12px;
+    font: inherit;
+    font-size: 16px;
+    background: white;
+    color: #172033;
+}
+
+.at-card textarea {
+    resize: vertical;
+}
+
+.at-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.at-actions > button {
+    flex: 1 1 140px;
+}
+
+.at-empty {
+    padding: 36px 20px;
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    text-align: center;
+    color: #64748b;
+}
+
+.at-empty svg {
+    font-size: 30px;
+}
+
+.at-error {
+    color: #b91c1c;
+    padding: 12px;
+    border-radius: 10px;
+    background: #fef2f2;
+}
+
+.at-event {
+    display: grid;
+    gap: 6px;
+    padding: 12px 0;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 14px;
+}
+
+.at-person {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.at-resolution {
+    white-space: pre-wrap;
+}
+
+@media (max-width: 700px) {
+    .at-page {
+        padding: 12px;
+    }
+
+    .at-header h1 {
+        font-size: 20px;
+    }
+
+    .at-layout {
+        display: block;
+    }
+
+    .at-layout:not(.has-selection) .at-detail {
+        display: none;
+    }
+
+    .at-layout.has-selection .at-list {
+        display: none;
+    }
+
+    .at-card {
+        padding: 16px;
+    }
+
+    .at-card > .at-button {
+        width: 100%;
+    }
+}

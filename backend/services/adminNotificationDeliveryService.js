@@ -87,14 +87,83 @@ async function persistAdminNotification({
     message,
     buttonUrl,
     severity = "info",
+    transaction: existingTransaction = null,
+    eventKey = null,
+    taskResource = null,
 }) {
     if (!TOPICS.has(topic)) {
         throw new Error("INVALID_ADMIN_NOTIFICATION_TOPIC");
     }
 
+    if (
+        eventKey !== null &&
+        (
+            typeof eventKey !== "string" ||
+            !/^verification:(identity|benefits):[1-9][0-9]{0,19}$/.test(eventKey) ||
+            topic !== "verification"
+        )
+    ) {
+        throw new Error("INVALID_ADMIN_NOTIFICATION_EVENT_KEY");
+    }
+
+    let taskDefinition = null;
+
+    if (taskResource !== null) {
+        const definitions = {
+            support: {
+                taskType: "support",
+                resourceType: "support_conversation",
+                title: "Обращение в поддержку",
+            },
+            ideas: {
+                taskType: "support",
+                resourceType: "support_conversation",
+                title: "Обращение в поддержку",
+            },
+            vehicles: {
+                taskType: "vehicle",
+                resourceType: "user_vehicle",
+                title: "Проверить автомобиль",
+            },
+            disputes: {
+                taskType: "dispute",
+                resourceType: "dispute",
+                title: "Рассмотреть спор",
+            },
+            account_deletion: {
+                taskType: "account_deletion",
+                resourceType: "account_deletion_request",
+                title: "Рассмотреть заявление на удаление аккаунта",
+            },
+        };
+
+        taskDefinition = Object.hasOwn(definitions, topic)
+            ? definitions[topic]
+            : null;
+
+        if (
+            !taskDefinition ||
+            eventKey !== null ||
+            typeof taskResource !== "object" ||
+            taskResource.kind !== taskDefinition.resourceType ||
+            typeof taskResource.id !== "string" ||
+            !/^[1-9][0-9]{0,19}$/.test(taskResource.id) ||
+            BigInt(taskResource.id) > 18446744073709551615n ||
+            (
+                topic !== "account_deletion" &&
+                BigInt(taskResource.id) > 2147483647n
+            )
+        ) {
+            throw new Error(
+                "INVALID_ADMIN_NOTIFICATION_TASK_RESOURCE"
+            );
+        }
+    }
+
     const sequelize = database();
 
     const replacements = {
+        eventKey,
         topic,
         title: String(title || "Уведомление").slice(0, 200),
         message: String(message || "").slice(0, 4000),
@@ -104,24 +173,82 @@ async function persistAdminNotification({
         targetPath: safeTargetPath(buttonUrl),
     };
 
-    return sequelize.transaction(async transaction => {
+    const persist = async transaction => {
+        let taskId = null;
+
+        if (eventKey !== null) {
+            const [, kind, resourceId] =
+                eventKey.split(":");
+
+            const {
+                ensureAdminTask,
+            } = require("./adminTaskService");
+
+            const result = await ensureAdminTask({
+                taskType: kind,
+                resourceType: kind === "identity"
+                    ? "identity_verification"
+                    : "benefit_verification",
+                resourceId,
+                title: kind === "identity"
+                    ? "Проверить документы личности"
+                    : "Проверить социальную льготу",
+                priority: severity === "critical"
+                    ? "critical"
+                    : severity === "warning"
+                        ? "high"
+                        : "normal",
+                transaction,
+            });
+
+            taskId = result.task.id;
+        }
+
+        if (taskResource !== null) {
+            const {
+                ensureAdminTask,
+            } = require("./adminTaskService");
+
+            const result = await ensureAdminTask({
+                taskType: taskDefinition.taskType,
+                resourceType: taskDefinition.resourceType,
+                resourceId: taskResource.id,
+                title: taskDefinition.title,
+                priority: severity === "critical"
+                    ? "critical"
+                    : severity === "warning"
+                        ? "high"
+                        : "normal",
+                transaction,
+            });
+
+            taskId = result.task.id;
+        }
+
         await sequelize.query(`
             INSERT INTO admin_notifications (
                 topic,
                 severity,
                 title,
                 message,
-                target_path
+                target_path,
+                event_key,
+                task_id
             )
             VALUES (
                 :topic,
                 :severity,
                 :title,
                 :message,
-                :targetPath
+                :targetPath,
+                :eventKey,
+                :taskId
             )
         `, {
-            replacements,
+            replacements: {
+                ...replacements,
+                taskId,
+            },
             transaction,
         });
 
@@ -143,7 +270,27 @@ async function persistAdminNotification({
             FROM admin_push_tokens p
             JOIN users u ON u.id = p.user_id
             JOIN auth_sessions s ON s.id = p.session_id
+            LEFT JOIN admin_tasks t ON t.id = :taskId
             WHERE p.is_active = 1
+              AND (
+                  :taskId IS NULL
+                  OR (
+                      t.status = 'open'
+                      AND t.owner_admin_id IS NULL
+                  )
+                  OR (
+                      t.status = 'in_progress'
+                      AND (
+                          t.owner_admin_id = p.user_id
+                          OR EXISTS (
+                              SELECT 1
+                              FROM admin_task_participants tp
+                              WHERE tp.task_id = t.id
+                                AND tp.admin_id = p.user_id
+                          )
+                      )
+                  )
+              )
               AND u.role = 'admin'
               AND u.account_deletion_state = 'active'
               AND s.user_id = p.user_id
@@ -152,12 +299,19 @@ async function persistAdminNotification({
               AND s.expires_at > CURRENT_TIMESTAMP(3)
               AND s.absolute_expires_at > CURRENT_TIMESTAMP(3)
         `, {
-            replacements: { notificationId },
+            replacements: {
+                notificationId,
+                taskId,
+            },
             transaction,
         });
 
         return { notificationId };
-    });
+    };
+
+    return existingTransaction
+        ? persist(existingTransaction)
+        : sequelize.transaction(persist);
 }
 
 async function recoverStaleDeliveries(sequelize) {
@@ -239,6 +393,8 @@ async function readRecipient(sequelize, delivery) {
         FROM admin_notification_deliveries d
         JOIN admin_notifications n
             ON n.id = d.notification_id
+        LEFT JOIN admin_tasks t
+            ON t.id = n.task_id
         JOIN admin_push_tokens p
             ON p.id = d.push_token_id
         JOIN users u
@@ -248,6 +404,25 @@ async function readRecipient(sequelize, delivery) {
         WHERE d.id = :id
           AND d.attempts = :attempts
           AND d.status = 'processing'
+          AND (
+              n.task_id IS NULL
+              OR (
+                  t.status = 'open'
+                  AND t.owner_admin_id IS NULL
+              )
+              OR (
+                  t.status = 'in_progress'
+                  AND (
+                      t.owner_admin_id = p.user_id
+                      OR EXISTS (
+                          SELECT 1
+                          FROM admin_task_participants tp
+                          WHERE tp.task_id = t.id
+                            AND tp.admin_id = p.user_id
+                      )
+                  )
+              )
+          )
           AND p.is_active = 1
           AND u.role = 'admin'
           AND u.account_deletion_state = 'active'

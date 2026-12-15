@@ -207,20 +207,51 @@ async function openUsers(page, options = {}) {
         options
     );
 
+
+    await page.route(
+        "**/api/admin/users/71/profile-summary",
+        async route => {
+            if (route.request().method() !== "GET") {
+                return route.fallback();
+            }
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    success: true,
+                    completedOrders: 0,
+                    totalOrders: 0,
+                    reviewsCount: 0,
+                },
+            });
+        }
+    );
+
     await page.goto("/users");
 
+    const rows = page.locator(".up-user-row");
+
+    await expect(rows).toHaveCount(1);
+    await rows.first().click();
+
     await expect(
-        page.locator(".users-table tbody tr")
-    ).toHaveCount(1);
+        page.locator(".up-detail-panel .up-profile")
+    ).toBeVisible();
+
+    await page.getByRole("navigation", {
+        name: "Разделы профиля",
+    }).getByRole("button", {
+        name: "Данные",
+        exact: true,
+    }).click();
 
     return state;
 }
 
 function vehicleCell(page) {
-    return page
-        .locator(".users-table tbody tr")
-        .first()
-        .locator(".admin-vehicle-cell");
+    return page.locator(
+        ".up-detail-panel .admin-vehicle-cell"
+    );
 }
 
 function rejectModal(page) {

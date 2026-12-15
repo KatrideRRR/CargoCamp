@@ -18,6 +18,7 @@ import AdminBenefitsPage from "./pages/AdminBenefitsPage";
 import AdminIdentityPage from "./pages/AdminIdentityPage";
 import AdminAccountDeletionPage from "./pages/AdminAccountDeletionPage";
 import AdminNotificationsPage from "./pages/AdminNotificationsPage";
+import AdminTasksPage from "./pages/AdminTasksPage";
 
 function App() {
     return (
@@ -173,6 +174,15 @@ function App() {
                     element={
                         <PrivateRoute>
                             <AdminAccountDeletionPage />
+                        </PrivateRoute>
+                    }
+                />
+
+                <Route
+                    path="/tasks"
+                    element={
+                        <PrivateRoute>
+                            <AdminTasksPage />
                         </PrivateRoute>
                     }
                 />

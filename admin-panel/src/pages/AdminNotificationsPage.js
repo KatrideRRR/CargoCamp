@@ -1,59 +1,51 @@
 import React, {
-    useCallback,
-    useEffect,
-    useRef,
-    useState,
+    useCallback, useEffect, useRef, useState,
 } from "react";
 
 import {
-    Link,
-    useNavigate,
-    useSearchParams,
+    useNavigate, useSearchParams,
 } from "react-router-dom";
 
+import {
+    FiBell, FiMessageCircle, FiShield,
+    FiUserX, FiCreditCard, FiAlertCircle,
+    FiChevronRight, FiArrowLeft, FiCheck,
+    FiTruck, FiInfo, FiFilter,
+} from "react-icons/fi";
+
 import api from "../utils/axiosInstance";
+import {
+    TASK_STATUS,
+    taskActionLabel,
+    taskTarget,
+    notifyTaskChange,
+} from "../utils/adminTaskUi";
 import "../styles/AdminNotifications.css";
 
 const TOPICS = {
-    support: "Поддержка",
-    ideas: "Предложения",
-    disputes: "Споры",
-    verification: "Верификация",
-    vehicles: "Автомобили",
-    payments: "Платежи",
-    system: "Системные",
-    account_deletion: "Удаление аккаунтов",
-};
-
-const SEVERITIES = {
-    info: "Информация",
-    warning: "Внимание",
-    critical: "Критическое",
+    support: ["Поддержка", FiMessageCircle, "cyan"],
+    ideas: ["Предложения", FiInfo, "blue"],
+    disputes: ["Споры", FiAlertCircle, "red"],
+    verification: ["Верификация", FiShield, "green"],
+    vehicles: ["Автомобили", FiTruck, "blue"],
+    payments: ["Платежи", FiCreditCard, "purple"],
+    system: ["Системные", FiBell, "orange"],
+    account_deletion: ["Удаление аккаунтов", FiUserX, "purple"],
 };
 
 function safeTargetPath(path) {
     if (typeof path !== "string") return null;
 
     const allowed = [
-        "/dashboard",
-        "/users",
-        "/orders",
-        "/support",
-        "/identity",
-        "/benefits",
+        "/dashboard", "/users", "/orders",
+        "/support", "/identity", "/benefits",
         "/account-deletion",
     ];
 
     if (allowed.includes(path)) return path;
 
-    if (
-        /^\/(?:orders|express-orders|user-documents)\/[1-9]\d*$/
-            .test(path)
-    ) {
-        return path;
-    }
-
-    return null;
+    return /^\/(?:orders|express-orders|user-documents)\/[1-9]\d*$/
+        .test(path) ? path : null;
 }
 
 function formatDate(value) {
@@ -70,481 +62,554 @@ function formatDate(value) {
     });
 }
 
+function TopicIcon({ topic }) {
+    const [, Icon, color] =
+        TOPICS[topic] || ["Уведомление", FiBell, "blue"];
+
+    return (
+        <span className={`an-topic-icon ${color}`}>
+            <Icon aria-hidden="true" />
+        </span>
+    );
+}
+
 export default function AdminNotificationsPage() {
     const navigate = useNavigate();
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
 
     const selectedId = searchParams.get("id");
 
     const [items, setItems] = useState([]);
+    const [selected, setSelected] = useState(null);
     const [topic, setTopic] = useState("");
-    const [unreadOnly, setUnreadOnly] = useState(false);
-    const [unreadCount, setUnreadCount] = useState(null);
     const [cursor, setCursor] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [detailLoading, setDetailLoading] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
+    const [detailError, setDetailError] = useState("");
+    const [actionError, setActionError] = useState("");
 
     const requestId = useRef(0);
+    const detailRequestId = useRef(0);
+    const loadingRef = useRef(false);
 
-    const refreshCount = useCallback(async () => {
+    const loadNotifications = useCallback(async (
+        before = null,
+        background = false
+    ) => {
+        if (background && loadingRef.current) return;
+
+        const current = ++requestId.current;
+        loadingRef.current = true;
+
+        if (!background) setLoading(true);
+
         try {
             const { data } = await api.get(
-                "/admin/notifications/unread-count"
+                "/admin/notifications",
+                {
+                    params: {
+                        limit: 30,
+                        unread: "1",
+                        ...(topic ? { topic } : {}),
+                        ...(before ? { before } : {}),
+                    },
+                }
             );
 
-            setUnreadCount(Number(data.unreadCount));
-        } catch {
-            setUnreadCount(null);
-        }
-    }, []);
+            if (current !== requestId.current) return;
 
-    const loadNotifications = useCallback(
-        async (before = null) => {
-            const current = ++requestId.current;
-
-            setLoading(true);
-            setError("");
-
-            try {
-                const { data } = await api.get(
-                    "/admin/notifications",
-                    {
-                        params: {
-                            limit: 30,
-                            ...(topic ? { topic } : {}),
-                            ...(before ? { before } : {}),
-                            unread: unreadOnly ? "1" : "0",
-                        },
-                    }
-                );
-
-                if (current !== requestId.current) return;
-
-                if (!Array.isArray(data.notifications)) {
-                    throw new Error("Invalid response");
-                }
-
-                setItems(previous => {
-                    if (!before) return data.notifications;
-
-                    const merged = new Map(
-                        previous.map(item => [
-                            String(item.id),
-                            item,
-                        ])
-                    );
-
-                    for (const item of data.notifications) {
-                        merged.set(String(item.id), item);
-                    }
-
-                    return [...merged.values()];
-                });
-
-                setCursor(
-                    data.hasMore ? data.nextCursor : null
-                );
-            } catch {
-                if (current === requestId.current) {
-                    setError(
-                        "Не удалось загрузить уведомления"
-                    );
-                }
-            } finally {
-                if (current === requestId.current) {
-                    setLoading(false);
-                }
+            if (!Array.isArray(data.notifications)) {
+                throw new Error("Invalid response");
             }
-        },
-        [topic, unreadOnly]
-    );
+
+            setItems(previous => {
+                const rows = before
+                    ? [...previous, ...data.notifications]
+                    : data.notifications;
+
+                const unique = new Map();
+
+                for (const row of rows) {
+                    if (row.task_id || !row.read_at) {
+                        unique.set(String(row.id), row);
+                    }
+                }
+
+                return [...unique.values()];
+            });
+
+            setCursor(
+                data.hasMore ? data.nextCursor : null
+            );
+
+            setError("");
+        } catch {
+            if (current === requestId.current && !background) {
+                setError("Не удалось загрузить уведомления");
+            }
+        } finally {
+            if (current === requestId.current) {
+                loadingRef.current = false;
+                setLoading(false);
+            }
+        }
+    }, [topic]);
 
     useEffect(() => {
         const requestTracker = requestId;
 
         setItems([]);
         setCursor(null);
-
         void loadNotifications();
-        void refreshCount();
 
         return () => {
             ++requestTracker.current;
+            loadingRef.current = false;
         };
-    }, [loadNotifications, refreshCount]);
+    }, [loadNotifications]);
+
+    const loadDetail = useCallback(async (background = false) => {
+        const current = ++detailRequestId.current;
+
+        if (!selectedId || !/^[1-9]\d{0,19}$/.test(selectedId)) {
+            setSelected(null);
+            setDetailLoading(false);
+            return;
+        }
+
+        if (!background) setDetailLoading(true);
+
+        try {
+            const { data } = await api.get(
+                `/admin/notifications/${selectedId}`
+            );
+
+            if (current !== detailRequestId.current) return;
+
+            if (!data.notification) {
+                throw new Error("Invalid response");
+            }
+
+            setSelected(data.notification);
+            setDetailError("");
+        } catch {
+            if (current === detailRequestId.current && !background) {
+                setDetailError("Не удалось открыть уведомление");
+            }
+        } finally {
+            if (current === detailRequestId.current) {
+                setDetailLoading(false);
+            }
+        }
+    }, [selectedId]);
 
     useEffect(() => {
-        const refresh = () => {
-            if (document.visibilityState === "visible") {
-                void refreshCount();
-            }
-        };
+        const detailTracker = detailRequestId;
 
-        const timer = setInterval(refresh, 15000);
+        setSelected(null);
+        setDetailError("");
+        setActionError("");
+        void loadDetail();
+
+        return () => {
+            ++detailTracker.current;
+        };
+    }, [loadDetail]);
+
+    useEffect(() => {
+        function refresh() {
+            if (document.visibilityState !== "visible") return;
+
+            void loadNotifications(null, true);
+            void loadDetail(true);
+        }
+
+        window.addEventListener(
+            "admin-notification-received", refresh
+        );
+
+        window.addEventListener("focus", refresh);
 
         document.addEventListener(
-            "visibilitychange",
-            refresh
+            "visibilitychange", refresh
         );
+
+        // Резервная синхронизация при недоступности WebSocket.
+        const timer = setInterval(refresh, 30000);
 
         return () => {
             clearInterval(timer);
 
-            document.removeEventListener(
-                "visibilitychange",
-                refresh
-            );
-        };
-    }, [refreshCount]);
-
-    useEffect(() => {
-        if (
-            loading ||
-            !selectedId ||
-            !/^[1-9]\d{0,19}$/.test(selectedId)
-        ) {
-            return;
-        }
-
-        let active = true;
-
-        api.get(
-            `/admin/notifications/${selectedId}`
-        ).then(({ data }) => {
-            if (!active || !data.notification) return;
-
-            setItems(previous => [
-                data.notification,
-                ...previous.filter(
-                    item =>
-                        String(item.id) !== selectedId
-                ),
-            ]);
-        }).catch(() => {
-            if (active) {
-                setError(
-                    "Не удалось открыть выбранное уведомление"
-                );
-            }
-        });
-
-        return () => {
-            active = false;
-        };
-    }, [selectedId, loading]);
-
-    useEffect(() => {
-        function refreshHistory() {
-            if (
-                document.visibilityState === "visible"
-            ) {
-                void loadNotifications();
-                void refreshCount();
-            }
-        }
-
-        document.addEventListener(
-            "visibilitychange",
-            refreshHistory
-        );
-
-        window.addEventListener(
-            "admin-notification-received",
-            refreshHistory
-        );
-
-        return () => {
-            document.removeEventListener(
-                "visibilitychange",
-                refreshHistory
-            );
-
             window.removeEventListener(
-                "admin-notification-received",
-                refreshHistory
+                "admin-notification-received", refresh
+            );
+
+            window.removeEventListener("focus", refresh);
+
+            document.removeEventListener(
+                "visibilitychange", refresh
             );
         };
-    }, [loadNotifications, refreshCount]);
+    }, [loadNotifications, loadDetail]);
 
-    async function markRead(item) {
-        if (item.read_at) return true;
-        if (busy) return false;
+    async function markRead() {
+        if (
+            !selected ||
+            selected.task_id ||
+            selected.read_at ||
+            busy
+        ) return;
+
+        const id = String(selected.id);
 
         setBusy(true);
-        setError("");
+        setDetailError("");
+        setActionError("");
 
         try {
-            await api.post(
-                `/admin/notifications/${item.id}/read`
-            );
+            await api.post(`/admin/notifications/${id}/read`);
 
-            setItems(previous =>
-                unreadOnly
-                    ? previous.filter(
-                        row => row.id !== item.id
-                    )
-                    : previous.map(row =>
-                        row.id === item.id
-                            ? {
-                                ...row,
-                                read_at:
-                                    new Date().toISOString(),
-                            }
-                            : row
-                    )
-            );
+            // Invalidate responses started before acknowledgement.
+            ++requestId.current;
+            ++detailRequestId.current;
+            loadingRef.current = false;
 
-            await refreshCount();
-            return true;
+            setItems(previous => previous.filter(
+                item => String(item.id) !== id
+            ));
+
+            setSelected(null);
+            setDetailLoading(false);
+            setSearchParams({}, { replace: true });
+
+            void loadNotifications();
+
+            window.dispatchEvent(
+                new Event("admin-notification-received")
+            );
         } catch {
-            setError(
+            setActionError(
                 "Не удалось отметить уведомление прочитанным"
             );
-            return false;
         } finally {
             setBusy(false);
         }
     }
 
-    async function markAllRead() {
-        if (busy) return;
+    async function claimTask() {
+        if (
+            !selected?.task_id ||
+            selected.task_status !== "open" ||
+            busy
+        ) return;
+
+        const taskId = String(selected.task_id);
+        const notice = selected;
 
         setBusy(true);
-        setError("");
+        setDetailError("");
+        setActionError("");
 
         try {
-            await api.post(
-                "/admin/notifications/read-all"
+            const { data } = await api.post(
+                `/admin/tasks/${taskId}/action`,
+                {
+                    action: "claim",
+                    expectedVersion: String(
+                        notice.task_version
+                    ),
+                }
             );
 
-            await loadNotifications();
-            await refreshCount();
-        } catch {
-            setError(
-                "Не удалось отметить уведомления прочитанными"
+            if (
+                !data.success ||
+                data.task?.status !== "in_progress"
+            ) {
+                throw new Error("Invalid task response");
+            }
+
+            ++requestId.current;
+            ++detailRequestId.current;
+            loadingRef.current = false;
+
+            setItems(previous => previous.filter(
+                item => String(item.task_id) !== taskId
+            ));
+
+            notifyTaskChange();
+
+            const target = taskTarget(
+                data.task,
+                notice
             );
+
+            navigate(
+                target || `/tasks?id=${taskId}`
+            );
+
+        } catch (error) {
+            setActionError(
+                error.response?.data?.message ||
+                "Не удалось принять задачу"
+            );
+
+            void loadNotifications(null, true);
+            void loadDetail(true);
+
         } finally {
             setBusy(false);
-        }
-    }
-
-    async function openEvent(item) {
-        const target = safeTargetPath(
-            item.target_path
-        );
-
-        if (!target || busy) return;
-
-        if (await markRead(item)) {
-            navigate(target);
         }
     }
 
     return (
         <main className="admin-notifications-page">
+            <h1 className="an-title">Уведомления</h1>
 
-            <header className="an-header">
-                <Link
-                    className="an-back"
-                    to="/dashboard"
-                >
-                    ← Главная
-                </Link>
+            <div className={
+                `an-layout ${selectedId ? "has-selection" : ""}`
+            }>
+                <section className="an-history">
+                    <div className="an-filter">
+                        <FiFilter aria-hidden="true" />
+                        <select
+                            aria-label="Категория уведомлений"
+                            value={topic}
+                            onChange={event => {
+                                setTopic(event.target.value);
+                                setSearchParams({});
+                            }}
+                        >
+                            <option value="">Все категории</option>
 
-                <h1>Уведомления</h1>
+                            {Object.entries(TOPICS).map(
+                                ([key, [label]]) => (
+                                    <option key={key} value={key}>
+                                        {label}
+                                    </option>
+                                )
+                            )}
+                        </select>
+                    </div>
 
-                <p className="an-subtitle">
-                    {unreadCount === null
-                        ? "Центр уведомлений"
-                        : `Непрочитанных: ${unreadCount}`}
-                </p>
-            </header>
-
-            <div className="an-controls">
-
-                <div className="an-tabs">
-                    <button
-                        type="button"
-                        aria-pressed={!unreadOnly}
-                        onClick={() =>
-                            setUnreadOnly(false)
-                        }
-                    >
-                        Все
-                    </button>
-
-                    <button
-                        type="button"
-                        aria-pressed={unreadOnly}
-                        onClick={() =>
-                            setUnreadOnly(true)
-                        }
-                    >
-                        Непрочитанные
-                    </button>
-                </div>
-
-                <select
-                    aria-label="Категория уведомлений"
-                    value={topic}
-                    onChange={event =>
-                        setTopic(event.target.value)
-                    }
-                >
-                    <option value="">
-                        Все категории
-                    </option>
-
-                    {Object.entries(TOPICS).map(
-                        ([key, label]) => (
-                            <option
-                                key={key}
-                                value={key}
-                            >
-                                {label}
-                            </option>
-                        )
+                    {error && (
+                        <p className="an-error" role="alert">
+                            {error}
+                        </p>
                     )}
-                </select>
 
-                <div className="an-actions">
-                    <button
-                        type="button"
-                        disabled={loading || busy}
-                        onClick={() => {
-                            void loadNotifications();
-                            void refreshCount();
-                        }}
-                    >
-                        Обновить
-                    </button>
+                    {loading && !items.length && (
+                        <p className="an-empty" role="status">
+                            Загрузка…
+                        </p>
+                    )}
 
-                    <button
-                        type="button"
-                        disabled={
-                            busy ||
-                            loading ||
-                            unreadCount === 0
-                        }
-                        onClick={markAllRead}
-                    >
-                        Прочитать все
-                    </button>
-                </div>
-            </div>
-
-            {error && (
-                <div role="alert" className="an-error">
-                    {error}
-                </div>
-            )}
-
-            {loading && !items.length && (
-                <p role="status">Загрузка…</p>
-            )}
-
-            {!loading && !error && !items.length && (
-                <div className="an-empty">
-                    <strong>Нет уведомлений</strong>
-                    <p>
-                        {unreadOnly
-                            ? "Все уведомления прочитаны"
-                            : "Новые события появятся здесь"}
-                    </p>
-                </div>
-            )}
-
-            <section
-                className="an-list"
-                aria-label="История уведомлений"
-            >
-                {items.map(item => (
-                    <article
-                        key={item.id}
-                        className={[
-                            "an-card",
-                            !item.read_at
-                                ? "an-unread"
-                                : "",
-                            String(item.id) === selectedId
-                                ? "an-selected"
-                                : "",
-                        ].filter(Boolean).join(" ")}
-                    >
-                        <div className="an-meta">
-                            <span>
-                                {TOPICS[item.topic] ||
-                                    "Уведомление"}
+                    {!loading && !error && !items.length && (
+                        <div className="an-empty an-inbox-empty">
+                            <span className="an-empty-icon">
+                                <FiCheck aria-hidden="true" />
                             </span>
-
-                            <time>
-                                {formatDate(item.created_at)}
-                            </time>
+                            <strong>Всё обработано</strong>
+                            <p>Нет новых уведомлений в этой категории</p>
                         </div>
+                    )}
 
-                        <h2>{item.title}</h2>
-
-                        {item.severity !== "info" && (
-                            <span
-                                className={
-                                    `an-severity an-${item.severity}`
+                    <div className="an-list">
+                        {items.map(item => (
+                            <button
+                                key={item.id}
+                                type="button"
+                                className={[
+                                    "an-row",
+                                    !item.read_at ? "an-unread" : "",
+                                    String(item.id) === selectedId
+                                        ? "an-active"
+                                        : "",
+                                ].filter(Boolean).join(" ")}
+                                onClick={() =>
+                                    setSearchParams({ id: item.id })
                                 }
                             >
-                                {SEVERITIES[item.severity]}
-                            </span>
-                        )}
+                                <TopicIcon topic={item.topic} />
 
-                        <p className="an-message">
-                            {item.message}
-                        </p>
+                                <span className="an-row-content">
+                                    <span className="an-category">
+                                        {TOPICS[item.topic]?.[0] ||
+                                            "Уведомление"}
+                                    </span>
+                                    <strong>{item.title}</strong>
+                                    <span className="an-preview">
+                                        {item.message}
+                                    </span>
+                                    <time>
+                                        {formatDate(item.created_at)}
+                                    </time>
+                                </span>
 
-                        <div className="an-actions">
-                            {!item.read_at && (
-                                <button
-                                    type="button"
-                                    disabled={busy}
-                                    onClick={() =>
-                                        markRead(item)
-                                    }
-                                >
-                                    Прочитано
-                                </button>
-                            )}
+                                {!item.read_at && (
+                                    <span className="an-dot"
+                                        aria-label="Новое" />
+                                )}
 
-                            {safeTargetPath(
-                                item.target_path
-                            ) && (
-                                <button
-                                    type="button"
-                                    disabled={busy}
-                                    className="an-primary"
-                                    onClick={() =>
-                                        openEvent(item)
-                                    }
-                                >
-                                    Открыть
-                                </button>
-                            )}
+                                <FiChevronRight
+                                    className="an-chevron"
+                                    aria-hidden="true"
+                                />
+                            </button>
+                        ))}
+                    </div>
+
+                    {cursor && (
+                        <button
+                            className="an-more"
+                            disabled={loading}
+                            onClick={() => loadNotifications(cursor)}
+                        >
+                            {loading ? "Загрузка…" : "Показать ещё"}
+                        </button>
+                    )}
+                </section>
+
+                <section className="an-detail">
+                    {!selectedId && (
+                        <div className="an-empty an-placeholder">
+                            <FiBell />
+                            <p>Выберите уведомление</p>
                         </div>
-                    </article>
-                ))}
-            </section>
+                    )}
 
-            {cursor && (
-                <button
-                    className="an-more"
-                    type="button"
-                    disabled={loading || busy}
-                    onClick={() =>
-                        loadNotifications(cursor)
-                    }
-                >
-                    {loading
-                        ? "Загрузка…"
-                        : "Показать ещё"}
-                </button>
-            )}
+                    {selectedId && (
+                        <button
+                            className="an-back-button"
+                            onClick={() => setSearchParams({})}
+                        >
+                            <FiArrowLeft />
+                            К уведомлениям
+                        </button>
+                    )}
+
+                    {detailLoading && (
+                        <p role="status">Загрузка…</p>
+                    )}
+
+                    {actionError && (
+                        <p className="an-error" role="alert">
+                            {actionError}
+                        </p>
+                    )}
+
+                    {detailError && (
+                        <p className="an-error" role="alert">
+                            {detailError}
+                        </p>
+                    )}
+
+                    {selected &&
+                        String(selected.id) === selectedId && (
+                        <article className="an-detail-card an-selected">
+                            <TopicIcon topic={selected.topic} />
+
+                            <div className="an-meta">
+                                {TOPICS[selected.topic]?.[0]}
+                                <time>
+                                    {formatDate(selected.created_at)}
+                                </time>
+                            </div>
+
+                            <h2>{selected.title}</h2>
+
+                            {selected.severity === "critical" && (
+                                <span className="an-critical">
+                                    Критическое
+                                </span>
+                            )}
+
+                            {selected.severity === "warning" && (
+                                <span className="an-warning">
+                                    Требует внимания
+                                </span>
+                            )}
+
+                            <p className="an-message">
+                                {selected.message}
+                            </p>
+
+                            <div className="an-status">
+                                Статус уведомления
+                                <strong>
+                                    {selected.task_id
+                                        ? TASK_STATUS[selected.task_status]
+                                            || "Задача"
+                                        : selected.read_at
+                                            ? "Прочитано"
+                                            : "Новое"}
+                                </strong>
+                            </div>
+
+                            {selected.task_id ? (
+                                selected.task_status === "open" ? (
+                                    <button
+                                        className="an-primary"
+                                        disabled={busy}
+                                        onClick={claimTask}
+                                    >
+                                        {busy
+                                            ? "Назначение…"
+                                            : taskActionLabel(
+                                                selected.topic === "ideas"
+                                                    ? "ideas"
+                                                    : selected.task_type
+                                            )}
+                                        <FiChevronRight />
+                                    </button>
+                                ) : (
+                                    <button
+                                        className="an-primary"
+                                        onClick={() => navigate(
+                                            `/tasks?id=${selected.task_id}`
+                                        )}
+                                    >
+                                        Открыть задачу
+                                        <FiChevronRight />
+                                    </button>
+                                )
+                            ) : (
+                                <>
+                                    <button
+                                        className="an-secondary"
+                                        disabled={
+                                            busy || !!selected.read_at
+                                        }
+                                        onClick={markRead}
+                                    >
+                                        <FiCheck />
+                                        {selected.read_at
+                                            ? "Прочитано"
+                                            : "Ознакомился"}
+                                    </button>
+
+                                    {safeTargetPath(
+                                        selected.target_path
+                                    ) && (
+                                        <button
+                                            className="an-primary"
+                                            onClick={() => navigate(
+                                                safeTargetPath(
+                                                    selected.target_path
+                                                )
+                                            )}
+                                        >
+                                            Открыть материалы
+                                            <FiChevronRight />
+                                        </button>
+                                    )}
+                                </>
+                            )}
+                        </article>
+                    )}
+                </section>
+            </div>
         </main>
     );
 }

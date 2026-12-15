@@ -84,7 +84,7 @@ async function mutateVehicleWithLock(userId, mutate) {
                 );
             }
 
-            await mutate(user);
+            await mutate(user, transaction);
 
             await user.save({ transaction });
 

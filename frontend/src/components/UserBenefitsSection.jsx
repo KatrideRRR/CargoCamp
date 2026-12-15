@@ -156,10 +156,40 @@ function UserBenefitsSection({
 
     const [uploadingCode, setUploadingCode] =
         useState(null);
-    const [
-        pensionConsent,
-        setPensionConsent,
-    ] = useState(null);
+    const [consents, setConsents] = useState({});
+
+    const updatePensionConsent = useCallback(value => {
+        setConsents(previous => ({
+            ...previous,
+            pension_recipient: value,
+        }));
+    }, []);
+
+    const updateDisabilityConsent = useCallback(value => {
+        setConsents(previous => ({
+            ...previous,
+            disability_status: value,
+        }));
+    }, []);
+
+    const updateFamilyConsent = useCallback(value => {
+        setConsents(previous => ({
+            ...previous,
+            large_family_parent: value,
+        }));
+    }, []);
+
+    const consentHandlers = {
+        pension_recipient: updatePensionConsent,
+        disability_status: updateDisabilityConsent,
+        large_family_parent: updateFamilyConsent,
+    };
+
+    const consentCodes = {
+        pension_recipient: "pension_verification",
+        disability_status: "disability_verification",
+        large_family_parent: "large_family_verification",
+    };
     const [opened, setOpened] = useState(false);
 
     const loadBenefits = useCallback(async () => {
@@ -253,22 +283,16 @@ function UserBenefitsSection({
         setOpened(false);
 
         setSelectedFiles({});
-        setPensionConsent(null);
+        setConsents({});
         setSuccess("");
     };
 
     const handleSubmit = async (code) => {
         if (uploadingCode) return;
 
-        if (code !== "pension_recipient") {
-            setError(
-                "Приём новых заявок по этой категории временно недоступен."
-            );
+        const consent = consents[code];
 
-            return;
-        }
-
-        if (!pensionConsent?.confirmed) {
+        if (!consent?.confirmed) {
             setError(
                 "Необходимо принять отдельное согласие на обработку персональных данных."
             );
@@ -306,12 +330,12 @@ function UserBenefitsSection({
 
             formData.append(
                 "consentVersion",
-                pensionConsent.version
+                consent.version
             );
 
             formData.append(
                 "consentSha256",
-                pensionConsent.sha256
+                consent.sha256
             );
 
             formData.append(
@@ -345,7 +369,10 @@ function UserBenefitsSection({
                 [code]: null,
             }));
 
-            setPensionConsent(null);
+            setConsents(previous => ({
+                ...previous,
+                [code]: null,
+            }));
 
             setSuccess(
                 "Документ успешно отправлен. Заявка ожидает проверки."
@@ -536,8 +563,7 @@ function UserBenefitsSection({
                                                 </p>
                                             )}
 
-                                        {canApply &&
-                                            program.code === "pension_recipient" && (
+                                        {canApply && (
                                                 <div className="cc-benefit-upload">
                                                 <div className="cc-benefit-file-label">
                                                     Подтверждающий документ
@@ -583,9 +609,9 @@ function UserBenefitsSection({
                                                 )}
 
                                                     <PersonalDataConsent
-                                                        code="pension_verification"
+                                                        code={consentCodes[program.code]}
                                                         disabled={Boolean(uploadingCode)}
-                                                        onChange={setPensionConsent}
+                                                        onChange={consentHandlers[program.code]}
                                                     />
 
                                                     <Button
@@ -594,7 +620,7 @@ function UserBenefitsSection({
                                                         loading={isUploading}
                                                         disabled={
                                                             !file ||
-                                                            !pensionConsent?.confirmed ||
+                                                            !consents[program.code]?.confirmed ||
                                                             Boolean(uploadingCode)
                                                         }
                                                         onClick={() =>
@@ -608,12 +634,7 @@ function UserBenefitsSection({
                                             </div>
 
                                         )}
-                                        {canApply &&
-                                            program.code !== "pension_recipient" && (
-                                                <p className="cc-benefit-date">
-                                                    Приём новых заявок временно недоступен.
-                                                </p>
-                                            )}
+
                                     </article>
                                 );
                             })}
