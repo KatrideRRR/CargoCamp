@@ -88,6 +88,7 @@ export default function AdminNotificationsPage() {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [detailError, setDetailError] = useState("");
+    const [actionError, setActionError] = useState("");
 
     const requestId = useRef(0);
     const detailRequestId = useRef(0);
@@ -209,6 +210,7 @@ export default function AdminNotificationsPage() {
 
         setSelected(null);
         setDetailError("");
+        setActionError("");
         void loadDetail();
 
         return () => {
@@ -264,6 +266,7 @@ export default function AdminNotificationsPage() {
 
         setBusy(true);
         setDetailError("");
+        setActionError("");
 
         try {
             await api.post(`/admin/notifications/${id}/read`);
@@ -287,7 +290,7 @@ export default function AdminNotificationsPage() {
                 new Event("admin-notification-received")
             );
         } catch {
-            setDetailError(
+            setActionError(
                 "Не удалось отметить уведомление прочитанным"
             );
         } finally {
@@ -307,6 +310,7 @@ export default function AdminNotificationsPage() {
 
         setBusy(true);
         setDetailError("");
+        setActionError("");
 
         try {
             const { data } = await api.post(
@@ -346,7 +350,7 @@ export default function AdminNotificationsPage() {
             );
 
         } catch (error) {
-            setDetailError(
+            setActionError(
                 error.response?.data?.message ||
                 "Не удалось принять задачу"
             );
@@ -487,6 +491,12 @@ export default function AdminNotificationsPage() {
 
                     {detailLoading && (
                         <p role="status">Загрузка…</p>
+                    )}
+
+                    {actionError && (
+                        <p className="an-error" role="alert">
+                            {actionError}
+                        </p>
                     )}
 
                     {detailError && (
