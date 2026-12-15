@@ -41,6 +41,9 @@ async function createTestServer() {
     const notifications = [];
     const events = [];
     const actions = [];
+    const taskOwners = new Map();
+
+    let failNotification = false;
 
     let telegramNotifications = 0;
     let nextId = 1;
@@ -55,6 +58,7 @@ async function createTestServer() {
         "user-101": { id: 101, role: "customer" },
         "user-202": { id: 202, role: "customer" },
         "admin-1": { id: 1, role: "admin" },
+        "admin-2": { id: 2, role: "admin" },
     };
 
     const authenticate = (req, res, next) => {
@@ -71,6 +75,12 @@ async function createTestServer() {
         }
 
         req.user = user;
+
+        if (user.role === "admin") {
+            req.adminSession = {
+                id: String(user.id),
+            };
+        }
         next();
     };
 
@@ -163,6 +173,30 @@ async function createTestServer() {
         },
 
         sequelize: {
+            async transaction(callback) {
+                const originalLength = messages.length;
+                const originalOwners = new Map(taskOwners);
+                const originalCount = telegramNotifications;
+
+                try {
+                    return await callback({
+                        LOCK: { UPDATE: "UPDATE" },
+                    });
+                } catch (error) {
+                    messages.splice(originalLength);
+
+                    taskOwners.clear();
+
+                    for (const [key, owner] of originalOwners) {
+                        taskOwners.set(key, owner);
+                    }
+
+                    telegramNotifications = originalCount;
+
+                    throw error;
+                }
+            },
+
             fn: () => null,
             col: () => null,
             literal: () => null,
@@ -178,6 +212,7 @@ async function createTestServer() {
                                             senderRole,
                                             text,
                                             rawClientMessageId,
+                                            beforeCreate,
                                         }) => {
         const cleanText = String(text || "").trim();
         const uuid = rawClientMessageId?.toLowerCase() || null;
@@ -213,6 +248,10 @@ async function createTestServer() {
                 created: false,
                 message: existing,
             };
+        }
+
+        if (beforeCreate) {
+            await beforeCreate();
         }
 
         const message = {
@@ -259,7 +298,13 @@ async function createTestServer() {
             },
             "../services/adminNotificationService": {
                 sendAdminNotification: async () => {
+                    if (failNotification) {
+                        return { success: false };
+                    }
+
                     telegramNotifications++;
+
+                    return { success: true };
                 },
             },
         })
@@ -277,6 +322,30 @@ async function createTestServer() {
             "../models": models,
             "../services/supportMessageIdempotency": {
                 createSupportMessage,
+            },
+
+            "../services/adminResourceTaskWorkflow": {
+                async claimResourceTask({
+                    resourceId,
+                    adminId,
+                    transaction,
+                }) {
+                    assert.ok(transaction);
+
+                    const owner = taskOwners.get(resourceId);
+
+                    if (owner && owner !== adminId) {
+                        throw Object.assign(
+                            new Error("Обращение уже назначено"),
+                            {
+                                status: 409,
+                                code: "TASK_ALREADY_CLAIMED",
+                            }
+                        );
+                    }
+
+                    taskOwners.set(resourceId, adminId);
+                },
             },
 
             "../services/notificationService": {
@@ -338,6 +407,12 @@ async function createTestServer() {
         notifications,
         events,
         actions,
+
+        taskOwners,
+
+        setNotificationFailure(value) {
+            failNotification = value;
+        },
 
         get telegramNotifications() {
             return telegramNotifications;
@@ -574,6 +649,99 @@ test("HTTP API поддержки: безопасность и повторы", 
 
             assert.equal(invalid.status, 400);
         });
+    } finally {
+        await api.close();
+    }
+});
+
+test("Support ownership: foreign admin cannot send a reply", async () => {
+    const api = await createTestServer();
+
+    try {
+        const first = await api.request(
+            "POST",
+            "/api/admin/support/chats/101/messages",
+            "admin-1",
+            {
+                text: "Первый ответ",
+                clientMessageId: UUID1,
+            }
+        );
+
+        assert.equal(first.status, 201);
+        assert.equal(api.taskOwners.get("101"), 1);
+
+        const second = await api.request(
+            "POST",
+            "/api/admin/support/chats/101/messages",
+            "admin-2",
+            {
+                text: "Ответ другого администратора",
+                clientMessageId: UUID2,
+            }
+        );
+
+        assert.equal(second.status, 409);
+        assert.equal(api.messages.length, 1);
+
+        api.taskOwners.set("101", 2);
+
+        const retry = await api.request(
+            "POST",
+            "/api/admin/support/chats/101/messages",
+            "admin-1",
+            {
+                text: "Первый ответ",
+                clientMessageId: UUID1,
+            }
+        );
+
+        assert.equal(retry.status, 200);
+        assert.equal(retry.body.id, first.body.id);
+        assert.equal(api.messages.length, 1);
+        assert.equal(api.taskOwners.get("101"), 2);
+
+    } finally {
+        await api.close();
+    }
+});
+
+test("Support transaction: failed task creation rolls back message", async () => {
+    const api = await createTestServer();
+
+    try {
+        api.setNotificationFailure(true);
+
+        const payload = {
+            text: "Тест восстановления",
+            clientMessageId: UUID1,
+        };
+
+        const failed = await api.request(
+            "POST",
+            "/api/support/messages",
+            "user-101",
+            payload
+        );
+
+        assert.equal(failed.status, 500);
+        assert.equal(api.messages.length, 0);
+        assert.equal(api.telegramNotifications, 0);
+        assert.equal(api.events.length, 0);
+
+        api.setNotificationFailure(false);
+
+        const retried = await api.request(
+            "POST",
+            "/api/support/messages",
+            "user-101",
+            payload
+        );
+
+        assert.equal(retried.status, 201);
+        assert.equal(api.messages.length, 1);
+        assert.equal(api.telegramNotifications, 1);
+
     } finally {
         await api.close();
     }

@@ -3868,3 +3868,302 @@ test("Admin resource recovery: preserve legacy owners without duplicates", async
         }
     }
 });
+
+
+test("Support recovery: unanswered conversations without duplicates", async () => {
+    await verifyTestDatabase();
+
+    const existing = await select(`
+        SELECT TABLE_NAME AS name
+        FROM information_schema.TABLES
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND LOWER(TABLE_NAME) = 'supportmessages_recovery_test'
+    `);
+
+    assert.equal(
+        existing.length,
+        0,
+        "Unexpected preexisting support fixture"
+    );
+
+    let tableCreated = false;
+
+    try {
+        await execute(`
+            CREATE TABLE SupportMessages_recovery_test (
+                id INT NOT NULL AUTO_INCREMENT,
+                userId INT NOT NULL,
+                senderId INT NOT NULL,
+                senderRole ENUM('user','admin','system')
+                    NOT NULL,
+                text TEXT NULL,
+                createdAt DATETIME(3) NOT NULL
+                    DEFAULT CURRENT_TIMESTAMP(3),
+                PRIMARY KEY (id),
+                INDEX idx_support_user_role (
+                    userId, senderRole, id
+                )
+            ) ENGINE=InnoDB
+        `);
+
+        tableCreated = true;
+
+        const owner = await createTaskTestUser();
+        const unanswered = await createTaskTestUser("user");
+        const answered = await createTaskTestUser("user");
+        const completed = await createTaskTestUser("user");
+        const active = await createTaskTestUser("user");
+        const deleted = await createTaskTestUser("user");
+        const reopened = await createTaskTestUser("user");
+
+        await execute(`
+            UPDATE users
+            SET account_deletion_state = 'deleted'
+            WHERE id = :id
+        `, { id: deleted });
+
+        async function addMessage(
+            userId,
+            senderId = userId,
+            senderRole = "user",
+            recent = false
+        ) {
+            await execute(`
+                INSERT INTO SupportMessages_recovery_test (
+                    userId,
+                    senderId,
+                    senderRole,
+                    text,
+                    createdAt
+                )
+                VALUES (
+                    :userId,
+                    :senderId,
+                    :senderRole,
+                    'Synthetic support message',
+                    CASE
+                        WHEN :recent = 1
+                            THEN CURRENT_TIMESTAMP(3)
+                        ELSE '2025-01-01 10:00:00.000'
+                    END
+                )
+            `, {
+                userId,
+                senderId,
+                senderRole,
+                recent: recent ? 1 : 0,
+            });
+        }
+
+        for (const id of [
+            unanswered,
+            answered,
+            completed,
+            active,
+            deleted,
+            reopened,
+        ]) {
+            await addMessage(id);
+        }
+
+        await addMessage(
+            answered,
+            owner,
+            "admin"
+        );
+
+        const service = createTaskService();
+
+        async function createSupportTask(userId) {
+            const result = await service.ensureAdminTask(
+                taskPayload({
+                    resourceId: String(userId),
+                })
+            );
+
+            return result.task;
+        }
+
+        async function completeSupportTask(userId) {
+            const task = await createSupportTask(userId);
+
+            const claimed = await taskAction(
+                service,
+                task,
+                owner,
+                "claim"
+            );
+
+            await taskAction(
+                service,
+                claimed.task,
+                owner,
+                "complete",
+                { resolution: "Synthetic resolved case" }
+            );
+        }
+
+        await createSupportTask(active);
+
+        await completeSupportTask(completed);
+        await completeSupportTask(reopened);
+
+        // A later message must create new work,
+        // even if the previous task was completed.
+
+        await execute(`
+            UPDATE admin_tasks
+            SET completed_at = '2025-01-02 10:00:00.000'
+            WHERE task_type = 'support'
+              AND resource_id = :id
+              AND status = 'completed'
+        `, {
+            id: String(reopened),
+        });
+
+        await addMessage(
+            reopened,
+            reopened,
+            "user",
+            true
+        );
+
+        const {
+            loadIsolatedService,
+        } = require("../helpers/loadIsolatedService");
+
+        function createRecovery() {
+            return loadIsolatedService(
+                "adminSupportTaskRecovery.js",
+                {
+                    sequelize: { QueryTypes },
+
+                    "../models": {
+                        sequelize: {
+                            transaction: callback =>
+                                sequelize.transaction(callback),
+
+                            query(sql, options) {
+                                return sequelize.query(
+                                    sql.replace(
+                                        /\bSupportMessages\b/g,
+                                        "SupportMessages_recovery_test"
+                                    ),
+                                    options
+                                );
+                            },
+                        },
+                    },
+
+                    "./adminNotificationService": {
+                        async sendAdminNotification(payload) {
+                            const result =
+                                await persistAdminNotification(
+                                    payload
+                                );
+
+                            return {
+                                success: true,
+                                ...result,
+                            };
+                        },
+                    },
+                }
+            );
+        }
+
+        const recoveryA = createRecovery();
+        const recoveryB = createRecovery();
+
+        const results = await Promise.all([
+            recoveryA.recoverAdminSupportTasks(),
+            recoveryB.recoverAdminSupportTasks(),
+        ]);
+
+        assert.equal(
+            results.reduce(
+                (sum, result) =>
+                    sum + result.recovered,
+                0
+            ),
+            2
+        );
+
+        assert.equal(
+            results.reduce(
+                (sum, result) =>
+                    sum + (result.failed || 0),
+                0
+            ),
+            0
+        );
+
+        for (const id of [unanswered, reopened]) {
+            const rows = await select(`
+                SELECT id, status
+                FROM admin_tasks
+                WHERE active_resource_key =
+                    CONCAT(
+                        'support:support_conversation:',
+                        :id
+                    )
+            `, { id: String(id) });
+
+            assert.equal(rows.length, 1);
+            assert.equal(rows[0].status, "open");
+
+            const [count] = await select(`
+                SELECT COUNT(*) AS count
+                FROM admin_notifications
+                WHERE task_id = :id
+            `, { id: rows[0].id });
+
+            assert.equal(Number(count.count), 1);
+        }
+
+        for (const id of [
+            answered,
+            completed,
+            deleted,
+        ]) {
+            const rows = await select(`
+                SELECT id
+                FROM admin_tasks
+                WHERE active_resource_key =
+                    CONCAT(
+                        'support:support_conversation:',
+                        :id
+                    )
+            `, { id: String(id) });
+
+            assert.equal(rows.length, 0);
+        }
+
+        const [activeTask] = await select(`
+            SELECT id
+            FROM admin_tasks
+            WHERE active_resource_key =
+                CONCAT(
+                    'support:support_conversation:',
+                    :id
+                )
+        `, { id: String(active) });
+
+        assert.ok(activeTask);
+
+        const repeated =
+            await recoveryA.recoverAdminSupportTasks();
+
+        assert.equal(repeated.recovered, 0);
+        assert.equal(repeated.failed, 0);
+
+    } finally {
+        await verifyTestDatabase();
+
+        if (tableCreated) {
+            await execute(
+                "DROP TABLE SupportMessages_recovery_test"
+            );
+        }
+    }
+});

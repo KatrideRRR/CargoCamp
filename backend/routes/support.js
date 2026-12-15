@@ -3,7 +3,7 @@ const router = express.Router();
 const {sendAdminNotification} = require("../services/adminNotificationService");
 const { Op } = require("sequelize");
 const authenticateToken = require("../middlewares/userAuth");
-const { SupportMessage, User, Notification, ActionLog } = require("../models");
+const { SupportMessage, User, Notification, ActionLog, sequelize } = require("../models");
 const {
     createSupportMessage,
 } = require("../services/supportMessageIdempotency");
@@ -50,67 +50,83 @@ router.post("/messages", authenticateToken, async (req, res) => {
             clientMessageId,
         } = req.body || {};
 
-        const result = await createSupportMessage({
-            userId,
-            senderId: userId,
-            senderRole: "user",
+        const result = await sequelize.transaction(
+            async transaction => {
+                const user = await User.findByPk(userId, {
+                    transaction,
+                    lock: transaction.LOCK.UPDATE,
+                });
 
-            text,
-            rawClientMessageId: clientMessageId,
-        });
+                if (!user) {
+                    throw Object.assign(
+                        new Error("Пользователь не найден"),
+                        { status: 404 }
+                    );
+                }
+
+                const saved = await createSupportMessage({
+                    userId,
+                    senderId: userId,
+                    senderRole: "user",
+                    text,
+                    rawClientMessageId: clientMessageId,
+                    transaction,
+                });
+
+                if (!saved.created) {
+                    return saved;
+                }
+
+                const message = saved.message;
+
+                const isPlatformSuggestion =
+                    message.text.startsWith(
+                        "💡 ПРЕДЛОЖЕНИЕ ПО РАЗВИТИЮ CARGOCAMP"
+                    );
+
+                const notification =
+                    await sendAdminNotification({
+                        topic: isPlatformSuggestion
+                            ? "ideas"
+                            : "support",
+
+                        title: isPlatformSuggestion
+                            ? "💡 Новое предложение по развитию"
+                            : "💬 Новое сообщение в поддержку",
+
+                        message: [
+                            `Пользователь ID: ${userId}`,
+                            message.text,
+                        ].join("\\n"),
+
+                        taskResource: {
+                            kind: "support_conversation",
+                            id: String(userId),
+                        },
+
+                        buttonText: "Открыть поддержку",
+                        buttonUrl: "/support",
+
+                        transaction,
+                    });
+
+                if (!notification?.success) {
+                    throw new Error(
+                        "SUPPORT_TASK_NOTIFICATION_FAILED"
+                    );
+                }
+
+                return saved;
+            }
+        );
 
         const message = result.message;
         const fullMessage = result.message;
         const cleanText = fullMessage.text;
 
-        /*
-         * Повторная отправка:
-         * запись уже существует.
-         *
-         * Не повторяем административное уведомление,
-         * журнал действий и Socket.IO-события.
-         */
         if (!result.created) {
             return res.status(200).json(fullMessage);
         }
-
-        const isPlatformSuggestion =
-            cleanText.startsWith(
-                "💡 ПРЕДЛОЖЕНИЕ ПО РАЗВИТИЮ CARGOCAMP"
-            );
-
-        void sendAdminNotification({
-            topic:
-                isPlatformSuggestion
-                    ? "ideas"
-                    : "support",
-
-            title:
-                isPlatformSuggestion
-                    ? "💡 Новое предложение по развитию"
-                    : "💬 Новое сообщение в поддержку",
-
-            message: [
-                `Пользователь ID: ${userId}`,
-
-                fullMessage?.sender?.username
-                    ? `Имя: ${fullMessage.sender.username}`
-                    : null,
-
-                "",
-                cleanText,
-            ]
-                .filter(Boolean)
-                .join("\n"),
-
-            taskResource: {
-                kind: "support_conversation",
-                id: String(userId),
-            },
-
-            buttonText: "Открыть поддержку",
-            buttonUrl: "https://admin.cargocamp.ru/support",
-        });
 
         await ActionLog.create({
             actorUserId: userId,

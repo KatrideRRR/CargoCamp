@@ -10,6 +10,8 @@ import React, {
 import axiosInstance from "../utils/axiosInstance";
 import { socket } from "../socketClient";
 import "../styles/AdminSupportPage.css";
+import AdminSupportTaskControls
+    from "../components/AdminSupportTaskControls";
 import { jwtDecode } from "jwt-decode";
 import {
     FaHeadset,
@@ -18,6 +20,9 @@ import {
     FaPhone,
     FaSyncAlt,
     FaInbox,
+    FaArrowLeft,
+    FaSearch,
+    FaTimes,
 } from "react-icons/fa";
 
 function mergeSupportMessages(previous, incoming) {
@@ -43,13 +48,22 @@ function mergeSupportMessages(previous, incoming) {
 
 const AdminSupportPage = () => {
     const [chats, setChats] = useState([]);
+    const [search, setSearch] = useState("");
+
+    const [mobileChatOpen, setMobileChatOpen] = useState(
+        () => Boolean(
+            new URLSearchParams(
+                window.location.search
+            ).get("userId")
+        )
+    );
     const [selectedUserId, setSelectedUserId] = useState(() => {
         const value = new URLSearchParams(
             window.location.search
         ).get("userId");
 
         return value &&
-            /^[1-9]\\d{0,9}$/.test(value) &&
+            /^[1-9]\d{0,9}$/.test(value) &&
             Number(value) <= 2147483647
             ? Number(value)
             : null;
@@ -94,6 +108,55 @@ const AdminSupportPage = () => {
 
     selectedUserRef.current = selectedUserId;
 
+    const visibleChats = useMemo(() => {
+        const query = search.trim().toLocaleLowerCase("ru");
+
+        if (!query) return chats;
+
+        const digits = query.replace(/[^0-9]/g, "");
+        const isPhoneQuery = /^[0-9+()\s-]+$/.test(query);
+
+        return chats.filter(chat => {
+            const name = String(
+                chat.user?.username || ""
+            ).toLocaleLowerCase("ru");
+
+            const phone = String(chat.user?.phone || "");
+            const id = String(chat.userId);
+
+            const normalizedPhone =
+                phone.replace(/[^0-9]/g, "");
+
+            return name.includes(query) ||
+                id.includes(query) ||
+                phone.includes(query) ||
+                (
+                    isPhoneQuery &&
+                    digits.length > 0 &&
+                    normalizedPhone.includes(digits)
+                );
+        });
+    }, [chats, search]);
+
+    function openChat(userId) {
+        setSelectedUserId(userId);
+        setMobileChatOpen(true);
+    }
+
+    function closeMobileChat() {
+        setMobileChatOpen(false);
+        setSelectedUserId(null);
+
+        const url = new URL(window.location.href);
+        url.searchParams.delete("userId");
+
+        window.history.replaceState(
+            window.history.state,
+            "",
+            url.pathname + url.search + url.hash
+        );
+    }
+
     const selectedChat = useMemo(() => {
         return chats.find((chat) => Number(chat.userId) === Number(selectedUserId));
     }, [chats, selectedUserId]);
@@ -123,7 +186,12 @@ const AdminSupportPage = () => {
             setChats(list);
 
             setSelectedUserId((previous) =>
-                previous || list[0]?.userId || null
+                previous ||
+                (
+                    window.matchMedia("(min-width: 901px)").matches
+                        ? list[0]?.userId || null
+                        : null
+                )
             );
         } catch (err) {
             console.error("Ошибка загрузки чатов поддержки:", err);
@@ -658,7 +726,12 @@ const AdminSupportPage = () => {
     };
 
     const handleKeyDown = (e) => {
-        if (e.key === "Enter" && !e.shiftKey) {
+        if (
+            e.key === "Enter" &&
+            !e.shiftKey &&
+            !e.nativeEvent?.isComposing &&
+            window.matchMedia("(min-width: 901px)").matches
+        ) {
             e.preventDefault();
             sendMessage();
         }
@@ -702,7 +775,12 @@ const AdminSupportPage = () => {
     };
 
     return (
-        <div className="admin-support-page">
+        <div className={
+            "admin-support-page" +
+            (mobileChatOpen && selectedUserId
+                ? " support-chat-open"
+                : "")
+        }>
             <div className="admin-support-topbar">
                 <div>
                     <h1>
@@ -732,7 +810,31 @@ const AdminSupportPage = () => {
                         <strong>{chats.length}</strong>
                     </div>
 
-                    {loadingChats ? (
+                    <div className="support-search">
+                        <FaSearch aria-hidden="true" />
+
+                        <input
+                            type="search"
+                            aria-label="Поиск чатов"
+                            placeholder="Имя, телефон или ID"
+                            value={search}
+                            onChange={event =>
+                                setSearch(event.target.value)
+                            }
+                        />
+
+                        {search && (
+                            <button
+                                type="button"
+                                aria-label="Очистить поиск"
+                                onClick={() => setSearch("")}
+                            >
+                                <FaTimes />
+                            </button>
+                        )}
+                    </div>
+
+                    {loadingChats && !chats.length ? (
                         <div className="admin-support-state">Загрузка...</div>
                     ) : chats.length === 0 ? (
                         <div className="admin-support-empty-sidebar">
@@ -741,7 +843,13 @@ const AdminSupportPage = () => {
                         </div>
                     ) : (
                         <div className="admin-support-chat-list">
-                            {chats.map((chat) => {
+                            {!visibleChats.length && (
+                                <div className="admin-support-state">
+                                    Ничего не найдено
+                                </div>
+                            )}
+
+                            {visibleChats.map((chat) => {
                                 const active = Number(chat.userId) === Number(selectedUserId);
                                 const unread = Number(chat.unreadCount || 0);
 
@@ -752,7 +860,7 @@ const AdminSupportPage = () => {
                                         className={`admin-support-chat-item ${
                                             active ? "active" : ""
                                         }`}
-                                        onClick={() => setSelectedUserId(chat.userId)}
+                                        onClick={() => openChat(chat.userId)}
                                     >
                                         <div className="admin-support-user-avatar">
                                             {chat.user?.avatar ? (
@@ -798,6 +906,14 @@ const AdminSupportPage = () => {
                     ) : (
                         <>
                             <header className="admin-support-chat-header">
+                                <button
+                                    type="button"
+                                    className="support-mobile-back"
+                                    aria-label="Назад к чатам"
+                                    onClick={closeMobileChat}
+                                >
+                                    <FaArrowLeft />
+                                </button>
                                 <div className="admin-support-user-avatar big">
                                     {selectedChat?.user?.avatar ? (
                                         <img src={selectedChat.user.avatar} alt="" />
@@ -807,7 +923,13 @@ const AdminSupportPage = () => {
                                 </div>
 
                                 <div>
-                                    <h2>{getUsername(selectedChat)}</h2>
+                                    <h2>
+                                        {getUsername(
+                                            selectedChat || {
+                                                userId: selectedUserId,
+                                            }
+                                        )}
+                                    </h2>
                                     <p>
                                         <FaUser />
                                         ID: {selectedUserId}
@@ -822,6 +944,12 @@ const AdminSupportPage = () => {
                                 </div>
                             </header>
 
+                            <AdminSupportTaskControls
+                                key={selectedUserId}
+                                userId={selectedUserId}
+                                sending={sending}
+                            />
+
                             <main className="admin-support-messages">
                                 {loadingMessages ? (
                                     <div className="admin-support-state">
@@ -833,12 +961,27 @@ const AdminSupportPage = () => {
                                     </div>
                                 ) : (
                                     <div className="admin-support-message-list">
-                                        {messages.map((message) => {
+                                        {messages.map((message, index) => {
                                             const mine = isAdminMessage(message);
 
+                                            const day = new Date(
+                                                message.createdAt
+                                            ).toLocaleDateString("ru-RU");
+
+                                            const previousDay = index > 0
+                                                ? new Date(
+                                                    messages[index - 1].createdAt
+                                                ).toLocaleDateString("ru-RU")
+                                                : null;
+
                                             return (
+                                                <React.Fragment key={message.id}>
+                                                {day !== previousDay && (
+                                                    <div className="support-date-divider">
+                                                        {day}
+                                                    </div>
+                                                )}
                                                 <div
-                                                    key={message.id}
                                                     className={`admin-support-message-row ${
                                                         mine ? "mine" : "user"
                                                     }`}
@@ -846,7 +989,8 @@ const AdminSupportPage = () => {
                                                     <div className="admin-support-message-bubble">
                                                         <div className="admin-support-message-author">
                                                             {mine
-                                                                ? "Администратор"
+                                                                ? message.sender?.username ||
+                                                                    "Администратор"
                                                                 : message.sender?.username ||
                                                                 "Пользователь"}
                                                         </div>
@@ -872,6 +1016,7 @@ const AdminSupportPage = () => {
                                                         </div>
                                                     </div>
                                                 </div>
+                                                </React.Fragment>
                                             );
                                         })}
 
@@ -903,6 +1048,7 @@ const AdminSupportPage = () => {
                                         }
                                     }}
                                     onKeyDown={handleKeyDown}
+                                    aria-label="Ответ пользователю"
                                     placeholder="Написать ответ пользователю..."
                                     disabled={sending}
                                     rows={1}
@@ -910,6 +1056,7 @@ const AdminSupportPage = () => {
 
                                 <button
                                     type="submit"
+                                    aria-label="Отправить"
                                     disabled={!newMessage.trim() || sending}
                                 >
                                     <FaPaperPlane />

@@ -588,3 +588,195 @@ test.describe("AdminIdentityPage", () => {
     });
 
 });
+
+test("Verification preview: open and close protected image", async ({ page }) => {
+    await page.setViewportSize({
+        width: 390,
+        height: 844,
+    });
+
+    const state = await openIdentity(page);
+
+    await openApplication(page);
+
+    await page.getByRole("button", {
+        name: "Открыть документ",
+        exact: true,
+    }).first().click();
+
+    const dialog = page.getByRole("dialog");
+
+    await expect(dialog).toBeVisible();
+
+    const image = dialog.getByRole("img", {
+        name: "Документ пользователя",
+    });
+
+    await expect(image).toBeVisible();
+
+    await expect.poll(
+        async () => image.evaluate(
+            element => element.naturalWidth
+        )
+    ).toBeGreaterThan(0);
+
+    expect(state.documentRequests).toBe(1);
+
+    await dialog.getByRole("button", {
+        name: "Закрыть документ",
+    }).click();
+
+    await expect(dialog).toHaveCount(0);
+
+    await expect(
+        page.locator(".admin-identity-details")
+    ).toBeVisible();
+});
+
+test("Verification queue: next and previous pages", async ({ page }) => {
+    await setAdminAuth(page);
+    await setupMocks(page);
+
+    const requestedPages = [];
+
+    await page.route(
+        "**/api/admin/identity/pending**",
+        async route => {
+            const url = new URL(
+                route.request().url()
+            );
+
+            const number = Number(
+                url.searchParams.get("page") || "1"
+            );
+
+            requestedPages.push(number);
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    success: true,
+                    page: number,
+                    hasMore: number === 1,
+                    applications: number === 1
+                        ? [APPLICATION]
+                        : [{
+                            ...APPLICATION,
+                            id: 98765,
+                            user: {
+                                ...APPLICATION.user,
+                                username: "Пользователь второй страницы",
+                            },
+                        }],
+                },
+            });
+        }
+    );
+
+    await page.goto("/identity");
+
+    await expect(
+        page.getByText("Страница 1", {
+            exact: true,
+        })
+    ).toBeVisible();
+
+    await page.getByRole("button", {
+        name: "Далее",
+        exact: true,
+    }).click();
+
+    await expect(
+        page.getByText(
+            "Пользователь второй страницы",
+            { exact: true }
+        )
+    ).toBeVisible();
+
+    await expect(
+        page.getByText("Страница 2", {
+            exact: true,
+        })
+    ).toBeVisible();
+
+    await expect(
+        page.getByRole("button", {
+            name: "Далее",
+            exact: true,
+        })
+    ).toBeDisabled();
+
+    await page.getByRole("button", {
+        name: "Назад",
+        exact: true,
+    }).click();
+
+    await expect(
+        page.getByText("Страница 1", {
+            exact: true,
+        })
+    ).toBeVisible();
+
+    expect(requestedPages).toContain(2);
+    expect(requestedPages.at(-1)).toBe(1);
+});
+
+test("Verification queue: direct application link", async ({ page }) => {
+    await setAdminAuth(page);
+    await setupMocks(page);
+
+    let receivedApplicationId = null;
+
+    await page.route(
+        "**/api/admin/identity/pending**",
+        async route => {
+            const url = new URL(
+                route.request().url()
+            );
+
+            receivedApplicationId =
+                url.searchParams.get(
+                    "applicationId"
+                );
+
+            await route.fulfill({
+                status: 200,
+                json: {
+                    success: true,
+                    hasMore: true,
+                    applications: [
+                        APPLICATION,
+                        {
+                            ...APPLICATION,
+                            id: 98765,
+                            user: {
+                                ...APPLICATION.user,
+                                username: "Заявка из уведомления",
+                            },
+                        },
+                    ],
+                },
+            });
+        }
+    );
+
+    await page.goto(
+        "/identity?applicationId=98765"
+    );
+
+    const card = page.locator(
+        ".admin-identity-card.verification-selected"
+    );
+
+    await expect(card).toBeVisible();
+
+    await expect(card).toContainText(
+        "Заявка из уведомления"
+    );
+
+    await expect(
+        card.locator(".admin-identity-details")
+    ).toBeVisible();
+
+    expect(receivedApplicationId).toBe("98765");
+});

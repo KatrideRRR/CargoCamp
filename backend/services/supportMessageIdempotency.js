@@ -14,8 +14,9 @@ function supportError(status, message) {
     return error;
 }
 
-async function getFullSupportMessage(id) {
+async function getFullSupportMessage(id, transaction) {
     return SupportMessage.findByPk(id, {
+        ...(transaction ? { transaction } : {}),
         include: [{
             model: User,
             as: "sender",
@@ -35,6 +36,7 @@ async function findExisting({
                                 senderRole,
                                 text,
                                 clientMessageId,
+                                transaction,
                             }) {
     if (!clientMessageId) {
         return null;
@@ -42,6 +44,10 @@ async function findExisting({
 
     const existing =
         await SupportMessage.findOne({
+            ...(transaction ? {
+                transaction,
+                lock: transaction.LOCK.UPDATE,
+            } : {}),
             where: {
                 senderId,
                 clientMessageId,
@@ -65,7 +71,7 @@ async function findExisting({
     }
 
     return (
-        await getFullSupportMessage(existing.id)
+        await getFullSupportMessage(existing.id, transaction)
     ) || existing;
 }
 
@@ -80,6 +86,8 @@ async function createSupportMessage({
                                         senderRole,
                                         text,
                                         rawClientMessageId,
+                                        transaction,
+                                        beforeCreate,
                                     }) {
     if (typeof text !== "string") {
         throw supportError(
@@ -115,6 +123,7 @@ async function createSupportMessage({
         senderRole,
         text: cleanText,
         clientMessageId,
+        transaction,
     };
 
     const existing =
@@ -125,6 +134,10 @@ async function createSupportMessage({
             created: false,
             message: existing,
         };
+    }
+
+    if (beforeCreate) {
+        await beforeCreate();
     }
 
     let saved;
@@ -143,7 +156,7 @@ async function createSupportMessage({
 
             isReadByAdmin:
                 senderRole === "admin",
-        });
+        }, transaction ? { transaction } : undefined);
     } catch (error) {
         if (
             clientMessageId &&
@@ -167,7 +180,7 @@ async function createSupportMessage({
         created: true,
 
         message:
-            (await getFullSupportMessage(saved.id)) ||
+            (await getFullSupportMessage(saved.id, transaction)) ||
             saved,
     };
 }

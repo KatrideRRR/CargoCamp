@@ -90,8 +90,32 @@ function validId(value) {
  */
 router.get("/pending", async (req, res) => {
     try {
-        const applications =
-            await UserBenefitVerification.findAll({
+        const pageValue = String(req.query.page ?? "1");
+        const focusId = req.query.applicationId;
+
+        if (
+            !/^[1-9]\d{0,6}$/.test(pageValue) ||
+            (
+                focusId !== undefined &&
+                (
+                    typeof focusId !== "string" ||
+                    !/^[1-9]\d{0,19}$/.test(focusId) ||
+                    (
+                        focusId.length === 20 &&
+                        focusId > "18446744073709551615"
+                    )
+                )
+            )
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Некорректные параметры очереди",
+            });
+        }
+
+        const page = Number(pageValue);
+
+        const queryOptions = {
                 where: {
                     status: "pending",
                 },
@@ -130,14 +154,43 @@ router.get("/pending", async (req, res) => {
 
                 order: [
                     ["submittedAt", "ASC"],
+                    ["id", "ASC"],
                 ],
 
-                limit: 50,
+                limit: 51,
+                offset: (page - 1) * 50,
+            };
+
+        const queue = await UserBenefitVerification.findAll(queryOptions);
+
+        const hasMore = queue.length > 50;
+        const applications = queue.slice(0, 50);
+
+        if (
+            focusId &&
+            !applications.some(item => String(item.id) === focusId)
+        ) {
+            const focused = await UserBenefitVerification.findOne({
+                ...queryOptions,
+                where: {
+                    ...queryOptions.where,
+                    id: focusId,
+                },
+                limit: 1,
+                offset: 0,
             });
+
+            if (focused) {
+                applications.unshift(focused);
+            }
+        }
+
 
         return res.json({
             success: true,
             applications,
+            page,
+            hasMore,
         });
 
     } catch (error) {

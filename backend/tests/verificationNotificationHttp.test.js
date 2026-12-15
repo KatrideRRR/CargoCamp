@@ -576,18 +576,75 @@ for (const benefitCode of [
     "disability_status",
     "large_family_parent",
 ]) {
-    test(`benefits: disabled program ${benefitCode} remains disabled`, async t => {
+    test(`benefits: ${benefitCode} accepts documents`, async t => {
         const { state, apply } =
             await createHarness(t, "benefits");
 
         const result = await apply({ benefitCode });
 
-        assert.equal(result.status, 403);
+        assert.equal(
+            result.status,
+            201,
+            JSON.stringify(result.body)
+        );
+
+        assert.equal(result.body.success, true);
+
+        assert.equal(state.applications.length, 1);
+        assert.equal(state.documents.length, 1);
+        assert.equal(state.notifications.length, 1);
+        assert.equal(state.consents.length, 1);
+        assert.equal(state.commits, 1);
+        assert.equal(state.rollbacks, 0);
 
         assert.equal(
-            result.body.code,
-            "BENEFIT_TEMPORARILY_UNAVAILABLE"
+            state.applications[0].benefitCode,
+            benefitCode
         );
+
+        assert.equal(
+            state.applications[0].status,
+            "pending"
+        );
+
+        const expectedConsent = {
+            disability_status: "disability_verification",
+            large_family_parent: "large_family_verification",
+        }[benefitCode];
+
+        assert.equal(
+            state.consents[0].document.code,
+            expectedConsent
+        );
+
+        assert.equal(
+            state.notifications[0].topic,
+            "verification"
+        );
+
+        assert.equal(
+            state.notifications[0].eventKey,
+            `verification:benefits:${state.applications[0].id}`
+        );
+    });
+}
+
+
+for (const benefitCode of [
+    "pension_recipient",
+    "disability_status",
+    "large_family_parent",
+]) {
+    test(`benefits: ${benefitCode} requires its consent`, async t => {
+        const { state, apply } =
+            await createHarness(t, "benefits");
+
+        const result = await apply({
+            benefitCode,
+            confirmed: false,
+        });
+
+        assert.equal(result.status, 400);
 
         assertEmpty(state);
         assert.equal(state.notificationCalls, 0);

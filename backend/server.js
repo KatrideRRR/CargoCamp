@@ -702,6 +702,10 @@ const {
     recoverAdminResourceTasks,
 } = require("./services/adminResourceTaskRecovery");
 
+const {
+    recoverAdminSupportTasks,
+} = require("./services/adminSupportTaskRecovery");
+
 let adminNotificationRecoveryRunning = false;
 
 async function runAdminNotificationRecovery() {
@@ -724,6 +728,15 @@ async function runAdminNotificationRecovery() {
         } catch (error) {
             console.error(
                 "[AdminTasks] resource recovery failed:",
+                error?.code || error?.name || "Error"
+            );
+        }
+
+        try {
+            await recoverAdminSupportTasks();
+        } catch (error) {
+            console.error(
+                "[AdminTasks] support recovery failed:",
                 error?.code || error?.name || "Error"
             );
         }

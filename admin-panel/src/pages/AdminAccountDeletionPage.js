@@ -167,7 +167,7 @@ export default function AdminAccountDeletionPage() {
 
         if (
             !id ||
-            !/^[1-9]\\d{0,19}$/.test(id) ||
+            !/^[1-9]\d{0,19}$/.test(id) ||
             (id.length === 20 && id > "18446744073709551615")
         ) {
             return;

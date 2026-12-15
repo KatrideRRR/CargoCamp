@@ -5,6 +5,11 @@ const { authMiddleware, adminMiddleware } = require("../middlewares/adminAuth");
 const {
     createSupportMessage,
 } = require("../services/supportMessageIdempotency");
+
+const {
+    claimResourceTask,
+} = require("../services/adminResourceTaskWorkflow");
+
 const {
     notifyUser,
 } = require("../services/notificationService");
@@ -116,15 +121,48 @@ router.post("/chats/:userId/messages", authMiddleware, adminMiddleware, async (r
             });
         }
 
-        const result = await createSupportMessage({
-            userId: user.id,
-            senderId: adminId,
-            senderRole: "admin",
+        const result = await sequelize.transaction(
+            async transaction => {
+                const lockedUser = await User.findByPk(
+                    user.id,
+                    {
+                        transaction,
+                        lock: transaction.LOCK.UPDATE,
+                    }
+                );
 
-            text,
-            rawClientMessageId:
-            req.body?.clientMessageId,
-        });
+                if (!lockedUser) {
+                    throw Object.assign(
+                        new Error("Пользователь не найден"),
+                        { status: 404 }
+                    );
+                }
+
+                return createSupportMessage({
+                    userId: lockedUser.id,
+                    senderId: adminId,
+                    senderRole: "admin",
+                    text,
+
+                    rawClientMessageId:
+                        req.body?.clientMessageId,
+
+                    transaction,
+
+                    beforeCreate: async () => {
+                        await claimResourceTask({
+                            taskType: "support",
+                            resourceType: "support_conversation",
+                            resourceId: String(lockedUser.id),
+                            title: "Обращение в поддержку",
+                            adminId,
+                            sessionId: String(req.adminSession.id),
+                            transaction,
+                        });
+                    },
+                });
+            }
+        );
 
         const message = result.message;
         const fullMessage = result.message;
@@ -212,9 +250,23 @@ router.post("/chats/:userId/messages", authMiddleware, adminMiddleware, async (r
 
         res.status(201).json(fullMessage);
     } catch (error) {
-        console.error("Ошибка ответа поддержки:", error);
-        res.status(500).json({
-            message: "Ошибка ответа поддержки",
+        const status = [400, 401, 403, 404, 409]
+            .includes(error.status)
+            ? error.status
+            : 500;
+
+        if (status === 500) {
+            console.error(
+                "Ошибка ответа поддержки:",
+                error.code || error.name
+            );
+        }
+
+        res.status(status).json({
+            message: status === 500
+                ? "Ошибка ответа поддержки"
+                : error.message,
+            code: error.code,
         });
     }
 });

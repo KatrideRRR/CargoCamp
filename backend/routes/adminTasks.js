@@ -248,6 +248,54 @@ router.get("/", async (req, res) => {
     }
 });
 
+router.get("/support/:userId", async (req, res) => {
+    try {
+        const userId = req.params.userId;
+
+        if (
+            !validId(userId) ||
+            Number(userId) > 2147483647
+        ) {
+            fail(
+                400,
+                "INVALID_ID",
+                "Некорректный ID пользователя"
+            );
+        }
+
+        const [task] = await select(`
+            SELECT ${COLUMNS}
+            FROM admin_tasks t
+            LEFT JOIN users owner
+                ON owner.id = t.owner_admin_id
+            WHERE t.active_resource_key = :resourceKey
+            LIMIT 1
+        `, {
+            resourceKey:
+                `support:support_conversation:${userId}`,
+        });
+
+        const participants = task
+            ? await select(`
+                SELECT p.admin_id, u.username
+                FROM admin_task_participants p
+                JOIN users u ON u.id = p.admin_id
+                WHERE p.task_id = :id
+                ORDER BY p.created_at, p.admin_id
+            `, { id: task.id })
+            : [];
+
+        return res.json({
+            success: true,
+            task: task || null,
+            participants,
+        });
+
+    } catch (error) {
+        return handleError(res, error);
+    }
+});
+
 router.get("/:id", async (req, res) => {
     try {
         const id = req.params.id;
@@ -333,6 +381,15 @@ async function lockResource(
     const id = task.resource_id;
 
     let sql;
+
+    if (task.task_type === "support") {
+        sql = `
+            SELECT id
+            FROM users
+            WHERE id = :id
+            FOR UPDATE
+        `;
+    }
 
     if (task.task_type === "dispute") {
         sql = `

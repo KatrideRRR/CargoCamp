@@ -198,6 +198,23 @@ async function setupMocks(page, options = {}) {
         }
     });
 
+    await page.route(
+        "**/api/admin/tasks/support/*",
+        async route => {
+            if (route.request().method() !== "GET") {
+                return route.fallback();
+            }
+
+            await route.fulfill({
+                json: {
+                    success: true,
+                    task: null,
+                    participants: [],
+                },
+            });
+        }
+    );
+
     await page.route("**/api/admin/support/chats", async (route) => {
         if (route.request().method() !== "GET") {
             await route.fallback();
@@ -1453,4 +1470,239 @@ test.describe("AdminSupportPage", () => {
         await expect(page.locator(".admin-support-chat-item")).toContainText("Пользователь #303");
         await expect(page.locator(".admin-support-chat-header")).toContainText("Пользователь #303");
     });
+});
+
+test("Support mobile: list and conversation navigation", async ({ page }) => {
+    await page.setViewportSize({
+        width: 390,
+        height: 844,
+    });
+
+    await openSupportPage(page);
+
+    const list = page.locator(".admin-support-sidebar");
+    const panel = page.locator(".admin-support-chat-panel");
+
+    await expect(list).toBeVisible();
+    await expect(panel).not.toBeVisible();
+
+    await page.locator(".admin-support-chat-item")
+        .nth(1).click();
+
+    await expect(list).not.toBeVisible();
+    await expect(panel).toBeVisible();
+
+    await expect(
+        page.locator(".admin-support-chat-header")
+    ).toContainText("ID: 202");
+
+    await expect(
+        page.getByPlaceholder(
+            "Написать ответ пользователю..."
+        )
+    ).toBeVisible();
+
+    await page.getByRole("button", {
+        name: "Назад к чатам",
+    }).click();
+
+    await expect(list).toBeVisible();
+    await expect(panel).not.toBeVisible();
+});
+
+test("Support mobile: direct notification link", async ({ page }) => {
+    await page.setViewportSize({
+        width: 390,
+        height: 844,
+    });
+
+    await setAdminAuth(page);
+    await setupMocks(page);
+
+    await page.goto("/support?userId=202");
+
+    await expect(
+        page.locator(".admin-support-chat-panel")
+    ).toBeVisible();
+
+    await expect(
+        page.locator(".admin-support-chat-header")
+    ).toContainText("ID: 202");
+
+    await expect(
+        page.locator(".admin-support-message-row.user")
+    ).toContainText("Не могу открыть чат");
+
+    await expect(
+        page.locator(".admin-support-sidebar")
+    ).not.toBeVisible();
+});
+
+test("Support search: name phone and ID", async ({ page }) => {
+    await openSupportPage(page);
+
+    const search = page.getByRole("searchbox", {
+        name: "Поиск чатов",
+    });
+
+    const rows = page.locator(
+        ".admin-support-chat-item"
+    );
+
+    await search.fill("Иван");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText("Иван");
+
+    await search.fill("101");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText("Аким");
+
+    await search.fill("978 123");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText("Аким");
+
+    await search.fill("Несуществующий пользователь");
+    await expect(rows).toHaveCount(0);
+
+    await expect(
+        page.getByText("Ничего не найдено")
+    ).toBeVisible();
+
+    await page.getByRole("button", {
+        name: "Очистить поиск",
+    }).click();
+
+    await expect(rows).toHaveCount(2);
+});
+
+test("Support task: claim and complete inside conversation", async ({ page }) => {
+    const { makeAdminToken } = require(
+        "./utils/adminTestAuth"
+    );
+
+    const token = makeAdminToken(1, {
+        scope: "admin",
+        sid: "1",
+    });
+
+    await page.addInitScript(value => {
+        for (const key of [
+            "authToken",
+            "adminToken",
+            "token",
+        ]) {
+            localStorage.setItem(key, value);
+        }
+
+        localStorage.setItem("userRole", "admin");
+    }, token);
+
+    await setupMocks(page);
+
+    let task = {
+        id: "501",
+        task_type: "support",
+        resource_type: "support_conversation",
+        resource_id: "101",
+        status: "open",
+        owner_admin_id: null,
+        version: "1",
+    };
+
+    const actions = [];
+
+    await page.route(
+        "**/api/admin/tasks/support/101",
+        route => route.fulfill({
+            json: {
+                success: true,
+                task,
+                participants: [],
+            },
+        })
+    );
+
+    await page.route(
+        "**/api/admin/tasks/501/action",
+        async route => {
+            expect(route.request().method()).toBe("POST");
+
+            const body =
+                route.request().postDataJSON();
+
+            actions.push(body);
+
+            if (body.action === "claim") {
+                expect(body.expectedVersion).toBe("1");
+
+                task = {
+                    ...task,
+                    status: "in_progress",
+                    owner_admin_id: 1,
+                    owner_name: "Тестовый администратор",
+                    version: "2",
+                };
+            } else {
+                expect(body.action).toBe("complete");
+                expect(body.expectedVersion).toBe("2");
+                expect(body.resolution).toBe(
+                    "Вопрос пользователя решён"
+                );
+
+                task = null;
+            }
+
+            return route.fulfill({
+                json: {
+                    success: true,
+                    changed: true,
+                    task,
+                },
+            });
+        }
+    );
+
+    await page.goto("/support?userId=101");
+
+    const controls = page.locator(
+        ".support-task-controls"
+    );
+
+    await controls.getByRole("button", {
+        name: "Взять в работу",
+    }).click();
+
+    await expect(controls).toContainText(
+        "Обращение у вас в работе"
+    );
+
+    await controls.getByRole("button", {
+        name: "Завершить обращение",
+    }).click();
+
+    await expect(
+        controls.getByRole("button", {
+            name: "Подтвердить завершение",
+        })
+    ).toBeDisabled();
+
+    await controls.getByPlaceholder(
+        "Кратко опишите результат"
+    ).fill("Вопрос пользователя решён");
+
+    await controls.getByRole("button", {
+        name: "Подтвердить завершение",
+    }).click();
+
+    await expect(controls).toContainText(
+        "Нет активной задачи"
+    );
+
+    await expect(
+        page.locator(".admin-support-message-row")
+    ).toHaveCount(2);
+
+    expect(
+        actions.map(item => item.action)
+    ).toEqual(["claim", "complete"]);
 });

@@ -311,3 +311,65 @@ test(
         );
     }
 );
+
+for (const code of [
+    "disability_verification",
+    "large_family_verification",
+]) {
+    test(`Category consent: ${code}`, () => {
+        const h = loadService();
+
+        const document =
+            h.getConsentDocument(code);
+
+        assert.ok(document);
+        assert.equal(document.code, code);
+        assert.ok(document.text);
+        assert.ok(document.version);
+
+        assert.match(
+            document.sha256,
+            /^[a-f0-9]{64}$/
+        );
+
+        assert.deepEqual(
+            h.validateConsent({
+                code,
+                version: document.version,
+                sha256: document.sha256,
+                confirmed: true,
+            }),
+            document
+        );
+
+        const pension =
+            h.getConsentDocument(
+                "pension_verification"
+            );
+
+        assert.notEqual(
+            document.sha256,
+            pension.sha256
+        );
+
+        assert.throws(
+            () => h.validateConsent({
+                code,
+                version: pension.version,
+                sha256: pension.sha256,
+                confirmed: true,
+            }),
+            { httpStatus: 428 }
+        );
+
+        assert.throws(
+            () => h.validateConsent({
+                code,
+                version: document.version,
+                sha256: document.sha256,
+                confirmed: false,
+            }),
+            { httpStatus: 428 }
+        );
+    });
+}
