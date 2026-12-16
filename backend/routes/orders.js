@@ -17,7 +17,6 @@ const path = require("path");
 const multer = require("multer");
 const {
     canPublishOrder,
-    notifyAdminsAboutNewOrder,
 } = require("../services/orderPublicationService");
 const {
     Order,
@@ -1580,13 +1579,6 @@ module.exports = (io) => {
             });
 
             if (canPublishOrder(newOrder)) {
-                await notifyAdminsAboutNewOrder({
-                    order: newOrder,
-                    category: selectedCategory,
-                    subcategory: selectedSubcategory,
-                    creatorId: userId,
-                });
-
                 io.emit("orderUpdated");
             }
             return res.status(201).json({

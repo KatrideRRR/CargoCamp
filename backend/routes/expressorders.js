@@ -262,180 +262,6 @@ function emitExpressOrderUpdate(io, order, payload = {}) {
     });
 }
 
-const notifyAdminsAboutNewExpressOrder = async ({order, creatorId,}) => {
-        try {
-            if (!order?.id) {
-                return;
-            }
-
-            const admins =
-                await User.findAll({
-                    where: {
-                        role: "admin",
-                    },
-
-                    attributes: [
-                        "id",
-                    ],
-                });
-
-            const adminIds = [
-                ...new Set(
-                    admins
-                        .map((admin) =>
-                            Number(admin.id)
-                        )
-                        .filter(
-                            (id) =>
-                                Number.isInteger(id) &&
-                                id > 0
-                        )
-                ),
-            ];
-
-            if (
-                adminIds.length === 0
-            ) {
-                console.warn(
-                    `Администраторы не найдены. Уведомление по экспресс-заказу №${order.id} не отправлено.`
-                );
-
-                return;
-            }
-
-            const typeLabel =
-                order.type === "taxi"
-                    ? "Такси"
-                    : order.type ===
-                    "courier"
-                        ? "Курьер"
-                        : "Экспресс";
-
-            const amount =
-                Number(
-                    order.totalPrice ||
-                    0
-                );
-
-            const title =
-                `Новый экспресс-заказ №${order.id}`;
-
-            const body = [
-                typeLabel,
-
-                amount > 0
-                    ? `${amount.toLocaleString(
-                        "ru-RU"
-                    )} ₽`
-                    : null,
-
-                order.fromAddress &&
-                order.toAddress
-                    ? `${order.fromAddress} → ${order.toAddress}`
-                    : null,
-            ]
-                .filter(Boolean)
-                .join(" • ");
-
-            const notificationData = {
-                orderId:
-                order.id,
-
-                expressOrderId:
-                order.id,
-
-                orderType:
-                    "express",
-
-                creatorId:
-                    creatorId ||
-                    order.creatorId,
-
-                executorId:
-                    order.executorId ||
-                    null,
-
-                expressType:
-                order.type,
-
-                fromAddress:
-                order.fromAddress,
-
-                toAddress:
-                order.toAddress,
-
-                fromLat:
-                order.fromLat,
-
-                fromLng:
-                order.fromLng,
-
-                toLat:
-                order.toLat,
-
-                toLng:
-                order.toLng,
-
-                proposedSum:
-                amount,
-
-                totalPrice:
-                amount,
-
-                status:
-                order.status,
-
-                adminUnfiltered:
-                    true,
-            };
-
-            await notifyMany(
-                adminIds,
-                {
-                    type:
-                        "admin_new_express_order",
-
-                    title,
-
-                    body,
-
-                    orderId:
-                    order.id,
-
-                    orderType:
-                        "express",
-
-                    data:
-                    notificationData,
-
-                    socketEvent:
-                        "adminNewExpressOrder",
-
-                    socketPayload: {
-                        ...notificationData,
-
-                        message:
-                            `Создан новый экспресс-заказ №${order.id}`,
-                    },
-                }
-            );
-
-        } catch (error) {
-            console.error(
-                "Ошибка уведомления администраторов об экспресс-заказе:",
-                {
-                    orderId:
-                        order?.id ||
-                        null,
-
-                    error:
-                        error?.message ||
-                        error,
-                }
-            );
-        }
-    };
-
 function emitExpressStatusToParticipants(io, order, payload = {}) {
     if (!io || !order) return;
 
@@ -747,6 +573,7 @@ router.get("/express-orders/me", authenticateToken, async (req, res) => {
             where,
             order: [["id", "DESC"]],
             limit: 200,
+            attributes: { include: ["recipientPhone"] },
         });
 
         /*
@@ -871,6 +698,7 @@ router.post("/express-orders", authenticateToken, async (req, res) => {
             paymentType,
             subcategory = null,
             description = null,
+            recipientPhone = null,
             totalPrice,
 
             distanceKm,
@@ -894,6 +722,26 @@ router.post("/express-orders", authenticateToken, async (req, res) => {
         if (!["taxi", "courier"].includes(type)) {
             await t.rollback();
             return res.status(400).json({ success: false, message: "type должен быть taxi|courier" });
+        }
+
+        let normalizedRecipientPhone = null;
+
+        if (type === "courier" && recipientPhone !== null && recipientPhone !== "") {
+            let digits = typeof recipientPhone === "string"
+                ? recipientPhone.replace(/[\s()+-]/g, "") : "";
+
+            if (/^\d{10}$/.test(digits)) digits = `7${digits}`;
+            if (/^8\d{10}$/.test(digits)) digits = `7${digits.slice(1)}`;
+
+            if (!/^7\d{10}$/.test(digits)) {
+                await t.rollback();
+                return res.status(400).json({
+                    success: false,
+                    message: "Укажите корректный телефон получателя: +7 и 10 цифр",
+                });
+            }
+
+            normalizedRecipientPhone = `+${digits}`;
         }
 
         if (!["cash", "guarantee"].includes(paymentType)) {
@@ -1076,6 +924,7 @@ router.post("/express-orders", authenticateToken, async (req, res) => {
                 status: "created",
                 subcategory,
                 description,
+                recipientPhone: normalizedRecipientPhone,
             },
             { transaction: t }
         );
@@ -1199,11 +1048,6 @@ router.post("/express-orders", authenticateToken, async (req, res) => {
                 error
             );
         }
-
-        await notifyAdminsAboutNewExpressOrder({
-            order,
-            creatorId,
-        });
 
         try {
             await notifyNearbyExpressExecutors({

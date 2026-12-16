@@ -1,6 +1,7 @@
 import { compactExpressAddress } from "../utils/compactExpressAddress";
 import React, { useEffect, useMemo, useState, useCallback } from "react";
 import { Capacitor } from "@capacitor/core";
+import InputMask from "react-input-mask";
 import "../styles/CreateExpressOrder.css";
 import "../styles/CreateExpressOrderDark.css";
 import axiosInstance from "../utils/axiosInstance";
@@ -281,6 +282,7 @@ const CreateExpressOrder = () => {
         subcategory: "",       // optional
         totalPrice: "",
         description: "",
+        recipientPhone: "",
 
         fromAddress: "",
         fromLat: "",
@@ -934,6 +936,11 @@ const CreateExpressOrder = () => {
         }
 
         if (step === 3) {
+            if (type === "courier" && form.recipientPhone &&
+                !/^\d{10}$/.test(form.recipientPhone)) {
+                return "Укажите корректный телефон получателя: +7 и 10 цифр";
+            }
+
             const totalPrice =
                 Number(form.totalPrice);
 
@@ -1021,6 +1028,9 @@ const CreateExpressOrder = () => {
 
                 description:
                     form.description || null,
+
+                recipientPhone: type === "courier" && form.recipientPhone
+                    ? `+7${form.recipientPhone}` : null,
 
                 fromAddress:
                 form.fromAddress,
@@ -1258,6 +1268,7 @@ const CreateExpressOrder = () => {
                 form.toAddress ||
                 form.totalPrice ||
                 form.description ||
+                form.recipientPhone ||
                 form.subcategory ||
                 type !== "taxi"
             )}
@@ -1918,6 +1929,61 @@ const CreateExpressOrder = () => {
                         </div>
                     )}
 
+                    {type === "courier" && (
+                        <div className="cc-express-recipient">
+                            <label htmlFor="express-recipient-phone">
+                                Телефон получателя
+                            </label>
+
+                            <div className="cc-express-recipient__number">
+                                <span className="cc-express-recipient__prefix">+7</span>
+
+                                <InputMask
+                                    id="express-recipient-phone"
+                                    aria-describedby="express-recipient-phone-hint"
+                                    className="exo-control"
+                                    type="tel"
+                                    inputMode="tel"
+                                    autoComplete="off"
+                                    mask="999 999-99-99"
+                                    maskChar={null}
+                                    value={form.recipientPhone}
+                                    onChange={event => {
+                                        setField(
+                                            "recipientPhone",
+                                            event.target.value.replace(/\D/g, "")
+                                        );
+                                        setError("");
+                                    }}
+                                    onPaste={event => {
+                                        let digits = event.clipboardData
+                                            .getData("text").replace(/\D/g, "");
+
+                                        if (digits.length === 11 && /^[78]/.test(digits)) {
+                                            digits = digits.slice(1);
+                                        }
+
+                                        if (digits.length > 10) {
+                                            event.preventDefault();
+                                            setError(
+                                                "Укажите корректный телефон получателя: +7 и 10 цифр"
+                                            );
+                                        } else if (digits.length === 10) {
+                                            event.preventDefault();
+                                            setField("recipientPhone", digits);
+                                            setError("");
+                                        }
+                                    }}
+                                    placeholder="978 123-45-67"
+                                />
+                            </div>
+
+                            <small id="express-recipient-phone-hint">
+                                Необязательно. Курьер увидит номер после принятия заказа.
+                            </small>
+                        </div>
+                    )}
+
                     <textarea
                         aria-label="Комментарий к экспресс-заказу"
 
@@ -2069,6 +2135,26 @@ const CreateExpressOrder = () => {
                             <Pencil size={16} />
 
                         </button>
+
+                        {type === "courier" && form.recipientPhone && (
+                            <button
+                                type="button"
+                                className="cc-express-review__row"
+                                onClick={() => goToWizardStep(3)}
+                                aria-label="Изменить телефон получателя"
+                            >
+                                <span className="cc-express-review__text">
+                                    <small>Телефон получателя</small>
+                                    <strong>
+                                        {form.recipientPhone.replace(
+                                            /^(\d{3})(\d{3})(\d{2})(\d{2})$/,
+                                            "+7 ($1) $2-$3-$4"
+                                        )}
+                                    </strong>
+                                </span>
+                                <Pencil size={16} />
+                            </button>
+                        )}
 
                         {form.description.trim() && (
                             <button

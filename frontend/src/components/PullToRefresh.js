@@ -22,11 +22,11 @@ export default function PullToRefresh() {
         }
 
         const isAtTop = () => {
-            const list = document.querySelector(
-                ".cc-active-orders-scroll"
+            const lists = document.querySelectorAll(
+                ".cc-active-orders-scroll, .order-detail-page"
             );
 
-            if (list && list.scrollTop > 2) {
+            if (Array.from(lists).some(list => list.scrollTop > 2)) {
                 return false;
             }
 

@@ -242,28 +242,6 @@ test(
 );
 
 test(
-    "неоплаченный заказ не отправляет уведомления администраторам",
-    async () => {
-        const h = createHarness();
-
-        const result =
-            await h.notifyAdminsAboutNewOrder({
-                order: createOrder({
-                    status: "pending_payment",
-                    promotionCost: 100,
-                }),
-            });
-
-        assert.equal(result, false);
-        assert.equal(h.calls.adminQueries, 0);
-        assert.equal(
-            h.calls.notifications.length,
-            0
-        );
-    }
-);
-
-test(
     "неоплаченный заказ не отправляет событие публикации",
     async () => {
         const h = createHarness();
@@ -291,7 +269,7 @@ test(
 );
 
 test(
-    "оплаченный заказ отправляет Socket.IO и уведомление администраторам",
+    "оплаченный заказ публикуется без служебного уведомления администраторам",
     async () => {
         const h = createHarness();
 
@@ -320,26 +298,7 @@ test(
             "orderUpdated"
         );
 
-        assert.equal(
-            h.calls.notifications.length,
-            1
-        );
-
-        assert.deepEqual(
-            h.calls.notifications[0].userIds,
-            [10, 20]
-        );
-
-        assert.equal(
-            h.calls.notifications[0]
-                .notification.type,
-            "admin_new_order"
-        );
-
-        assert.equal(
-            h.calls.notifications[0]
-                .notification.data.paidPromotionPush,
-            true
-        );
+        assert.equal(h.calls.notifications.length, 0);
+        assert.equal(h.calls.adminQueries, 0);
     }
 );

@@ -28,6 +28,12 @@ module.exports = (sequelize, DataTypes) => {
                 field: 'executor_id',
             },
 
+            recipientPhone: {
+                type: DataTypes.STRING(16),
+                allowNull: true,
+                field: 'recipient_phone',
+            },
+
             executorVehicleBrand: {
                 type: DataTypes.STRING(100),
                 allowNull: true,
@@ -279,6 +285,9 @@ module.exports = (sequelize, DataTypes) => {
         },
         {
             tableName: 'express_orders',
+            defaultScope: {
+                attributes: { exclude: ['recipientPhone'] },
+            },
             underscored: true,
             timestamps: true,
             createdAt: 'created_at',

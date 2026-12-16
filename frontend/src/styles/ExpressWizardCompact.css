@@ -830,3 +830,50 @@ html .cc-order-composer-content.cc-express-composer
 .suggestions li button:hover {
     background: var(--cc-surface-soft);
 }
+
+/* Courier recipient phone */
+.cc-express-recipient {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    color: var(--cc-text);
+    font-size: 14px;
+}
+
+.cc-express-recipient small {
+    color: var(--cc-muted);
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.cc-express-recipient__number {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    border: 1px solid var(--cc-border);
+    border-radius: 14px;
+    background: var(--cc-surface);
+    overflow: hidden;
+}
+
+.cc-express-recipient__prefix {
+    flex: 0 0 auto;
+    padding-left: 14px;
+    color: var(--cc-text);
+    font-size: 16px;
+}
+
+.cc-express-recipient__number .exo-control {
+    flex: 1;
+    min-width: 0;
+    padding-left: 8px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    font-size: 16px;
+}
+
+.cc-express-recipient__number:focus-within {
+    border-color: var(--cc-primary);
+}

@@ -4,10 +4,12 @@ html .order-detail-page {
     color: var(--cc-text);
     background: var(--cc-surface);
 
-    min-height: 100dvh;
-
-    padding-bottom:
-            calc(120px + env(safe-area-inset-bottom, 0px));
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
 
     font-family: var(--cc-font-family);
 }
@@ -701,14 +703,12 @@ html .order-detail-page .cc-detail-customer__avatar {
 
 /* CargoCamp — order detail navigation clearance */
 
-html .order-detail-page {
-    padding-bottom:
-        calc(200px + env(safe-area-inset-bottom, 0px));
+html body:not(.hide-bottom-menu) .order-detail-page {
+    padding-bottom: calc(var(--app-page-bottom) + 100px) !important;
 }
 
 html .order-detail-page .cc-detail-footer {
-    bottom:
-        calc(92px + env(safe-area-inset-bottom, 0px));
+    bottom: var(--app-page-bottom);
 
     padding: 12px 16px;
 
