@@ -115,6 +115,7 @@ const ExpressOrderCard = ({
                               onOpenChat,
                               onOpenDispute,
                               onCallUser,
+                              onCallRecipient,
                               onCompletedSuccessfully,
                               onOrderUpdated,
                           }) => {
@@ -191,7 +192,7 @@ const ExpressOrderCard = ({
             if (res?.data?.success && res.data.order) {
                 const updatedOrder = res.data.order;
 
-                setLocalOrder(updatedOrder);
+                setLocalOrder(previous => ({ ...previous, ...updatedOrder }));
                 onOrderUpdated?.(updatedOrder);
             }
 
@@ -618,10 +619,31 @@ const ExpressOrderCard = ({
                             className="express-secondaryBtn"
                             onClick={() => onCallUser?.(currentOrder)}
                             type="button"
+                            aria-label={isExecutor && currentOrder.type === "courier"
+                                ? "Позвонить заказчику" : "Позвонить"}
+                            title={isExecutor && currentOrder.type === "courier"
+                                ? "Позвонить заказчику" : "Позвонить"}
                         >
                             <FaPhone />
-                            <span className="btn-text">Позвонить</span>
+                            <span className="btn-text">
+                                {isExecutor && currentOrder.type === "courier"
+                                    ? "Заказчику" : "Позвонить"}
+                            </span>
                         </button>
+
+                        {isExecutor && currentOrder.type === "courier" &&
+                            currentOrder.recipientPhone && (
+                            <button
+                                className="express-secondaryBtn"
+                                onClick={() => onCallRecipient?.(currentOrder)}
+                                type="button"
+                                aria-label="Позвонить получателю"
+                                title="Позвонить получателю"
+                            >
+                                <FaPhone />
+                                <span className="btn-text">Получателю</span>
+                            </button>
+                        )}
 
                         <button
                             className="express-secondaryBtn"

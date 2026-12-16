@@ -2747,7 +2747,9 @@ const ActiveOrdersPage = () => {
 
                                                 openDisputeModal(order, "express")
 
-                                            }                                            onCallUser={async (order) => {
+                                            }
+                                            onCallRecipient={(order) => callPhone(order.recipientPhone)}
+                                            onCallUser={async (order) => {
                                                 const phone = Number(order.creatorId) === Number(user.id)
                                                     ? await getUserPhone(order.executorId)
                                                     : await getUserPhone(order.creatorId);
