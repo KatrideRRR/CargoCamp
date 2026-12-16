@@ -1,5 +1,5 @@
 {
-  "originHash" : "b32896805e6c0b8041c2e93bfd9083af36a870a2d1039180b5bacaf36c9cf4f3",
+  "originHash" : "8cc7697dcf2786418f2ade744f64bcecb8c3df83c613bf321dcdd9b1713ec4b9",
   "pins" : [
     {
       "identity" : "abseil-cpp-binary",
@@ -98,6 +98,15 @@
       "state" : {
         "revision" : "040d087ac2267d2ddd4cca36c757d1c6a05fdbfe",
         "version" : "101.0.0"
+      }
+    },
+    {
+      "identity" : "ion-ios-filesystem",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/ionic-team/ion-ios-filesystem.git",
+      "state" : {
+        "revision" : "549c18ad9d9bb70d05df37cc3f6f7aa7f5d0ee52",
+        "version" : "2.0.1"
       }
     },
     {

@@ -238,7 +238,9 @@
     color: #64748b;
 }
 
-.dashboard-workspace-open {
+.dashboard-workspace .dashboard-workspace-open,
+.dashboard-workspace .dashboard-workspace-open:visited {
+    color: #ffffff;
     display: flex;
     align-items: center;
     justify-content: space-between;

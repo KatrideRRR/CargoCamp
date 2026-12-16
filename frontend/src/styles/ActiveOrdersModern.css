@@ -949,3 +949,53 @@ html .cc-active-documents-sheet
 
     cursor: pointer;
 }
+
+/* Mobile active order contact actions */
+@media (max-width: 768px) {
+    html body .active-orders.cc-active-modern
+    :is(.active-buttons, .express-secondaryActions) {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        width: 100%;
+        gap: 6px;
+    }
+
+    html body .active-orders.cc-active-modern
+    :is(.active-buttons, .express-secondaryActions)
+    > :is(
+        .call-button,
+        .message-button,
+        .route-button,
+        .dispute-button,
+        .dispute-opened-button,
+        .express-secondaryBtn
+    ) {
+        display: flex;
+        flex: 1 1 0%;
+        width: 0 !important;
+        min-width: 44px;
+        min-height: 56px;
+        height: auto;
+        padding: 8px 3px;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        font-size: 10px;
+        line-height: 1.25;
+        white-space: normal;
+    }
+
+    html body .active-orders.cc-active-modern
+    .express-secondaryBtn .btn-text {
+        display: block !important;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    html body .active-orders.cc-active-modern
+    .message-button-content {
+        flex-direction: column;
+        gap: 5px;
+    }
+}
