@@ -28,7 +28,14 @@ import {
 import ExpressOrderCard from "../components/ExpressOrderCard";
 import RegularReservedOrderCard from "../components/RegularReservedOrderCard";
 import { ModalContext } from "../components/modalContext";
-import { openOrderRoute } from "../utils/orderNavigation";
+import {
+    openOrderRoute,
+    getOrderCoordinates,
+} from "../utils/orderNavigation";
+
+import {
+    getOrderCardRoute,
+} from "../utils/orderCardRoute";
 import OrderWorkTimer from "../components/OrderWorkTimer";
 
 import useVerifiedAssignments from "../hooks/useVerifiedAssignments";
@@ -909,11 +916,17 @@ const ActiveOrdersPage = () => {
         setCurrentImageIndex((prev) => (prev - 1 + currentImages.length) % currentImages.length);
     };
 
-    const handleRouteClick = async (order) => {
+    const handleRouteClick = async (order, target = "auto") => {
         try {
             await openOrderRoute(order, {
                 orderType: "regular",
-                target: "auto",
+                target,
+                confirmText:
+                    target === "A"
+                        ? "Открыть маршрут до точки А?"
+                        : target === "B"
+                            ? "Открыть маршрут до точки Б?"
+                            : "Открыть маршрут в Яндекс.Навигаторе?",
             });
         } catch (error) {
             console.error(
@@ -2180,7 +2193,15 @@ const ActiveOrdersPage = () => {
                                                         />
                                                     )}
 
-                                                    <div className="active-buttons">
+                                                    <div className={
+                                                        "active-buttons" +
+                                                        (
+                                                            isExecutor &&
+                                                            getOrderCardRoute(order)?.destination
+                                                                ? " cc-active-two-address-actions"
+                                                                : ""
+                                                        )
+                                                    }>
                                                         <button
                                                             className="call-button"
                                                             onClick={async (e) => {
@@ -2214,16 +2235,55 @@ const ActiveOrdersPage = () => {
                                                         </button>
 
                                                         {isExecutor && (
-                                                            <button
-                                                                className="route-button"
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    handleRouteClick(order);
-                                                                }}
-                                                            >
-                                                                <FaRoute aria-hidden="true" />
-        <span>Маршрут</span>
-                                                            </button>
+                                                            getOrderCardRoute(order)?.destination ? (
+                                                                <>
+                                                                    <button
+                                                                        type="button"
+                                                                        className="route-button cc-route-pickup"
+                                                                        aria-label="Маршрут к точке А"
+                                                                        disabled={!getOrderCoordinates(order, {
+                                                                            orderType: "regular",
+                                                                            target: "A",
+                                                                        })}
+                                                                        onClick={event => {
+                                                                            event.stopPropagation();
+                                                                            handleRouteClick(order, "A");
+                                                                        }}
+                                                                    >
+                                                                        <FaRoute aria-hidden="true" />
+                                                                        <span>Маршрут к А</span>
+                                                                    </button>
+
+                                                                    <button
+                                                                        type="button"
+                                                                        className="route-button cc-route-destination"
+                                                                        aria-label="Маршрут к точке Б"
+                                                                        disabled={!getOrderCoordinates(order, {
+                                                                            orderType: "regular",
+                                                                            target: "B",
+                                                                        })}
+                                                                        onClick={event => {
+                                                                            event.stopPropagation();
+                                                                            handleRouteClick(order, "B");
+                                                                        }}
+                                                                    >
+                                                                        <FaRoute aria-hidden="true" />
+                                                                        <span>Маршрут к Б</span>
+                                                                    </button>
+                                                                </>
+                                                            ) : (
+                                                                <button
+                                                                    type="button"
+                                                                    className="route-button"
+                                                                    onClick={event => {
+                                                                        event.stopPropagation();
+                                                                        handleRouteClick(order);
+                                                                    }}
+                                                                >
+                                                                    <FaRoute aria-hidden="true" />
+                                                                    <span>Маршрут</span>
+                                                                </button>
+                                                            )
                                                         )}
 
                                                         <button

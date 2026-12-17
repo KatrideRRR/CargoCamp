@@ -2733,3 +2733,366 @@ test.describe("Черновики обычных заказов", () => {
     );
 
 });
+
+
+test.describe("Regular order — destination and cargo UX", () => {
+    const deliveryService = {
+        type: "subcategory",
+        categoryId: 3,
+        categoryName: "Грузоперевозки",
+        subcategoryId: 53,
+        subcategoryName: "Доставка стройматериалов",
+        label: "Доставка стройматериалов",
+        pricingConfig: null,
+        formConfig: {
+            fields: [
+                {
+                    key: "destinationAddress",
+                    type: "address",
+                    label: "Куда доставить",
+                    required: true,
+                    coordinatesKey: "destinationCoordinates",
+                },
+                {
+                    key: "cargoType",
+                    type: "text",
+                    label: "Что нужно перевезти",
+                    required: true,
+                    maxLength: 500,
+                },
+                {
+                    key: "problemDescription",
+                    type: "textarea",
+                    label: "Дополнительные сведения",
+                    maxLength: 1500,
+                },
+            ],
+        },
+    };
+
+    async function openDelivery(page, width = 390) {
+        await page.setViewportSize({
+            width,
+            height: 844,
+        });
+
+        await setFakeAuth(page);
+        await setupCreateOrderMocks(page);
+
+        await page.route("**/api/category/search**", route =>
+            route.fulfill({
+                status: 200,
+                json: {
+                    success: true,
+                    results: [deliveryService],
+                },
+            })
+        );
+
+        await page.goto(`${FRONT_URL}/create-order`);
+
+        await selectTestService(
+            page,
+            "Доставка стройматериалов",
+            "Доставка стройматериалов"
+        );
+
+        await goToOrderStep(page, 2);
+
+        await expect(
+            page.locator("#dynamic-address-destinationAddress")
+        ).toBeVisible();
+    }
+
+    test("@release-smoke two addresses retain compact mobile layout", async ({ page }) => {
+        await openDelivery(page, 360);
+
+        await expect(page.locator(".miniCardBtn"))
+            .toContainText("Откуда?");
+
+        await expect(page.locator(".cc-destination-caption"))
+            .toHaveText("Куда?");
+
+        await expect(
+            page.getByRole("button", {
+                name: "Выбрать второй адрес на карте",
+            })
+        ).toBeVisible();
+
+        await expect(
+            page.locator(".cc-destination-quick-actions")
+        ).toBeVisible();
+
+        for (const key of [
+            "vehicleType",
+            "estimatedWeightKg",
+            "cargoWeight",
+            "weightKg",
+            "weight_kg",
+        ]) {
+            await expect(
+                page.locator(`#dynamic-field-${key}`)
+            ).toHaveCount(0);
+        }
+
+        const body = page.locator(
+            ".cc-order-wizard .cc-sheet__body"
+        );
+
+        await expect.poll(
+            () => body.evaluate(
+                el => el.scrollWidth - el.clientWidth
+            ),
+            {
+                timeout: 5000,
+                message: "Mobile layout must not overflow",
+            }
+        ).toBeLessThanOrEqual(2);
+
+        await expect(
+            page.locator(".cc-order-wizard .cc-sheet__footer")
+        ).toBeVisible();
+    });
+
+    test("cargo description grows and shrinks automatically", async ({ page }) => {
+        await openDelivery(page);
+
+        const field = page.locator(
+            "textarea#dynamic-field-cargoType"
+        );
+
+        await expect(field).toBeVisible();
+
+        const height = () => field.evaluate(
+            el => el.getBoundingClientRect().height
+        );
+
+        const initialHeight = await height();
+
+        await field.fill(
+            "Цемент, кирпич, доски и листы ОСБ. ".repeat(10)
+        );
+
+        await expect.poll(height)
+            .toBeGreaterThan(initialHeight);
+
+        const contentOverflow = await field.evaluate(
+            el => el.scrollHeight - el.clientHeight
+        );
+
+        expect(contentOverflow).toBeLessThanOrEqual(2);
+
+        await field.fill("Цемент");
+
+        await expect.poll(height)
+            .toBeLessThanOrEqual(initialHeight + 2);
+
+        await expect(field).toHaveAttribute("maxlength", "500");
+    });
+
+    test("profile address changes only destination", async ({ page }) => {
+        await openDelivery(page);
+
+        const pickup = page.locator(".miniCardBtn .miniSub");
+        const originalPickup = await pickup.innerText();
+
+        const actions = page.locator(
+            ".cc-destination-quick-actions"
+        );
+
+        await actions.getByRole("button", {
+            name: "Из профиля",
+            exact: true,
+        }).click();
+
+        await expect(
+            page.locator("#dynamic-address-destinationAddress")
+        ).toHaveValue(/Пушкина/);
+
+        await expect(
+            page.locator(".dynamicAddressConfirmed")
+        ).toBeVisible();
+
+        await expect(pickup).toHaveText(originalPickup);
+    });
+
+
+    test("publication preserves independent pickup and destination coordinates", async ({ page }) => {
+        await page.addInitScript(() => {
+            Object.defineProperty(navigator, "geolocation", {
+                configurable: true,
+                value: {
+                    getCurrentPosition(success) {
+                        success({
+                            coords: {
+                                latitude: 44.9700,
+                                longitude: 34.1300,
+                                accuracy: 10,
+                            },
+                        });
+                    },
+                },
+            });
+        });
+
+        await openDelivery(page);
+
+        await page.route(
+            "https://geocode-maps.yandex.ru/1.x/**",
+            route => route.fulfill({
+                status: 200,
+                json: {
+                    response: {
+                        GeoObjectCollection: {
+                            featureMember: [{
+                                GeoObject: {
+                                    name: "Симферополь, улица Киевская, 10",
+                                    Point: {
+                                        pos: "34.1300 44.9700",
+                                    },
+                                },
+                            }],
+                        },
+                    },
+                },
+            })
+        );
+
+        await page.locator(".cc-destination-quick-actions")
+            .getByRole("button", {
+                name: "GPS",
+                exact: true,
+            })
+            .click();
+
+        await expect(
+            page.locator("#dynamic-address-destinationAddress")
+        ).toHaveValue(/Киевская/);
+
+        await page.locator("#dynamic-field-cargoType")
+            .fill("Цемент, кирпич и доски");
+
+        await goToOrderStep(page, 3);
+
+        await page.locator("#order-proposed-sum")
+            .fill("2000");
+
+        let createRequest = null;
+
+        await page.route(
+            "**/api/orders/",
+            async route => {
+                createRequest = route.request();
+
+                await route.fulfill({
+                    status: 200,
+                    json: {
+                        success: true,
+                        id: 777,
+                    },
+                });
+            }
+        );
+
+        page.on("dialog", dialog => dialog.accept());
+
+        await clickCreateOrderButton(page);
+
+        await expect.poll(
+            () => createRequest
+        ).not.toBeNull();
+
+        expect(
+            readMultipartText(createRequest, "coordinates")
+        ).toBe("44.9521,34.1024");
+
+        const details = readMultipartJson(
+            createRequest,
+            "serviceDetails"
+        );
+
+        expect(details.destinationAddress)
+            .toContain("Киевская");
+
+        expect(details.destinationCoordinates)
+            .toEqual({
+                lat: 44.97,
+                lng: 34.13,
+            });
+
+        expect(details.cargoType)
+            .toBe("Цемент, кирпич и доски");
+
+        for (const key of [
+            "vehicleType",
+            "estimatedWeightKg",
+            "cargoWeight",
+            "weightKg",
+            "weight_kg",
+        ]) {
+            expect(details).not.toHaveProperty(key);
+        }
+    });
+
+    test("GPS changes only destination", async ({ page }) => {
+        await page.addInitScript(() => {
+            Object.defineProperty(navigator, "geolocation", {
+                configurable: true,
+                value: {
+                    getCurrentPosition(success) {
+                        success({
+                            coords: {
+                                latitude: 44.9700,
+                                longitude: 34.1300,
+                                accuracy: 10,
+                            },
+                        });
+                    },
+                },
+            });
+        });
+
+        await openDelivery(page);
+
+        const pickup = page.locator(".miniCardBtn .miniSub");
+        const originalPickup = await pickup.innerText();
+
+        await page.route(
+            "https://geocode-maps.yandex.ru/1.x/**",
+            route => route.fulfill({
+                status: 200,
+                json: {
+                    response: {
+                        GeoObjectCollection: {
+                            featureMember: [{
+                                GeoObject: {
+                                    name: "Симферополь, улица Киевская, 10",
+                                    Point: {
+                                        pos: "34.1300 44.9700",
+                                    },
+                                },
+                            }],
+                        },
+                    },
+                },
+            })
+        );
+
+        await page.locator(".cc-destination-quick-actions")
+            .getByRole("button", {
+                name: "GPS",
+                exact: true,
+            })
+            .click();
+
+        await expect(
+            page.locator("#dynamic-address-destinationAddress")
+        ).toHaveValue(/Киевская/);
+
+        await expect(
+            page.locator(".dynamicAddressConfirmed")
+        ).toBeVisible();
+
+        await expect(pickup).toHaveText(originalPickup);
+    });
+});

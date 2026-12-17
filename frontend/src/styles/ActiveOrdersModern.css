@@ -999,3 +999,46 @@ html .cc-active-documents-sheet
         gap: 5px;
     }
 }
+
+
+/* Regular active orders — two independent route actions */
+
+html body .active-orders.cc-active-modern
+.cc-active-regular-card
+.active-buttons.cc-active-two-address-actions {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+}
+
+html body .active-orders.cc-active-modern
+.cc-active-regular-card
+.active-buttons.cc-active-two-address-actions > button {
+    width: 100% !important;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+    box-sizing: border-box;
+    justify-content: center;
+}
+
+html body .active-orders.cc-active-modern
+.cc-active-regular-card
+.active-buttons.cc-active-two-address-actions
+> :is(
+    .dispute-button,
+    .dispute-opened-button,
+    .remind-complete-button
+) {
+    grid-column: 1 / -1;
+}
+
+html body .active-orders.cc-active-modern
+.cc-active-regular-card
+.active-buttons.cc-active-two-address-actions
+> .route-button {
+    white-space: normal;
+    text-align: center;
+}

@@ -511,7 +511,13 @@ router.get("/search", async (req, res) => {
                     ? {
                         ...candidate.formConfig,
                         fields: candidate.formConfig.fields.filter(
-                            (field) => field?.key !== "vehicleType"
+                            (field) => ![
+                                "vehicleType",
+                                "estimatedWeightKg",
+                                "cargoWeight",
+                                "weightKg",
+                                "weight_kg",
+                            ].includes(field?.key)
                         ),
                     }
                     : candidate.formConfig || null,

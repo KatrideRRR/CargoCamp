@@ -56,12 +56,17 @@ function DynamicAddressField({
                                  searchCenter,
                                  onAddressChange,
                                  onAddressSelect,
+                                 resolveAddress,
                              }) {
     const [suggestions, setSuggestions] = useState([]);
     const [isSearching, setIsSearching] = useState(false);
     const [isOpen, setIsOpen] = useState(false);
     const [isFocused, setIsFocused] = useState(false);
     const [searchError, setSearchError] = useState("");
+
+    const [quickAddressMode, setQuickAddressMode] = useState(null);
+    const [quickAddressError, setQuickAddressError] = useState("");
+    const quickRequestRef = useRef(0);
 
     const timerRef = useRef(null);
     const abortRef = useRef(null);
@@ -92,6 +97,8 @@ function DynamicAddressField({
 
     useEffect(() => {
         return () => {
+            quickRequestRef.current += 1;
+
             if (timerRef.current) {
                 clearTimeout(timerRef.current);
             }
@@ -199,7 +206,61 @@ function DynamicAddressField({
         }, 300);
     };
 
+    const cancelQuickAddress = () => {
+        quickRequestRef.current += 1;
+        setQuickAddressMode(null);
+        setQuickAddressError("");
+    };
+
+    const handleQuickAddress = async (mode) => {
+        const requestId = ++quickRequestRef.current;
+
+        setQuickAddressMode(mode);
+        setQuickAddressError("");
+
+        if (timerRef.current) {
+            clearTimeout(timerRef.current);
+        }
+
+        if (abortRef.current) {
+            abortRef.current.abort();
+            abortRef.current = null;
+        }
+
+        setIsSearching(false);
+        setSuggestions([]);
+        setIsOpen(false);
+        setSearchError("");
+
+        try {
+            const resolved = await resolveAddress(mode);
+
+            if (requestId !== quickRequestRef.current) {
+                return;
+            }
+
+            onAddressSelect(resolved);
+
+            fieldRef.current?.querySelector("input")?.blur();
+        } catch (error) {
+            if (requestId !== quickRequestRef.current) {
+                return;
+            }
+
+            setQuickAddressError(
+                mode === "gps"
+                    ? "Не удалось определить адрес по GPS. Выберите адрес вручную или на карте."
+                    : "Не удалось получить адрес из профиля. Выберите адрес вручную или на карте."
+            );
+        } finally {
+            if (requestId === quickRequestRef.current) {
+                setQuickAddressMode(null);
+            }
+        }
+    };
+
     const handleInputChange = (event) => {
+        cancelQuickAddress();
         const nextValue = event.target.value;
 
         /*
@@ -211,6 +272,7 @@ function DynamicAddressField({
     };
 
     const handleSelect = (suggestion) => {
+        cancelQuickAddress();
         if (typeof formatAddress === "function") {
             fieldRef.current?.querySelector("input")?.blur();
         }
@@ -287,6 +349,36 @@ function DynamicAddressField({
                     />
                 )}
             </div>
+
+            {typeof resolveAddress === "function" && (
+                <div className="cc-destination-quick-actions">
+                    <button
+                        type="button"
+                        disabled={Boolean(quickAddressMode)}
+                        onClick={() => handleQuickAddress("gps")}
+                    >
+                        {quickAddressMode === "gps"
+                            ? "Определяем…"
+                            : "GPS"}
+                    </button>
+
+                    <button
+                        type="button"
+                        disabled={Boolean(quickAddressMode)}
+                        onClick={() => handleQuickAddress("profile")}
+                    >
+                        {quickAddressMode === "profile"
+                            ? "Загрузка…"
+                            : "Из профиля"}
+                    </button>
+                </div>
+            )}
+
+            {quickAddressError && (
+                <div className="inline-error" role="alert">
+                    {quickAddressError}
+                </div>
+            )}
 
             {hasValidCoordinates && (
                 <div className="dynamicAddressConfirmed">

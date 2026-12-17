@@ -140,6 +140,40 @@ export function getOrderCoordinates(
     const express = isExpressOrder(order, orderType);
 
     if (!express) {
+        let details = order.serviceDetails;
+
+        if (typeof details === "string") {
+            try {
+                details = JSON.parse(details);
+            } catch {
+                details = null;
+            }
+        }
+
+        if (target === "B") {
+            return (
+                parseCoordinatesValue(
+                    details?.destinationCoordinates
+                ) ||
+                parseCoordinatesValue(
+                    details?.destinationAddressCoordinates
+                ) ||
+                parseCoordinatesValue(
+                    order.destinationCoordinates
+                ) ||
+                parseCoordinatesValue(
+                    order.destinationAddressCoordinates
+                )
+            );
+        }
+
+        if (target === "A") {
+            return (
+                parseCoordinatesValue(order.coordinates) ||
+                parseCoordinatesValue(order.locationCoordinates)
+            );
+        }
+
         return (
             parseCoordinatesValue(order.coordinates) ||
             parseCoordinatesValue(order.destinationCoordinates) ||

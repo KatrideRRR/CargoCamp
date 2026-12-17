@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect, useMemo, useLayoutEffect, useRef } from "react";
 import DynamicAddressField from "./DynamicAddressField";
 
 function checkFieldCondition(condition, values) {
@@ -109,6 +109,38 @@ export function isDynamicFieldVisible(
     );
 }
 
+function AutoGrowingTextarea(props) {
+    const ref = useRef(null);
+
+    useLayoutEffect(() => {
+        const element = ref.current;
+
+        if (!element) return;
+
+        const resize = () => {
+            element.style.height = "auto";
+
+            const style = window.getComputedStyle(element);
+
+            const borders =
+                (parseFloat(style.borderTopWidth) || 0) +
+                (parseFloat(style.borderBottomWidth) || 0);
+
+            element.style.height =
+                `${element.scrollHeight + borders}px`;
+        };
+
+        resize();
+
+        window.addEventListener("resize", resize);
+
+        return () =>
+            window.removeEventListener("resize", resize);
+    }, [props.value]);
+
+    return <textarea {...props} ref={ref} />;
+}
+
 function DynamicServiceFields({
                                   config,
                                   value,
@@ -116,6 +148,7 @@ function DynamicServiceFields({
                                   yandexApiKey,
                                   formatAddress,
                                   searchCenter,
+                                  resolveDestinationAddress,
                               }) {
 
     const fields = useMemo(
@@ -290,6 +323,11 @@ function DynamicServiceFields({
                             apiKey={yandexApiKey}
                             formatAddress={formatAddress}
                             searchCenter={searchCenter}
+                            resolveAddress={
+                                field.key === "destinationAddress"
+                                    ? resolveDestinationAddress
+                                    : undefined
+                            }
                             onAddressChange={(
                                 nextAddress
                             ) => {
@@ -419,7 +457,8 @@ function DynamicServiceFields({
                 }
 
                 if (
-                    field.type === "textarea"
+                    field.type === "textarea" ||
+                    field.key === "cargoType"
                 ) {
                     return (
                         <div
@@ -435,9 +474,10 @@ function DynamicServiceFields({
                             </label>
 
 
-                            <textarea
+                            <AutoGrowingTextarea
                                 id={`dynamic-field-${field.key}`}
-                                className="control textarea"
+                                className="control textarea cc-dynamic-autogrow"
+                                rows={field.key === "cargoType" ? 1 : 3}
                                 value={fieldValue}
                                 required={
                                     !!field.required
@@ -446,7 +486,11 @@ function DynamicServiceFields({
                                     field.maxLength ||
                                     undefined
                                 }
-                                placeholder={field.placeholder || field.label}
+                                placeholder={
+                                    field.key === "cargoType"
+                                        ? field.label
+                                        : field.placeholder || field.label
+                                }
                                 onChange={(event) =>
                                     updateField(
                                         field.key,
@@ -509,7 +553,11 @@ function DynamicServiceFields({
                                 field.maxLength ||
                                 undefined
                             }
-                            placeholder={field.placeholder || field.label}
+                            placeholder={
+                                field.type === "number"
+                                    ? field.label
+                                    : field.placeholder || field.label
+                            }
                             onChange={(event) => {
                                 const nextValue =
                                     field.type ===
