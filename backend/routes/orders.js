@@ -994,7 +994,9 @@ module.exports = (io) => {
                 Array.isArray(
                     selectedSubcategory?.formConfig?.fields
                 )
-                ? selectedSubcategory.formConfig.fields
+                ? selectedSubcategory.formConfig.fields.filter(
+                    (field) => field?.key !== "vehicleType"
+                )
                 : [];
 
             for (const field of configuredFields) {
