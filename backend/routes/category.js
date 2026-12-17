@@ -507,7 +507,14 @@ router.get("/search", async (req, res) => {
                 subcategoryName: candidate.subcategoryName,
                 subcategoryCode: candidate.subcategoryCode || null,
 
-                formConfig: candidate.formConfig || null,
+                formConfig: Array.isArray(candidate.formConfig?.fields)
+                    ? {
+                        ...candidate.formConfig,
+                        fields: candidate.formConfig.fields.filter(
+                            (field) => field?.key !== "vehicleType"
+                        ),
+                    }
+                    : candidate.formConfig || null,
 
                 price: candidate.price,
                 pricingConfig:
