@@ -995,7 +995,13 @@ module.exports = (io) => {
                     selectedSubcategory?.formConfig?.fields
                 )
                 ? selectedSubcategory.formConfig.fields.filter(
-                    (field) => field?.key !== "vehicleType"
+                    (field) => ![
+                        "vehicleType",
+                        "estimatedWeightKg",
+                        "cargoWeight",
+                        "weightKg",
+                        "weight_kg",
+                    ].includes(field?.key)
                 )
                 : [];
 

@@ -4470,3 +4470,177 @@ test.describe("ActiveOrdersPage — автоматический выбор вк
         ).toContainText("Заказ №102");
     });
 });
+
+
+
+test.describe("Regular active order — two addresses", () => {
+    async function openTwoAddressOrder(page) {
+        await setFakeAuthToken(page);
+        await setupFrontendMocks(page);
+
+        await page.route(
+            "**/api/orders/active-orders",
+            route => route.fulfill({
+                status: 200,
+                json: {
+                    orders: [{
+                        ...regularOrder,
+                        serviceDetails: {
+                            destinationAddress: "Улица Киевская, 10",
+                            destinationCoordinates: {
+                                lat: 55.7801,
+                                lng: 37.6502,
+                            },
+                        },
+                    }],
+                    notifications: [],
+                },
+            })
+        );
+
+        await page.goto(
+            `${FRONT_URL}/active-orders?platform=web`
+        );
+
+        const actions = page.locator(
+            ".cc-active-two-address-actions"
+        );
+
+        await expect(actions).toBeVisible();
+
+        return actions;
+    }
+
+    for (const width of [320, 360, 390, 430]) {
+        test(`two-column action layout at ${width}px`, async ({ page }) => {
+            await page.setViewportSize({
+                width,
+                height: 844,
+            });
+
+            const actions = await openTwoAddressOrder(page);
+
+            for (const selector of [
+                ".call-button",
+                ".message-button",
+                ".cc-route-pickup",
+                ".cc-route-destination",
+                ".dispute-button",
+            ]) {
+                await expect(
+                    actions.locator(selector)
+                ).toBeVisible();
+            }
+
+            await expect.poll(async () => {
+                return actions.evaluate(root => {
+                    const rect = selector => {
+                        const el = root.querySelector(selector);
+                        const box = el.getBoundingClientRect();
+
+                        return {
+                            x: box.x,
+                            y: box.y,
+                            width: box.width,
+                            height: box.height,
+                            right: box.right,
+                            bottom: box.bottom,
+                        };
+                    };
+
+                    const call = rect(".call-button");
+                    const message = rect(".message-button");
+                    const pickup = rect(".cc-route-pickup");
+                    const destination = rect(".cc-route-destination");
+                    const dispute = rect(".dispute-button");
+
+                    const rootBox = root.getBoundingClientRect();
+
+                    return {
+                        grid: getComputedStyle(root).display === "grid",
+                        equalContactWidths:
+                            Math.abs(call.width - message.width) <= 1,
+                        equalRouteWidths:
+                            Math.abs(pickup.width - destination.width) <= 1,
+                        contactsSameRow:
+                            Math.abs(call.y - message.y) <= 1,
+                        routesSameRow:
+                            Math.abs(pickup.y - destination.y) <= 1,
+                        correctRowOrder:
+                            pickup.y >= Math.max(call.bottom, message.bottom),
+                        complaintBelowRoutes:
+                            dispute.y >= Math.max(pickup.bottom, destination.bottom),
+                        complaintFullWidth:
+                            Math.abs(dispute.width - rootBox.width) <= 2,
+                        noOverlap:
+                            call.right <= message.x &&
+                            pickup.right <= destination.x,
+                        noOverflow:
+                            root.scrollWidth - root.clientWidth <= 2,
+                        touchTargets:
+                            [call, message, pickup, destination, dispute]
+                                .every(button => button.height >= 43),
+                    };
+                });
+            }).toEqual({
+                grid: true,
+                equalContactWidths: true,
+                equalRouteWidths: true,
+                contactsSameRow: true,
+                routesSameRow: true,
+                correctRowOrder: true,
+                complaintBelowRoutes: true,
+                complaintFullWidth: true,
+                noOverlap: true,
+                noOverflow: true,
+                touchTargets: true,
+            });
+        });
+    }
+
+    test("both route buttons open independent navigation targets", async ({ page }) => {
+        const actions = await openTwoAddressOrder(page);
+
+        await page.evaluate(() => {
+            window.__openedRoutes = [];
+            window.confirm = () => true;
+
+            window.open = url => {
+                window.__openedRoutes.push(String(url));
+
+                return {
+                    closed: false,
+                    focus() {},
+                };
+            };
+        });
+
+        const pickup = actions.getByRole("button", {
+            name: "Маршрут к точке А",
+            exact: true,
+        });
+
+        const destination = actions.getByRole("button", {
+            name: "Маршрут к точке Б",
+            exact: true,
+        });
+
+        await expect(pickup).toBeEnabled();
+        await expect(destination).toBeEnabled();
+
+        await pickup.click();
+        await destination.click();
+
+        const urls = await page.evaluate(
+            () => window.__openedRoutes
+        );
+
+        expect(urls).toHaveLength(2);
+
+        expect(new URL(urls[0]).searchParams.get("rtext"))
+            .toBe("~55.7558,37.6176");
+
+        expect(new URL(urls[1]).searchParams.get("rtext"))
+            .toBe("~55.7801,37.6502");
+    });
+});

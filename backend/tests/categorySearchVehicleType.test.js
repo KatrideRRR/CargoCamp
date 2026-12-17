@@ -130,7 +130,7 @@ test("construction delivery excludes mandatory vehicle selection", async () => {
 
     assert.deepEqual(
         result.formConfig.fields,
-        [addressField, weightField]
+        [addressField]
     );
 });
 
@@ -210,4 +210,51 @@ test("form containing only vehicle selection becomes empty", async () => {
     });
 
     assert.deepEqual(result.formConfig.fields, []);
+});
+
+
+test("all cargo weight variants are excluded from order forms", async () => {
+    const weightKeys = [
+        "estimatedWeightKg",
+        "cargoWeight",
+        "weightKg",
+        "weight_kg",
+    ];
+
+    const weightFields = weightKeys.map(key => ({
+        key,
+        label: "Вес груза",
+        type: "number",
+        required: true,
+    }));
+
+    const quantityField = {
+        key: "helpersCount",
+        label: "Количество грузчиков",
+        type: "number",
+        required: true,
+        min: 1,
+    };
+
+    for (const categoryId of [1, 2, 3, 4, 5, 6, 99]) {
+        for (const viaAlias of [false, true]) {
+            const result = await searchService({
+                categoryId,
+                viaAlias,
+                formConfig: {
+                    fields: [
+                        vehicleField,
+                        addressField,
+                        ...weightFields,
+                        quantityField,
+                    ],
+                },
+            });
+
+            assert.deepEqual(
+                result.formConfig.fields,
+                [addressField, quantityField]
+            );
+        }
+    }
 });

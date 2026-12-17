@@ -24,25 +24,25 @@ const addressField = {
     required: true,
 };
 
-const weightField = {
-    key: "cargoWeight",
-    label: "Вес груза",
+const quantityField = {
+    key: "helpersCount",
+    label: "Количество грузчиков",
     type: "number",
     required: true,
     min: 1,
-    max: 10000,
+    max: 20,
 };
 
 async function createOrder({
     categoryId = 3,
-    fields = [vehicleField, addressField, weightField],
+    fields = [vehicleField, addressField, quantityField],
     details = {
         destinationAddress: "Адрес доставки",
         destinationAddressCoordinates: {
             lat: 44.96,
             lng: 34.11,
         },
-        cargoWeight: 100,
+        helpersCount: 2,
     },
     price = 2000,
 } = {}) {
@@ -227,7 +227,7 @@ test("construction delivery is published without vehicle selection", async () =>
     assert.equal(result.created[0].proposedSum, 2000);
     assert.equal(result.created[0].paymentType, "cash");
     assert.equal(result.created[0].serviceDetails.vehicleType, undefined);
-    assert.equal(result.created[0].serviceDetails.cargoWeight, 100);
+    assert.equal(result.created[0].serviceDetails.helpersCount, 2);
 
     assert.deepEqual(result.events, [["orderUpdated"]]);
     assert.equal(result.audit.length, 1);
@@ -265,12 +265,12 @@ test("vehicle-only service configuration allows publication", async () => {
 
 test("other required fields remain mandatory", async () => {
     const result = await createOrder({
-        fields: [vehicleField, weightField],
+        fields: [vehicleField, quantityField],
         details: {},
     });
 
     assert.equal(result.status, 400);
-    assert.match(result.payload.message, /Вес груза/);
+    assert.match(result.payload.message, /Количество грузчиков/);
     assert.equal(result.created.length, 0);
     assert.equal(result.events.length, 0);
 });
@@ -290,8 +290,8 @@ test("required destination still needs valid coordinates", async () => {
 
 test("numeric field limits remain enforced", async () => {
     const result = await createOrder({
-        fields: [vehicleField, weightField],
-        details: { cargoWeight: 0 },
+        fields: [vehicleField, quantityField],
+        details: { helpersCount: 0 },
     });
 
     assert.equal(result.status, 400);
@@ -324,4 +324,54 @@ test("services without dynamic fields still allow publication", async () => {
     );
 
     assert.equal(result.created.length, 1);
+});
+
+
+test("orders can be published without any cargo weight fields", async () => {
+    const weightFields = [
+        "estimatedWeightKg",
+        "cargoWeight",
+        "weightKg",
+        "weight_kg",
+    ].map(key => ({
+        key,
+        label: "Вес груза",
+        type: "number",
+        required: true,
+        min: 1,
+    }));
+
+    for (const categoryId of [1, 2, 3, 4, 5, 6, 99]) {
+        const result = await createOrder({
+            categoryId,
+            fields: [
+                vehicleField,
+                addressField,
+                ...weightFields,
+            ],
+            details: {
+                destinationAddress: "Адрес доставки",
+                destinationAddressCoordinates: {
+                    lat: 44.96,
+                    lng: 34.11,
+                },
+            },
+        });
+
+        assert.equal(
+            result.status,
+            201,
+            JSON.stringify(result.payload)
+        );
+
+        assert.equal(result.created.length, 1);
+        assert.equal(result.created[0].proposedSum, 2000);
+
+        for (const field of weightFields) {
+            assert.equal(
+                result.created[0].serviceDetails[field.key],
+                undefined
+            );
+        }
+    }
 });

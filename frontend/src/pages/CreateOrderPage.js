@@ -1527,6 +1527,75 @@ function CreateOrderForm({ draftUserId }) {
         setMarkerPosition([s.lat, s.lon]);
     };
 
+    const resolveDestinationAddress = async (mode) => {
+        let lat;
+        let lng;
+        let address;
+
+        if (mode === "gps") {
+            const location = await getCurrentLocation();
+
+            lat = location.latitude;
+            lng = location.longitude;
+        } else {
+            address = String(profile?.locationAddress || "").trim();
+
+            lat = profile?.locationLat == null ||
+                profile.locationLat === ""
+                ? NaN
+                : Number(profile.locationLat);
+
+            lng = profile?.locationLng == null ||
+                profile.locationLng === ""
+                ? NaN
+                : Number(profile.locationLng);
+
+            if (!isValidOrderCoords([lat, lng])) {
+                if (!address || looksLikeCoordsString(address)) {
+                    throw new Error(
+                        "В профиле нет точного адреса"
+                    );
+                }
+
+                const resolved = await geocodeAddressYandex({
+                    address,
+                    apiKey: YM_KEY,
+                });
+
+                if (!resolved) {
+                    throw new Error(
+                        "Не удалось определить адрес из профиля"
+                    );
+                }
+
+                address = resolved.address;
+                lat = resolved.lat;
+                lng = resolved.lng;
+            }
+        }
+
+        if (!isValidOrderCoords([lat, lng])) {
+            throw new Error("Не удалось определить координаты");
+        }
+
+        if (!address || looksLikeCoordsString(address)) {
+            address = await reverseGeocodeYandex({
+                lat,
+                lng,
+                apiKey: YM_KEY,
+            });
+        }
+
+        if (!address || looksLikeCoordsString(address)) {
+            throw new Error("Не удалось распознать адрес");
+        }
+
+        return {
+            address,
+            coordinates: { lat, lng },
+        };
+    };
+
     const detectGps = async () => {
         draftAddressRef.current = true;
         setAddrResolving(true);
@@ -2976,7 +3045,11 @@ function CreateOrderForm({ draftUserId }) {
                                         </div>
 
                                         <div className={`miniValue ${formData.address ? "" : "danger"}`}>
-                                            {formData.address ? "Адрес заказа" : "Указать адрес"}
+                                            {destinationField
+                                                ? "Откуда?"
+                                                : formData.address
+                                                    ? "Адрес заказа"
+                                                    : "Указать адрес"}
                                         </div>
 
                                         {/* мелким — реальный адрес (если есть), иначе подсказка */}
@@ -3257,6 +3330,12 @@ function CreateOrderForm({ draftUserId }) {
                     selectedService?.formConfig?.fields?.length > 0 && (
                     <div className="cc-task-inline-details">
 
+                        {destinationField && (
+                            <div className="cc-destination-caption">
+                                Куда?
+                            </div>
+                        )}
+
                         <div className={
                             destinationField
                                 ? "cc-destination-row"
@@ -3292,6 +3371,7 @@ function CreateOrderForm({ draftUserId }) {
                                 onChange={setServiceDetails}
                                 yandexApiKey={YM_KEY}
                                 formatAddress={compactExpressAddress}
+                                resolveDestinationAddress={resolveDestinationAddress}
                                 searchCenter={
                                     getAddressSearchCenter(
                                         markerPosition,

@@ -3338,3 +3338,72 @@ html .cc-order-wizard
 .payment-provider-info small {
     color: var(--cc-muted);
 }
+
+
+/* Regular order — automatically growing dynamic text fields */
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicServiceFields textarea.cc-dynamic-autogrow {
+    box-sizing: border-box;
+    min-height: 80px;
+    max-height: none;
+    overflow-y: hidden;
+    resize: none;
+}
+
+html .cc-order-composer-auxiliary.cc-regular-composer
+.dynamicServiceFields textarea#dynamic-field-cargoType {
+    min-height: 44px;
+}
+
+
+/* Regular order — destination address quick actions */
+
+html .cc-order-wizard .cc-regular-composer
+.cc-destination-quick-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    margin-top: 5px;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-destination-quick-actions > button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 36px;
+    padding: 6px 8px;
+    color: var(--cc-text);
+    background: var(--cc-surface-raised);
+    border: 1px solid var(--cc-border);
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    box-sizing: border-box;
+    box-shadow: none;
+    cursor: pointer;
+}
+
+html .cc-order-wizard .cc-regular-composer
+.cc-destination-quick-actions > button:disabled {
+    opacity: .6;
+    cursor: default;
+}
+
+
+/* Regular order — destination caption */
+
+html .cc-order-wizard .cc-regular-composer
+.cc-destination-caption {
+    margin: 0;
+    padding: 0 2px;
+    color: var(--cc-text-secondary);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+}
