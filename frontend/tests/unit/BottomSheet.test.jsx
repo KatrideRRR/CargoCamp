@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import React, { useState } from "react";
 
 import {
@@ -380,5 +381,210 @@ describe("CargoCamp UI — ConfirmSheet", () => {
         ).toHaveTextContent(
             "Не удалось выполнить платёж"
         );
+    });
+});
+
+describe("Mobile web keyboard isolation", () => {
+    let viewport;
+    let originalViewport;
+    let originalMatchMedia;
+    let originalInnerHeight;
+
+    beforeEach(() => {
+        originalViewport = Object.getOwnPropertyDescriptor(
+            window, "visualViewport"
+        );
+        originalMatchMedia = Object.getOwnPropertyDescriptor(
+            window, "matchMedia"
+        );
+        originalInnerHeight = Object.getOwnPropertyDescriptor(
+            window, "innerHeight"
+        );
+
+        viewport = new EventTarget();
+
+        Object.assign(viewport, {
+            height: 844,
+            offsetTop: 0,
+            scale: 1,
+        });
+
+        Object.defineProperty(window, "visualViewport", {
+            configurable: true,
+            value: viewport,
+        });
+
+        Object.defineProperty(window, "innerHeight", {
+            configurable: true,
+            value: 844,
+        });
+
+        Object.defineProperty(window, "matchMedia", {
+            configurable: true,
+            value: jest.fn(query => ({
+                matches: query.includes("pointer: coarse"),
+                media: query,
+                addListener: jest.fn(),
+                removeListener: jest.fn(),
+                addEventListener: jest.fn(),
+                removeEventListener: jest.fn(),
+                dispatchEvent: jest.fn(),
+            })),
+        });
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+
+        for (const [key, descriptor] of [
+            ["visualViewport", originalViewport],
+            ["matchMedia", originalMatchMedia],
+            ["innerHeight", originalInnerHeight],
+        ]) {
+            if (descriptor) {
+                Object.defineProperty(window, key, descriptor);
+            } else {
+                delete window[key];
+            }
+        }
+    });
+
+    async function openSheet({
+        platform = "web",
+        wizard = true,
+        mobile = true,
+    } = {}) {
+        jest.spyOn(Capacitor, "getPlatform")
+            .mockReturnValue(platform);
+
+        jest.spyOn(Capacitor, "isNativePlatform")
+            .mockReturnValue(platform !== "web");
+
+        if (!mobile) {
+            window.matchMedia.mockImplementation(query => ({
+                matches: false,
+                media: query,
+                addListener: jest.fn(),
+                removeListener: jest.fn(),
+                addEventListener: jest.fn(),
+                removeEventListener: jest.fn(),
+            }));
+        }
+
+        renderInApp(
+            <BottomSheet
+                open
+                fullHeight
+                nativeKeyboardLayout
+                className={wizard ? "cc-order-wizard" : ""}
+                title="Создать заказ"
+                onClose={jest.fn()}
+                footer={<Button>Продолжить</Button>}
+            >
+                <input aria-label="Адрес доставки" />
+            </BottomSheet>
+        );
+
+        const dialog = screen.getByRole("dialog");
+        const panel = dialog.querySelector(".cc-sheet");
+        const input = screen.getByRole("textbox");
+
+        await waitFor(() => {
+            expect(dialog).toHaveClass(
+                "cc-sheet-container--after-open"
+            );
+        });
+
+        return { panel, input };
+    }
+
+    async function resizeViewport(height) {
+        viewport.height = height;
+
+        await import("@testing-library/react").then(({ act }) =>
+            act(async () => {
+                viewport.dispatchEvent(new Event("resize"));
+            })
+        );
+    }
+
+    test("mobile web activates and restores keyboard layout", async () => {
+        const { panel, input } = await openSheet();
+
+        expect(panel).not.toHaveClass("cc-web-keyboard-open");
+
+        input.focus();
+        await resizeViewport(390);
+
+        await waitFor(() => {
+            expect(panel).toHaveClass("cc-web-keyboard-open");
+        });
+
+        await resizeViewport(844);
+
+        await waitFor(() => {
+            expect(panel).not.toHaveClass("cc-web-keyboard-open");
+        });
+    });
+
+    for (const platform of ["ios", "android"]) {
+        test(`native ${platform} keeps existing layout`, async () => {
+            const { panel, input } = await openSheet({ platform });
+
+            input.focus();
+            await resizeViewport(390);
+
+            expect(panel).not.toHaveClass("cc-web-keyboard-open");
+        });
+    }
+
+    test("desktop browser keeps existing layout", async () => {
+        const { panel, input } = await openSheet({
+            mobile: false,
+        });
+
+        input.focus();
+        await resizeViewport(390);
+
+        expect(panel).not.toHaveClass("cc-web-keyboard-open");
+    });
+
+    test("other sheets keep existing layout", async () => {
+        const { panel, input } = await openSheet({
+            wizard: false,
+        });
+
+        input.focus();
+        await resizeViewport(390);
+
+        expect(panel).not.toHaveClass("cc-web-keyboard-open");
+    });
+
+    test("viewport shrink without input focus is ignored", async () => {
+        const { panel } = await openSheet();
+
+        await resizeViewport(390);
+
+        expect(panel).not.toHaveClass("cc-web-keyboard-open");
+    });
+
+    test("small viewport changes are not treated as keyboard", async () => {
+        const { panel, input } = await openSheet();
+
+        input.focus();
+        await resizeViewport(800);
+
+        expect(panel).not.toHaveClass("cc-web-keyboard-open");
+    });
+
+    test("pinch zoom is not treated as keyboard", async () => {
+        const { panel, input } = await openSheet();
+
+        input.focus();
+        viewport.scale = 1.5;
+
+        await resizeViewport(390);
+
+        expect(panel).not.toHaveClass("cc-web-keyboard-open");
     });
 });

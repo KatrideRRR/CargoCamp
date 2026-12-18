@@ -706,6 +706,116 @@ test.describe("CreateExpressOrder", () => {
         await expect(page.locator(".exo-typeBtn.isActive")).toContainText("Такси");
     });
 
+
+    test.describe("Mobile browser keyboard regression", () => {
+        test.use({
+            viewport: { width: 390, height: 844 },
+            screen: { width: 390, height: 844 },
+        });
+
+        test("keeps focused field visible and restores layout", async (
+            { page },
+            testInfo
+        ) => {
+            const mobile = [
+                "ios-webkit",
+                "android-chromium",
+            ].includes(testInfo.project.name);
+
+
+            await goToExpressStep(page, 2);
+
+            const field = page.getByPlaceholder(
+                "Откуда — адрес точки A"
+            );
+
+            const wizard = page.locator(
+                ".cc-order-wizard"
+            );
+
+            const footer = wizard.locator(
+                ".cc-sheet__footer"
+            );
+
+            await expect(field).toBeVisible();
+            await expect(footer).toBeVisible();
+
+            await field.focus();
+            await expect(field).toBeFocused();
+
+            const dimensions = await page.evaluate(() => {
+                const viewport = window.visualViewport;
+
+                const initialHeight = viewport.height;
+                const keyboardHeight = initialHeight - 330;
+
+                Object.defineProperty(viewport, "height", {
+                    configurable: true,
+                    get: () => keyboardHeight,
+                });
+
+                viewport.dispatchEvent(new Event("resize"));
+
+                return { initialHeight, keyboardHeight };
+            });
+
+            if (mobile) {
+                await expect(wizard).toHaveClass(
+                    /cc-web-keyboard-open/
+                );
+
+                await expect(footer).toBeHidden();
+
+                await expect.poll(
+                    () => field.evaluate((element) => {
+                        const rect = element.getBoundingClientRect();
+                        const body = element.closest(".cc-sheet__body");
+                        const bounds = body.getBoundingClientRect();
+
+                        return (
+                            rect.top >= Math.max(0, bounds.top) - 2 &&
+                            rect.bottom <= Math.min(
+                                bounds.bottom,
+                                window.visualViewport.height
+                            ) + 2
+                        );
+                    })
+                ).toBe(true);
+            } else {
+                await expect(wizard).not.toHaveClass(
+                    /cc-web-keyboard-open/
+                );
+
+                await expect(footer).toBeVisible();
+            }
+
+            await field.fill("Пушкина 1");
+
+            await expect(field).toHaveValue("Пушкина 1");
+
+            await page.evaluate(({ initialHeight }) => {
+                const viewport = window.visualViewport;
+
+                Object.defineProperty(viewport, "height", {
+                    configurable: true,
+                    get: () => initialHeight,
+                });
+
+                viewport.dispatchEvent(new Event("resize"));
+            }, dimensions);
+
+            await expect(wizard).not.toHaveClass(
+                /cc-web-keyboard-open/
+            );
+
+            await expect(footer).toBeVisible();
+
+            await expect(field).toHaveValue("Пушкина 1");
+
+            await field.blur();
+        });
+    });
+
     test("показывает адресные подсказки для точки A и выбирает адрес", async ({ page }) => {
         await goToExpressStep(page, 2);
 
@@ -1223,13 +1333,15 @@ test.describe("CreateExpressOrder", () => {
         }
     );
 
+    test.describe("Compact smartphone viewport", () => {
+        test.use({
+            viewport: { width: 390, height: 844 },
+            screen: { width: 390, height: 844 },
+        });
+
     test(
         "компактный мастер не требует вертикальной прокрутки на обычном смартфоне",
         async ({ page }) => {
-            await page.setViewportSize({
-                width: 390,
-                height: 844,
-            });
 
             await goToExpressStep(page, 2);
 
@@ -1285,4 +1397,5 @@ test.describe("CreateExpressOrder", () => {
             }
         }
     );
+    });
 });

@@ -1348,3 +1348,43 @@ html .cc-order-wizard
     margin: 0 !important;
     padding: 8px;
 }
+
+
+/* Mobile browser keyboard — isolated order wizard */
+
+html .cc-sheet-overlay:has(.cc-order-wizard.cc-web-keyboard-open) {
+    padding-top: 0 !important;
+}
+
+html .cc-order-wizard.cc-web-keyboard-open {
+    padding-bottom: 0 !important;
+}
+
+html .cc-order-wizard.cc-web-keyboard-open
+> :is(
+    .cc-sheet__grab-area,
+    .cc-sheet__header,
+    .cc-sheet__fixed-content,
+    .cc-sheet__footer
+) {
+    display: none !important;
+}
+
+html .cc-order-wizard.cc-web-keyboard-open
+.cc-order-wizard__progress,
+
+html .cc-order-wizard.cc-web-keyboard-open
+.cc-order-wizard__heading {
+    display: none !important;
+}
+
+html .cc-order-wizard.cc-web-keyboard-open
+> .cc-sheet__body {
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+    padding-top: 12px !important;
+    padding-bottom: 20px !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    scroll-padding-block: 12px;
+}
