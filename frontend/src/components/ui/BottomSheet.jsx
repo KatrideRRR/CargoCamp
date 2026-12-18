@@ -174,6 +174,17 @@ const BottomSheet = ({
         nativeKeyboardLayout &&
         Capacitor.getPlatform() === "ios";
 
+    const isMobileWebWizard =
+        Capacitor.getPlatform() === "web" &&
+        !Capacitor.isNativePlatform() &&
+        className.split(" ").includes("cc-order-wizard") &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(max-width: 768px) and (pointer: coarse)").matches;
+
+    const webKeyboardOpen =
+        isMobileWebWizard &&
+        viewport?.keyboardOpen === true;
+
     const canDismiss =
         dismissible &&
         !busy &&
@@ -198,7 +209,39 @@ const BottomSheet = ({
 
         if (!visualViewport) return undefined;
 
+        let expandedHeight = Math.max(
+            window.innerHeight,
+            visualViewport.height
+        );
+
         const updateViewport = () => {
+            expandedHeight = Math.max(
+                expandedHeight,
+                window.innerHeight,
+                visualViewport.height
+            );
+
+            const focused = document.activeElement;
+
+            const editing = Boolean(
+                focused &&
+                panelRef.current?.contains(focused) &&
+                focused.matches(
+                    'textarea, [contenteditable="true"], ' +
+                    'input:not([type="checkbox"]):not([type="radio"])' +
+                    ':not([type="file"]):not([type="button"])' +
+                    ':not([type="range"]):not([type="submit"])'
+                ) &&
+                !focused.readOnly &&
+                !focused.disabled
+            );
+
+            const keyboardOpen =
+                isMobileWebWizard &&
+                editing &&
+                Math.abs((visualViewport.scale || 1) - 1) < 0.02 &&
+                expandedHeight - visualViewport.height > 120;
+
             const bottom = Math.max(
                 0,
                 window.innerHeight -
@@ -209,6 +252,7 @@ const BottomSheet = ({
             setViewport({
                 height: visualViewport.height,
                 bottom,
+                keyboardOpen,
             });
         };
 
@@ -229,6 +273,18 @@ const BottomSheet = ({
             updateViewport
         );
 
+        let focusFrame = 0;
+
+        const updateAfterFocus = () => {
+            cancelAnimationFrame(focusFrame);
+            focusFrame = requestAnimationFrame(updateViewport);
+        };
+
+        if (isMobileWebWizard) {
+            document.addEventListener("focusin", updateAfterFocus);
+            document.addEventListener("focusout", updateAfterFocus);
+        }
+
         return () => {
             visualViewport.removeEventListener(
                 "resize",
@@ -245,9 +301,38 @@ const BottomSheet = ({
                 updateViewport
             );
 
+            if (isMobileWebWizard) {
+                document.removeEventListener("focusin", updateAfterFocus);
+                document.removeEventListener("focusout", updateAfterFocus);
+            }
+
+            cancelAnimationFrame(focusFrame);
             setViewport(null);
         };
-    }, [open, useNativeKeyboardLayout]);
+    }, [open, useNativeKeyboardLayout, isMobileWebWizard]);
+
+    useEffect(() => {
+        if (!open || !webKeyboardOpen) return undefined;
+
+        const frame = requestAnimationFrame(() => {
+            const panel = panelRef.current;
+            const field = document.activeElement;
+            const body = panel?.querySelector(".cc-sheet__body");
+
+            if (!body || !field || !body.contains(field)) return;
+
+            const bounds = body.getBoundingClientRect();
+            const input = field.getBoundingClientRect();
+
+            if (input.bottom > bounds.bottom - 12) {
+                body.scrollTop += input.bottom - bounds.bottom + 12;
+            } else if (input.top < bounds.top + 12) {
+                body.scrollTop -= bounds.top - input.top + 12;
+            }
+        });
+
+        return () => cancelAnimationFrame(frame);
+    }, [open, webKeyboardOpen, viewport?.height]);
 
     useEffect(() => {
         if (!open) return undefined;
@@ -743,6 +828,7 @@ const BottomSheet = ({
                 className={[
                     "cc-sheet",
                     fullHeight && "cc-sheet--full-height",
+                    webKeyboardOpen && "cc-web-keyboard-open",
                     className,
                 ]
                     .filter(Boolean)

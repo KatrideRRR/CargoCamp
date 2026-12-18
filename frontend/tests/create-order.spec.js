@@ -2854,6 +2854,116 @@ test.describe("Regular order — destination and cargo UX", () => {
         ).toBeVisible();
     });
 
+
+    test.describe("Mobile browser keyboard regression", () => {
+        test.use({
+            viewport: { width: 390, height: 844 },
+            screen: { width: 390, height: 844 },
+        });
+
+        test("keeps focused field visible and restores layout", async (
+            { page },
+            testInfo
+        ) => {
+            const mobile = [
+                "ios-webkit",
+                "android-chromium",
+            ].includes(testInfo.project.name);
+
+
+            await openDelivery(page);
+
+            const field = page.locator(
+                "textarea#dynamic-field-cargoType"
+            );
+
+            const wizard = page.locator(
+                ".cc-order-wizard"
+            );
+
+            const footer = wizard.locator(
+                ".cc-sheet__footer"
+            );
+
+            await expect(field).toBeVisible();
+            await expect(footer).toBeVisible();
+
+            await field.focus();
+            await expect(field).toBeFocused();
+
+            const dimensions = await page.evaluate(() => {
+                const viewport = window.visualViewport;
+
+                const initialHeight = viewport.height;
+                const keyboardHeight = initialHeight - 330;
+
+                Object.defineProperty(viewport, "height", {
+                    configurable: true,
+                    get: () => keyboardHeight,
+                });
+
+                viewport.dispatchEvent(new Event("resize"));
+
+                return { initialHeight, keyboardHeight };
+            });
+
+            if (mobile) {
+                await expect(wizard).toHaveClass(
+                    /cc-web-keyboard-open/
+                );
+
+                await expect(footer).toBeHidden();
+
+                await expect.poll(
+                    () => field.evaluate((element) => {
+                        const rect = element.getBoundingClientRect();
+                        const body = element.closest(".cc-sheet__body");
+                        const bounds = body.getBoundingClientRect();
+
+                        return (
+                            rect.top >= Math.max(0, bounds.top) - 2 &&
+                            rect.bottom <= Math.min(
+                                bounds.bottom,
+                                window.visualViewport.height
+                            ) + 2
+                        );
+                    })
+                ).toBe(true);
+            } else {
+                await expect(wizard).not.toHaveClass(
+                    /cc-web-keyboard-open/
+                );
+
+                await expect(footer).toBeVisible();
+            }
+
+            await field.fill("Цемент и кирпич");
+
+            await expect(field).toHaveValue("Цемент и кирпич");
+
+            await page.evaluate(({ initialHeight }) => {
+                const viewport = window.visualViewport;
+
+                Object.defineProperty(viewport, "height", {
+                    configurable: true,
+                    get: () => initialHeight,
+                });
+
+                viewport.dispatchEvent(new Event("resize"));
+            }, dimensions);
+
+            await expect(wizard).not.toHaveClass(
+                /cc-web-keyboard-open/
+            );
+
+            await expect(footer).toBeVisible();
+
+            await expect(field).toHaveValue("Цемент и кирпич");
+
+            await field.blur();
+        });
+    });
+
     test("cargo description grows and shrinks automatically", async ({ page }) => {
         await openDelivery(page);
 
